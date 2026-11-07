@@ -169,21 +169,7 @@ Lateral distance to target, Lateral speed relative to target, Longitudinal dista
 
 ---
 
-## 3. Preprocessing on upload
-
-1. **Read.** Assumed format: one wide CSV, time column `t` in seconds, one column per signal. An `ego: ` or `gt: ` prefix is accepted. Slower signals may be empty between samples.
-2. **Rename.** Listed signals become code columns. Out-of-scope signals are dropped. Others are reported as unknown.
-3. **Convert** to SI.
-4. **Resample to 100 Hz.**
-   - **Linear:** continuous signals. Adds no information: a 50 Hz signal still resolves only 20 ms.
-   - **Hold:** flags, states, counters keep their last value.
-   - **Unwrap, linear:** `gt_yaw`, so ±180° crossings don't sweep through every heading.
-   - **Dropouts:** samples more than 0.2 s apart stay `NaN`. No extrapolation past either end.
-5. **Split.** `ego` goes to estimators. `gt` and `_ref` columns go to scoring. ECU baselines go to overlays.
-
----
-
-## 4. Reference columns
+## 3. Reference columns
 
 | Column | Derived from | Tier | Caveat |
 | --- | --- | --- | --- |
@@ -225,7 +211,7 @@ A good fit doesn't prove each parameter: errors can cancel.
 
 ---
 
-## 5. ECU baselines
+## 4. ECU baselines
 
 Overlays labelled "ECU baseline, not reference". Never scored.
 
