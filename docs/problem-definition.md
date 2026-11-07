@@ -13,10 +13,12 @@
 
 | Symbol | Quantity | Unit |
 | --- | --- | --- |
-| `δ` | Steering angle | ° |
-| `a_y` | Lateral acceleration | m/s² |
-| `r` | Yaw rate (rotation rate about the vertical axis) | °/s |
-| `v` | Vehicle speed | m/s |
+| `δ_sw` | Steering wheel angle (handwheel). Road-wheel angle is `δ = δ_sw / i_s` | deg |
+| `a_y` | Lateral acceleration, raw | m/s2 |
+| `r` | Yaw rate, raw (rotation rate about the vertical axis) | deg/s |
+| `v` | Vehicle speed | km/h |
+
+Names and units are those of the test vehicle's signal list. The full mapping is in `signal-mapping.md`.
 
 ## 3 groups of parameters to compute
 
@@ -37,12 +39,14 @@
 | --- | --- |
 | `β` (sideslip) | Lateral slip angle of the vehicle; the deviation of the direction of motion from the vehicle's longitudinal axis. |
 | `v_y` (lateral velocity) | Vehicle velocity in the lateral direction. |
-| `δ` (steering angle) | Steering angle. |
-| `T_sens` (torque sensor) | Torque measured by the sensor in the steering system. |
+| `δ_sw` (steering wheel angle) | Handwheel angle, from the log signal Steering wheel angle. |
+| `δ` (road-wheel angle) | Steering angle at the road wheels: `δ = δ_sw / i_s`. |
+| `T_sens` (torque sensor) | Torque measured by the sensor in the steering system, from the log signal Steering torque. |
+| `T_EPS` (EPS torque) | Torque of the EPS motor, from the log signal Steering motor torque. |
 | `a_x`, `a_y` | Longitudinal (`a_x`) and lateral (`a_y`) acceleration of the vehicle. |
 | `r` (yaw rate) | Rotation rate of the vehicle about the vertical axis. |
-| `v` (velocity) | Vehicle speed, estimated from the rotation speed of the four wheels. |
-| `c_0`, `c_1` | Coefficients describing the lane shape, obtained from the camera. |
+| `v` (velocity) | Vehicle speed, from the log signal Vehicle speed. The four wheel speeds are also in the log. |
+| `c_0`, `c_1` | Coefficients describing the lane shape, obtained from the camera. Optional: not in the current signal list. |
 | `m` (mass) | Vehicle mass; changes with passengers or load. |
 | `I_z` (yaw inertia) | Moment of inertia of the vehicle about the vertical axis. |
 | `l_f`, `l_r` (CoG position) | Distance from the center of gravity to the front axle (`l_f`) and to the rear axle (`l_r`). |
@@ -95,7 +99,7 @@ flowchart LR
     end
 
     subgraph S[Sensors]
-        A["δ, T_sens, ax, ay, r<br/>wheel speeds → v<br/>camera c0, c1"]
+        A["δ_sw, T_sens, T_EPS, ax, ay, r, v<br/>wheel speeds, standstill<br/>camera c0, c1 (optional)"]
     end
 
     subgraph E[Online estimator - every 10 ms]
@@ -135,21 +139,28 @@ flowchart LR
 Data is a CSV file:
 
 - each row is a record at one point in time
-- each column is a signal
+- each column is a signal, named as in the test vehicle's signal list
+- signals have different rates (25, 50 or 100 Hz), so a slower signal is empty (—) between its samples
+
+On upload, the log is converted to SI units and resampled to 100 Hz, and the `gt` (ground truth) columns are separated. Estimators read only the `ego` (production sensor) columns. The tables below show the raw columns. See `signal-mapping.md`.
 
 ## (a) Nominal parameters (offline)
 
-**Input:** log of the vehicle driving in a circle on the test track, recorded 100 times per second.
+**Input:** log of the vehicle driving in a circle on the test track.
 
-| t (s) | δ steering angle (°) | a_y (m/s²) | r yaw rate (°/s) | v (m/s) |
+| t (s) | Steering wheel angle (deg) | Lateral acceleration, raw (m/s2) | Yaw rate, raw (deg/s) | Vehicle speed (km/h) |
 | --- | --- | --- | --- | --- |
-| 0.00 | 28.0 | 2.0 | 9.1 | 14.0 |
-| 0.01 | 28.1 | 2.0 | 9.2 | 14.0 |
-| 0.02 | 28.1 | 2.1 | 9.2 | 14.0 |
+| 0.00 | 28.0 | 2.0 | 9.1 | 50.4 |
+| 0.01 | 28.1 | 2.0 | 9.2 | — |
+| 0.02 | 28.1 | 2.1 | 9.2 | 50.4 |
+
+After conversion: `δ_sw` = 28.0°, so `δ = δ_sw / i_s` = 1.8° at the road wheels, and `v` = 14.0 m/s.
 
 From lateral data alone, `m` and `C_f`, `C_r` cannot be separated (only ratios such as `C_f / m` are observable), so `m`, `l_f`, `l_r` must come from measurement. Steering ratio `i_s` needs no special sensor: it comes from the steering supplier's data or from turn plates / the wheel-alignment rig at end of line, and a static value is enough for L2 lane keeping, where steering angles are small.
 
 **Input (measured, uploaded):** a list of parameters.
+
+These values are examples. The current data does not provide them yet.
 
 | Symbol | Value |
 | --- | --- |
@@ -165,13 +176,17 @@ From lateral data alone, `m` and `C_f`, `C_r` cannot be separated (only ratios s
 | `C_{f0} / C_{r0}` | 80 000 / 95 000 N/rad |
 | `K_us` | 2.1 °/g |
 
+None of these have reference values in the current data. They are checked indirectly: simulate the fitted model and compare its `r` and `v_y` with the gt signals Ego yaw rate and Ego lateral velocity.
+
 ## (b) State parameter estimation (online)
 
 **Input:** a new row every 10 ms
 
-| t (s) | δ (°) | a_x | a_y | r (°/s) | v (m/s) | c0 | c1 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 12.00 | 0.1 | 0.0 | 0.50 | 0.3 | 25.0 | 0.01 | 0.0 |
+| t (s) | Steering wheel angle (deg) | Longitudinal acceleration, raw (m/s2) | Lateral acceleration, raw (m/s2) | Yaw rate, raw (deg/s) | Vehicle speed (km/h) |
+| --- | --- | --- | --- | --- | --- |
+| 12.00 | 0.1 | 0.0 | 0.50 | 0.3 | 90.0 |
+
+Camera `c0`, `c1` are not in the current signal list. If a log has them, the camera-corrected observer also runs. Standstill, Road slope and the 4 wheel speeds are also available.
 
 **Output:** the unmeasured values.
 
@@ -179,18 +194,20 @@ From lateral data alone, `m` and `C_f`, `C_r` cannot be separated (only ratios s
 | --- | --- | --- | --- | --- | --- | --- |
 | 12.00 | 0.1 | 0.04 | 2.9 | 0.0 | 0.3 | 0.0 |
 
+**Reference from gt signals:** `β`, `v_y`, `b_r` have a direct reference (Ego lateral velocity, Ego forward velocity, Ego yaw rate). `φ_b`, `θ_g`, `b_ax`, `b_ay` have only an approximate one: Ego roll also contains body roll, Ego pitch also contains body pitch, and gt acceleration may or may not include gravity.
+
 ## (c) Slow parameter adaptation (online)
 
 Online, with only the production sensors, `m` cannot be separated from `C_f`, `C_r`: lateral signals only show ratios. Part (a) has scales, but part (c) has none while driving, so (c) estimates `Cf/m` and `Cr/m` (N/rad/kg), and `K_us = (1/L) · (lr / (Cf/m) − lf / (Cr/m))` needs only those ratios. `Iz/m`, `lf`, `lr` are held at nominal.
 
 **Signals from sensors:**
 
-| t (s) | δ (°) | a_x | a_y | r (°/s) | v (m/s) | c0 (1/m) | c1 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | 0.1 | 0.0 | 0.50 | 0.3 | 25.0 | 0.0000 | 0.0 |
-| 20 | 20.0 | 0.0 | 3.30 | 6.4 | 25.0 | 0.0045 | 0.0 |
-| 25 | 22.0 | 0.0 | 3.30 | 6.4 | 25.0 | 0.0045 | 0.0 |
-| 40 | 0.2 | 0.0 | 0.10 | 0.3 | 33.0 | 0.0000 | 0.0 |
+| t (s) | Steering wheel angle (deg) | Longitudinal acceleration, raw (m/s2) | Lateral acceleration, raw (m/s2) | Yaw rate, raw (deg/s) | Vehicle speed (km/h) |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0.1 | 0.0 | 0.50 | 0.3 | 90.0 |
+| 20 | 20.0 | 0.0 | 3.30 | 6.4 | 90.0 |
+| 25 | 22.0 | 0.0 | 3.30 | 6.4 | 90.0 |
+| 40 | 0.2 | 0.0 | 0.10 | 0.3 | 118.8 |
 
 **States from (b):**
 
@@ -221,15 +238,18 @@ Online, with only the production sensors, `m` cannot be separated from `C_f`, `C
 
 ## (d) EPS model (offline)
 
-**Input:** sine sweep log, i.e. a torque command oscillating with increasing frequency.
+**Input:** sine sweep log. The steering robot drives the wheel, oscillating with increasing frequency. The log has no controller request `T_req`, so identification runs from Steering motor torque to Steering wheel angle.
 
-| t (s) | Requested torque (Nm) | Steering angle δ (°) | Torque sensor (Nm) |
+| t (s) | Steering motor torque (Nm) | Steering wheel angle (deg) | Steering torque (Nm) |
 | --- | --- | --- | --- |
-| 0.000 | 0.0 | 0.00 | 0.00 |
-| 0.030 | 2.0 | 0.00 | 0.05 |
-| 0.060 | 2.0 | 0.40 | 0.30 |
+| 0.00 | 0.0 | 0.00 | 0.00 |
+| 0.02 | 2.0 | 0.00 | 0.05 |
+| 0.04 | 2.0 | 0.00 | 0.05 |
+| 0.06 | 2.0 | 0.40 | 0.30 |
 
-The 2.0 Nm command is present from 0.030 s, but the steering angle has not moved yet. That is the latency `τ_d`.
+The 2.0 Nm torque is present from 0.02 s, but the steering angle has not moved yet. That is the latency `τ_d`. At 50 Hz, Steering motor torque only shows this to within 20 ms, so `τ_d` comes from fitting the whole sweep. This `τ_d` covers motor torque to angle only. The delay from a controller request to the motor cannot be identified without `T_req`.
+
+With a robot forcing the wheel, Steering torque can contain robot torque, and the motor may react to the motion instead of causing it. These results still need checking (see the open questions in the PRD).
 
 **Output:**
 
@@ -238,11 +258,13 @@ The 2.0 Nm command is present from 0.030 s, but the steering angle has not moved
 | Column inertia `J_c` | 0.04 kg·m² |
 | Coulomb friction `T_fric` | 0.3 Nm |
 | Torsion bar stiffness `k_tb` | 120 Nm/rad |
-| Actuator latency `τ_d` | 30 ms |
+| Actuator latency `τ_d` (motor torque to angle) | 30 ms |
 | Bandwidth `f_bw` | 8 Hz |
 | Rate limit `δ_rate` | 400 °/s |
 
 A bandwidth `f_bw` of 8 Hz means the controller should not command oscillations faster than about 8 Hz.
+
+None of these have reference values in the current data. They are checked indirectly: simulate the model and compare its steering angle with the gt signal Steering robot angle.
 
 ## (e) Driver
 
@@ -259,10 +281,12 @@ A bandwidth `f_bw` of 8 Hz means the controller should not command oscillations 
 
 ### On-vehicle version (online)
 
-| t (s) | Torque sensor (Nm) | EPS torque (Nm) | Aligning torque (Nm) | **Driver torque (Nm)** | **Hands-on** |
+| t (s) | Steering torque (Nm) | Steering motor torque (Nm) | Aligning torque, computed (Nm) | **Driver torque (Nm)** | **Hands-on** |
 | --- | --- | --- | --- | --- | --- |
 | 5.0 | 0.05 | 0.00 | 0.05 | 0.00 | NO |
 | 8.0 | 1.00 | 0.30 | 0.10 | 0.60 | YES |
 | 9.0 | 1.10 | 0.30 | 0.10 | 0.70 | YES |
 
 Driver torque equals the sensor column minus the EPS column and the aligning column (1.00 − 0.30 − 0.10 = 0.60). From second 8, this value exceeds the threshold, so the vehicle reports hands-on.
+
+The log also has Driver steering torque, but that is an ECU estimate. It is shown as a baseline, not used as a reference, so `T_driver` and hands-on have no reference in the current data.

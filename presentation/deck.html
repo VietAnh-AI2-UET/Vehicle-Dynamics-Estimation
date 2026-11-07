@@ -5,35 +5,36 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Vehicle Dynamics Estimation – Kickoff, Group 2</title>
 
-<!-- Fonts: Cormorant Garamond + Inter, with Cinzel and Nunito Sans as the fallbacks -->
+<!-- Fonts: Cormorant Garamond, with EB Garamond for the Greek symbols it lacks -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500;600&family=Nunito+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=EB+Garamond:wght@400;500;600;700&display=swap">
 
 <style>
 /* ===========================================
-   THEME: "Starlit Void"
-   Change colours here. Text is always --text; --cyan only for
+   THEME: light, on pure white
+   Change colours here. Text is always --text; --accent only for
    highlights, arrows and key numbers; --crimson at most once per
-   slide and only as a border (text on crimson fails WCAG AA);
-   --gold only for thin lines and small ornaments.
+   slide and only as a border; --gold only for thin lines and small
+   ornaments.
    =========================================== */
 :root {
-    --bg: #1C2450;
-    --glow: 143, 163, 216;      /* #8FA3D8 */
-    --text: #DCD8EC;
-    --surface: #2F2A8F;
-    --cyan: #5EE0E6;
-    --crimson: #D9557E;
-    --gold: #C99A45;
-    --line: rgba(220, 216, 236, .32);
-    --font-display: 'Cormorant Garamond', 'Cinzel', serif;
-    --font-body: 'Inter', 'Nunito Sans', sans-serif;
-    --stage-bg: #151B3E;
-    --slide-bg: radial-gradient(1000px 700px at 0 0, rgba(var(--glow), .26), rgba(var(--glow), 0) 72%), #1C2450;
+    --bg: #FFFFFF;
+    --text: #1C2450;
+    --surface: #EEF0FA;
+    --accent: #0B6E7F;
+    --crimson: #C2255C;
+    --gold: #B0822F;
+    --line: rgba(28, 36, 80, .26);
+    --font-display: 'Cormorant Garamond', 'EB Garamond', serif;
+    --font-body: 'Cormorant Garamond', 'EB Garamond', serif;
+    --stage-bg: #FFFFFF;
+    --slide-bg: #FFFFFF;
 }
 
-* { margin: 0; padding: 0; box-sizing: border-box; }
+/* Lining numerals: Cormorant's default old-style 0 reads as a letter o (P0, Cf0).
+   !important because the font shorthand used below resets this property. */
+* { margin: 0; padding: 0; box-sizing: border-box; font-variant-numeric: lining-nums !important; }
 
 /* ===========================================
    FIXED 16:9 STAGE (viewport-base.css, in full)
@@ -65,7 +66,7 @@ img, video, canvas, svg { max-width: 100%; max-height: 100%; }
    BASE TYPE AND SLIDE FRAME
    Titles at top-left, a thin gold rule with a small star, body below.
    =========================================== */
-body { font-family: var(--font-body); color: var(--text); }
+body { font-family: var(--font-body); font-weight: 500; font-size-adjust: .46; color: var(--text); }
 .deck-stage { counter-reset: page; }
 .slide { counter-increment: page; font-size: 28px; line-height: 1.35; color: var(--text); }
 .slide:not(.title-slide)::after {
@@ -80,11 +81,11 @@ h2 {
 .center { display: flex; flex-direction: column; justify-content: center; }
 sub { font-size: .68em; line-height: 0; vertical-align: -.2em; }
 b, strong { font-weight: 600; }
-.hi { color: var(--cyan); }
+.hi { color: var(--accent); }
 
 /* Shared shapes */
 .card { background: var(--surface); border-radius: 10px; }
-.arrow { fill: none; stroke: var(--cyan); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.arrow { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* === SLIDE 1: TITLE === */
 .title-slide h1 { position: absolute; left: 120px; top: 304px; width: 1150px; font: 500 128px/1.02 var(--font-display); letter-spacing: .02em; }
@@ -98,7 +99,7 @@ b, strong { font-weight: 600; }
 .chain .card { padding: 34px 32px; }
 .chain .big { font-size: 34px; line-height: 1.25; }
 .chain .stack { display: grid; gap: 22px; }
-.chain .effect { border: 2px solid var(--cyan); text-align: center; }
+.chain .effect { border: 2px solid var(--accent); text-align: center; }
 .chain .effect .big { font: 500 54px/1.1 var(--font-display); }
 .chain-arrow { width: 56px; height: 24px; justify-self: center; }
 
@@ -108,7 +109,7 @@ b, strong { font-weight: 600; }
 .three h3 { font: 500 52px/1.1 var(--font-display); letter-spacing: .02em; }
 .three .when { font-size: 28px; margin: 10px 0 30px; padding-bottom: 24px; border-bottom: 1px solid var(--gold); }
 .tokens { display: flex; flex-wrap: wrap; gap: 14px; }
-.token { border: 1.5px solid var(--cyan); border-radius: 8px; padding: 6px 16px; font-size: 27px; }
+.token { border: 1.5px solid var(--accent); border-radius: 8px; padding: 6px 16px; font-size: 27px; }
 .token.measured { border-style: dashed; border-color: var(--text); }
 .three .foot { margin-top: auto; font-size: 25px; }
 .legend { margin-top: 28px; font-size: 24px; display: flex; align-items: center; gap: 14px; }
@@ -120,7 +121,7 @@ b, strong { font-weight: 600; }
 .node, .group, .tag { position: absolute; }
 .node { background: var(--surface); border-radius: 8px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; font-size: 24px; line-height: 1.22; padding: 6px 10px; }
 .node b { font-weight: 600; font-size: 25px; }
-.node .n { color: var(--cyan); font-weight: 600; }
+.node .n { color: var(--accent); font-weight: 600; }
 .group { border: 1.5px solid var(--line); border-radius: 12px; }
 .group > span { position: absolute; left: 20px; top: 12px; font-size: 22px; font-weight: 500; }
 .tag { font-size: 21px; white-space: nowrap; }
@@ -147,12 +148,12 @@ tr:last-child td, td.nb { border-bottom: 0; }
 .qa .ft { font: 500 38px/1.1 var(--font-display); white-space: nowrap; vertical-align: top; padding-top: 22px; }
 .qa .field { font-size: 25px; }
 .qa .ans { white-space: nowrap; }
-.chip { display: inline-block; border: 1.5px solid var(--cyan); border-radius: 30px; padding: 3px 18px; font-size: 22px; }
+.chip { display: inline-block; border: 1.5px solid var(--accent); border-radius: 30px; padding: 3px 18px; font-size: 22px; }
 .qa.tight td { padding: 12px 22px; font-size: 27px; }
 .qa.tight .ft { padding-top: 13px; font-size: 36px; }
 .qa.tight .field { font-size: 24px; }
 
-/* Crimson callout: border only; text stays on the indigo surface for contrast */
+/* Crimson callout: border only; text stays on the surface for contrast */
 .callout { background: var(--surface); border: 3px solid var(--crimson); border-radius: 10px; }
 .qcall { margin-top: 22px; padding: 16px 28px; font-size: 32px; font-weight: 500; text-align: center; }
 
@@ -163,16 +164,16 @@ tr:last-child td, td.nb { border-bottom: 0; }
 .tile .name { font: 500 38px/1.05 var(--font-display); }
 .tile .l1 { font-size: 26px; }
 .tile .l2 { font-size: 25px; margin-top: 5px; }
-.tile .l2 b { color: var(--cyan); font-weight: 600; }
+.tile .l2 b { color: var(--accent); font-weight: 600; }
 .wire-wrap { height: 720px; display: flex; flex-direction: column; justify-content: center; }
 .wire { display: grid; grid-template-columns: 170px 1fr; height: 560px; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; }
 .wire .side { background: var(--surface); padding: 18px 14px; display: flex; flex-direction: column; gap: 12px; font-size: 21px; }
 .wire .slot { border: 1px dashed var(--text); border-radius: 5px; padding: 10px 8px; text-align: center; }
-.wire .run { margin-top: auto; border: 1.5px solid var(--cyan); border-radius: 5px; padding: 8px; text-align: center; font-weight: 600; }
+.wire .run { margin-top: auto; border: 1.5px solid var(--accent); border-radius: 5px; padding: 8px; text-align: center; font-weight: 600; }
 .wire .main { display: flex; flex-direction: column; padding: 14px; gap: 12px; min-width: 0; }
 .wire .tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; font-size: 21px; text-align: center; }
 .wire .tabs span { border-bottom: 2px solid var(--line); padding-bottom: 5px; }
-.wire .tabs .on { border-color: var(--cyan); }
+.wire .tabs .on { border-color: var(--accent); }
 .wire .plot { flex: 1; border: 1px solid var(--line); border-radius: 5px; position: relative; padding: 10px 12px; font-size: 21px; }
 .wire .plot svg { position: absolute; left: 12px; right: 12px; bottom: 12px; width: calc(100% - 24px); height: 62%; }
 .wire .tbl { border: 1px solid var(--line); border-radius: 5px; padding: 10px 12px; font-size: 21px; line-height: 1.3; }
@@ -180,11 +181,11 @@ tr:last-child td, td.nb { border-bottom: 0; }
 
 /* === SLIDE 8: TIMELINE + SWIMLANES === */
 .tl { position: relative; height: 290px; }
-.tl .track { position: absolute; left: 170px; right: 10px; top: 62px; height: 2.5px; background: var(--cyan); }
-.tl .dot { position: absolute; top: 53px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--bg); border: 3px solid var(--cyan); }
+.tl .track { position: absolute; left: 170px; right: 10px; top: 62px; height: 2.5px; background: var(--accent); }
+.tl .dot { position: absolute; top: 53px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--bg); border: 3px solid var(--accent); }
 .tl .ms { position: absolute; top: 88px; font-size: 24px; line-height: 1.28; }
-.tl .ms b { display: block; font: 600 26px/1.3 var(--font-body); }
-.tl .ms .date { color: var(--cyan); font-weight: 500; }
+.tl .ms b { display: block; font: 600 31px/1.2 var(--font-body); }
+.tl .ms .date { color: var(--accent); font-weight: 500; }
 .tl .frz { position: absolute; top: 0; font-size: 22px; white-space: nowrap; transform: translateX(-50%); text-align: center; }
 .tl .frz i { display: block; width: 1.5px; height: 18px; background: var(--gold); margin: 3px auto 0; }
 .lanes { display: grid; grid-template-columns: 160px repeat(4, 1fr); gap: 10px; margin-top: 34px; }
@@ -199,7 +200,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
 .risk .card { padding: 30px 34px; height: 170px; display: flex; flex-direction: column; justify-content: center; }
 .risk .lead { font-size: 32px; line-height: 1.25; }
 .risk .lvl { font-size: 23px; margin-bottom: 8px; }
-.risk .lvl b { color: var(--cyan); }
+.risk .lvl b { color: var(--accent); }
 .risk .fix { font-size: 32px; line-height: 1.25; padding-left: 10px; }
 .risk svg { width: 60px; height: 24px; justify-self: center; }
 .heads { display: grid; grid-template-columns: 720px 90px 1fr; font-size: 24px; font-weight: 600; margin-bottom: 16px; }
@@ -208,13 +209,13 @@ tr:last-child td, td.nb { border-bottom: 0; }
 /* ===========================================
    DECK CHROME (outside the stage, never printed)
    =========================================== */
-#progress { position: fixed; left: 0; bottom: 0; height: 3px; background: var(--cyan); z-index: 1000; }
+#progress { position: fixed; left: 0; bottom: 0; height: 3px; background: var(--accent); z-index: 1000; }
 .notes { display: none; }
-#notesPanel { display: none; position: fixed; left: 0; right: 0; bottom: 0; max-height: 38vh; overflow: auto; z-index: 1001; background: #151B3E; border-top: 1px solid var(--gold); padding: 16px 28px 22px; font-size: 18px; line-height: 1.5; color: var(--text); }
+#notesPanel { display: none; position: fixed; left: 0; right: 0; bottom: 0; max-height: 38vh; overflow: auto; z-index: 1001; background: #FFFFFF; border-top: 1px solid var(--gold); padding: 16px 28px 22px; font-size: 18px; line-height: 1.5; color: var(--text); }
 #notesPanel.open { display: block; }
 #notesPanel p + p { margin-top: 8px; }
-#notesPanel .time { color: var(--cyan); font-weight: 600; margin-bottom: 6px; }
-.deck-stage[contenteditable="true"] { outline: 2px dashed var(--cyan); outline-offset: -6px; }
+#notesPanel .time { color: var(--accent); font-weight: 600; margin-bottom: 6px; }
+.deck-stage[contenteditable="true"] { outline: 2px dashed var(--accent); outline-offset: -6px; }
 </style>
 </head>
 <body>
@@ -225,8 +226,8 @@ tr:last-child td, td.nb { border-bottom: 0; }
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
         <symbol id="ar" viewBox="0 0 60 24"><path class="arrow" d="M2 12H54M45 4l10 8-10 8"/></symbol>
-        <symbol id="rl" viewBox="0 0 300 16"><line x1="30" y1="8" x2="300" y2="8" stroke="#C99A45" stroke-width="1.5"/><path fill="#C99A45" d="M10 0l2.4 5.6L18 8l-5.6 2.4L10 16l-2.4-5.6L2 8l5.600-2.400z"/></symbol>
-        <marker id="head" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1l10 5-10 5z" fill="#5EE0E6"/></marker>
+        <symbol id="rl" viewBox="0 0 300 16"><line x1="30" y1="8" x2="300" y2="8" stroke="#B0822F" stroke-width="1.5"/><path fill="#B0822F" d="M10 0l2.4 5.6L18 8l-5.6 2.4L10 16l-2.4-5.6L2 8l5.600-2.400z"/></symbol>
+        <marker id="head" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1l10 5-10 5z" fill="#0B6E7F"/></marker>
     </defs>
 </svg>
 
@@ -234,20 +235,20 @@ tr:last-child td, td.nb { border-bottom: 0; }
 <section class="slide title-slide active" data-title="Title">
     <svg class="ornament" viewBox="0 0 520 600" aria-hidden="true">
         <!-- A star sinking into dark water: thin horizon, ripples below -->
-        <path d="M260 196l12 62 62 12-62 12-12 62-12-62-62-12 62-12z" fill="#DCD8EC"/>
-        <circle cx="260" cy="270" r="118" fill="none" stroke="#5EE0E6" stroke-opacity=".28" stroke-width="1.5"/>
-        <line x1="20" y1="344" x2="500" y2="344" stroke="#C99A45" stroke-width="1.5"/>
-        <g fill="none" stroke="#5EE0E6">
+        <path d="M260 196l12 62 62 12-62 12-12 62-12-62-62-12 62-12z" fill="#1C2450"/>
+        <circle cx="260" cy="270" r="118" fill="none" stroke="#0B6E7F" stroke-opacity=".28" stroke-width="1.5"/>
+        <line x1="20" y1="344" x2="500" y2="344" stroke="#B0822F" stroke-width="1.5"/>
+        <g fill="none" stroke="#0B6E7F">
             <ellipse cx="260" cy="344" rx="70" ry="9" stroke-opacity=".75" stroke-width="1.5"/>
             <ellipse cx="260" cy="350" rx="130" ry="20" stroke-opacity=".5" stroke-width="1.5"/>
             <ellipse cx="260" cy="356" rx="190" ry="34" stroke-opacity=".32" stroke-width="1.5"/>
             <ellipse cx="260" cy="362" rx="240" ry="52" stroke-opacity=".18" stroke-width="1.5"/>
         </g>
-        <path d="M260 408l2.800 10 10 2.800-10 2.800-2.800 10-2.800-10-10-2.800 10-2.800z" fill="#C99A45"/>
+        <path d="M260 408l2.800 10 10 2.800-10 2.800-2.800 10-2.800-10-10-2.800 10-2.800z" fill="#B0822F"/>
     </svg>
     <h1>Vehicle Dynamics Estimation</h1>
     <p class="sub">Intern Research Programme – L2/L2+ Lateral Feature, Group 2</p>
-    <svg class="rule2" viewBox="0 0 300 16"><line x1="0" y1="8" x2="300" y2="8" stroke="#C99A45" stroke-width="1.5"/></svg>
+    <svg class="rule2" viewBox="0 0 300 16"><line x1="0" y1="8" x2="300" y2="8" stroke="#B0822F" stroke-width="1.5"/></svg>
     <div class="meta"><span>7 Nov 2026</span><span>Member A</span><span>Member B</span></div>
     <aside class="notes" data-time="0:20">
         <p>Kickoff for the mentor. Goal of this session: agree the design and get answers to the questions at the end, because the CSV format freezes on Tue 10 Nov.</p>
@@ -264,8 +265,8 @@ tr:last-child td, td.nb { border-bottom: 0; }
             <div class="card"><div class="big">Lateral control needs a bicycle model</div></div>
             <svg class="chain-arrow"><use href="#ar"/></svg>
             <div class="stack">
-                <div class="card">About half the parameters are on no datasheet</div>
-                <div class="card">Some change while driving</div>
+                <div class="card">About half the parameters are on no datasheet. Ex: I<sub>z</sub>, C<sub>f</sub>, C<sub>r</sub></div>
+                <div class="card">Some change while driving. Ex: C<sub>f</sub>, C<sub>r</sub>, m</div>
                 <div class="card"><span class="hi">β</span> is never measured</div>
             </div>
             <svg class="chain-arrow"><use href="#ar"/></svg>
@@ -346,7 +347,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
                     <path d="M985 555V490" stroke-dasharray="8 8" marker-end="url(#head)"/>
                     <path d="M1435 640V735H880V490" stroke-dasharray="8 8" marker-end="url(#head)"/>
                 </g>
-                <polygon points="1210,520 1320,590 1210,660 1100,590" fill="#2F2A8F" stroke="#5EE0E6" stroke-width="2"/>
+                <polygon points="1210,520 1320,590 1210,660 1100,590" fill="#EEF0FA" stroke="#0B6E7F" stroke-width="2"/>
             </svg>
 
             <div class="group" style="left:0;top:220px;width:270px;height:400px"><span>Data sources</span></div>
@@ -374,8 +375,8 @@ tr:last-child td, td.nb { border-bottom: 0; }
 
             <div class="node" style="left:1590px;top:380px;width:186px;height:260px"><b>L2 lateral controller</b><br>hands-on / override</div>
 
-            <div class="keyline" style="left:1320px;top:60px"><svg viewBox="0 0 70 12"><line x1="0" y1="6" x2="70" y2="6" stroke="#5EE0E6" stroke-width="2.5"/></svg>Data and results</div>
-            <div class="keyline" style="left:1320px;top:104px"><svg viewBox="0 0 70 12"><line x1="0" y1="6" x2="70" y2="6" stroke="#5EE0E6" stroke-width="2.5" stroke-dasharray="8 8"/></svg>Feedback</div>
+            <div class="keyline" style="left:1320px;top:60px"><svg viewBox="0 0 70 12"><line x1="0" y1="6" x2="70" y2="6" stroke="#0B6E7F" stroke-width="2.5"/></svg>Data and results</div>
+            <div class="keyline" style="left:1320px;top:104px"><svg viewBox="0 0 70 12"><line x1="0" y1="6" x2="70" y2="6" stroke="#0B6E7F" stroke-width="2.5" stroke-dasharray="8 8"/></svg>Feedback</div>
         </div>
     </div>
     <aside class="notes" data-time="1:00">
@@ -433,48 +434,49 @@ tr:last-child td, td.nb { border-bottom: 0; }
     <div class="body center">
         <table class="io">
             <colgroup><col style="width:220px"><col style="width:620px"><col style="width:490px"><col></colgroup>
-            <thead><tr><th>Feature</th><th>Required files: key columns</th><th>Optional reference data</th><th>Outputs</th></tr></thead>
+            <thead><tr><th>Feature</th><th>Required files: key columns</th><th>Reference from gt signals</th><th>Outputs</th></tr></thead>
             <tbody>
                 <tr>
                     <td class="ft">(a) Nominal</td>
-                    <td><span class="sm">Circle, step-steer, sine sweep logs: t, δ, a<sub>y</sub>, r, v</span><span class="sm">Measured parameters: m, l<sub>f</sub>, l<sub>r</sub>, steering_ratio</span></td>
-                    <td>Reference parameters: C<sub>f0</sub>, I<sub>z</sub>, …</td>
+                    <td><span class="sm">Circle, step-steer, sine sweep: Steering wheel angle, Lateral acceleration raw, Yaw rate raw, Vehicle speed</span><span class="sm">Measured parameters (not yet provided): m, l<sub>f</sub>, l<sub>r</sub>, steering_ratio</span></td>
+                    <td>No reference. Output error vs gt r, v<sub>y</sub>, a<sub>y</sub></td>
                     <td>C<sub>f0</sub>, C<sub>r0</sub>, K<sub>us</sub>; I<sub>z</sub> if not measured</td>
                 </tr>
                 <tr>
                     <td class="ft">(b) State</td>
-                    <td>Online log: t, δ, T<sub>sens</sub>, a<sub>x</sub>, a<sub>y</sub>, r, v, c<sub>0</sub>, c<sub>1</sub></td>
-                    <td>Reference signals: beta_ref, vy_ref, bank_ref, grade_ref, r_ref, ax_ref, ay_ref</td>
+                    <td>Online log: Steering wheel angle, Longitudinal and Lateral acceleration raw, Yaw rate raw, Vehicle speed</td>
+                    <td><span class="sm">Reference: v<sub>y</sub>, β, r, b<sub>r</sub></span><span class="sm">Approximate: φ<sub>b</sub>, θ<sub>g</sub>, b<sub>ax</sub>, b<sub>ay</sub></span></td>
                     <td>β, v<sub>y</sub>, φ<sub>b</sub>, θ<sub>g</sub>, b<sub>r</sub>, b<sub>ax</sub>, b<sub>ay</sub></td>
                 </tr>
                 <tr>
                     <td class="ft">(c) Slow</td>
                     <td>Online log (same file)</td>
-                    <td>Reference parameters: m with passengers, C<sub>f</sub>, C<sub>r</sub></td>
+                    <td>No reference. Output error vs gt r, v<sub>y</sub>, a<sub>y</sub></td>
                     <td>C<sub>f</sub>/m, C<sub>r</sub>/m, K<sub>us</sub> + σ</td>
                 </tr>
                 <tr>
                     <td class="ft">(d) EPS</td>
-                    <td>Hands-off step, sine sweep, slow ramp logs: t, T<sub>req</sub>, δ, T<sub>sens</sub>, v</td>
-                    <td>Reference parameters: eps_latency_ms, …</td>
-                    <td>Inertia J<sub>c</sub>, friction T<sub>fric</sub>, torsion stiffness k<sub>tb</sub>, latency τ<sub>d</sub>, bandwidth f<sub>bw</sub>, rate limit δ<sub>rate</sub></td>
+                    <td>Robot-driven step, sine sweep, ramp logs: Steering wheel angle and speed, Steering torque, Steering motor torque, Vehicle speed</td>
+                    <td>No reference. Output error vs Steering robot angle</td>
+                    <td>J<sub>c</sub>, T<sub>fric</sub>, k<sub>tb</sub>, motor-to-angle latency τ<sub>d</sub>, f<sub>bw</sub>, δ<sub>rate</sub></td>
                 </tr>
                 <tr>
                     <td class="ft">(e) Driver</td>
-                    <td>Online log (same file)</td>
-                    <td>Reference signals: T_driver_ref, hands_on_ref</td>
+                    <td>Online log, plus Steering wheel speed, Steering torque, Steering motor torque</td>
+                    <td>No reference. Driver steering torque is an ECU baseline only</td>
                     <td>T<sub>driver</sub>, hands-on flag</td>
                 </tr>
             </tbody>
         </table>
-        <p class="footline">Also optional: I<sub>z</sub> row in measured parameters; override files for (b), (c), (e); closed-loop result for (e).</p>
+        <p class="footline">Not in current data: camera c<sub>0</sub>, c<sub>1</sub> and T<sub>req</sub> (optional). Logs: km/h, deg, deg/s at 25–100 Hz; the loader converts to SI at 100 Hz and splits ego from gt.</p>
     </div>
     <aside class="notes" data-time="0:50">
-        <p>PRD 4.4 and 1.3. Reference data is scoring only; the estimator never reads it.</p>
-        <p>Measured parameters file: columns parameter, value, source. Required rows m, lf, lr, steering_ratio; an optional Iz row switches Iz from estimated to measured. A missing required row names the row and blocks Run (a) (AC-15). A missing required column blocks the run; an unknown _ref column warns (AC-14).</p>
-        <p>Reference signals are joined to the production log on t. Bias references for b_r, b_ax, b_ay are r − r_ref, a_x − ax_ref, a_y − ay_ref. For (c), reference ratios are computed from the reference parameters.</p>
+        <p>PRD 4.4 and 1.3, and signal-mapping.md for all names, units and rates. Estimators read ego columns only; gt columns go to scoring only.</p>
+        <p>Three points changed when the real signal list arrived. No camera, so the camera-corrected observer is disabled. No T_req and a steering robot steers, so (d) identifies from Steering motor torque to Steering wheel angle, and controller-interface latency cannot be identified. Ground truth is signals only, so there are no reference parameter files.</p>
+        <p>Reference tiers: Reference can show pass or fail. Approximate reference shows a value only: gt roll is bank + body roll, gt pitch is grade + body pitch, and we do not know whether gt acceleration includes gravity. No reference shows neither. Parameters are checked indirectly by output error: simulate the model and compare with gt signals.</p>
+        <p>Measured parameters file: columns parameter, value, source. Required rows m, lf, lr, steering_ratio; an optional Iz row switches Iz from estimated to measured. A missing required row names the row and blocks Run (a) (AC-15). The current data does not include these values, which is an open question for the mentor. A missing required column blocks the run; an unknown column warns (AC-14).</p>
         <p>Closed-loop result columns: t, T_driver_model, T_EPS, lateral_offset.</p>
-        <p>Gap to raise: T_EPS is not in the online log, but (e) online needs it (on the question slides). (c) also has no time-varying reference ratio yet.</p>
+        <p>The earlier T_EPS gap is closed: Steering motor torque is in the list. (c) still has no time-varying reference ratio on real data.</p>
     </aside>
 </section>
 
@@ -502,9 +504,9 @@ tr:last-child td, td.nb { border-bottom: 0; }
                         <div class="tabs"><span>(a)</span><span class="on">(b)</span><span>(c)</span><span>(d)</span><span>(e)</span></div>
                         <div class="plot">Plot: estimate, reference, error
                             <svg viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden="true">
-                                <line x1="0" y1="108" x2="300" y2="108" stroke="#DCD8EC" stroke-opacity=".32" vector-effect="non-scaling-stroke"/>
-                                <path d="M0 90C40 90 50 30 90 34S150 70 190 58 260 40 300 44" fill="none" stroke="#DCD8EC" stroke-dasharray="6 6" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
-                                <path d="M0 96C40 96 56 40 94 42S152 76 194 62 262 44 300 46" fill="none" stroke="#5EE0E6" stroke-width="2" vector-effect="non-scaling-stroke"/>
+                                <line x1="0" y1="108" x2="300" y2="108" stroke="#1C2450" stroke-opacity=".32" vector-effect="non-scaling-stroke"/>
+                                <path d="M0 90C40 90 50 30 90 34S150 70 190 58 260 40 300 44" fill="none" stroke="#1C2450" stroke-dasharray="6 6" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+                                <path d="M0 96C40 96 56 40 94 42S152 76 194 62 262 44 300 46" fill="none" stroke="#0B6E7F" stroke-width="2" vector-effect="non-scaling-stroke"/>
                             </svg>
                         </div>
                         <div class="tbl">Table: error, convergence time<br>Pass / Fail / No reference</div>
@@ -769,8 +771,8 @@ class SlidePresentation {
         this.startedAt = this.startedAt || Date.now();
         const d = this.presenter.document;
         d.title = 'Speaker notes';
-        d.body.style.cssText = 'margin:0;padding:24px 28px;background:#1C2450;color:#DCD8EC;font:20px/1.5 Inter,"Nunito Sans",sans-serif';
-        d.body.innerHTML = '<div id="clock" style="color:#5EE0E6;font-weight:600;margin-bottom:10px"></div><div id="n"></div><p id="next" style="margin-top:18px;padding-top:12px;border-top:1px solid #C99A45"></p>';
+        d.body.style.cssText = 'margin:0;padding:24px 28px;background:#FFFFFF;color:#1C2450;font:22px/1.5 "Cormorant Garamond","EB Garamond",serif;font-variant-numeric:lining-nums';
+        d.body.innerHTML = '<div id="clock" style="color:#0B6E7F;font-weight:600;margin-bottom:10px"></div><div id="n"></div><p id="next" style="margin-top:18px;padding-top:12px;border-top:1px solid #B0822F"></p>';
         d.addEventListener('keydown', (e) => this.handleKey(e));
         setInterval(() => this.renderClock(), 1000);
         this.renderClock();

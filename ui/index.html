@@ -30,15 +30,27 @@
     <aside class="sidebar">
       <div class="brand">
         <h1>Vehicle Dynamics Estimation</h1>
-        <p>Data: test logs or simulator script output (same format).</p>
+        <p>Data: test logs with ego and gt signals, or simulator script output (same format).</p>
       </div>
 
       <!-- Sidebar A: tab (a), offline identification -->
       <div class="sb-a">
         <div class="sidebar-scroll">
           <section class="group">
-            <span class="group-title">Production logs</span>
-            <small class="hint">Columns: t, δ, a_y, r, v. Driver or steering robot steers.</small>
+            <span class="group-title">On upload</span>
+            <ul class="steps">
+              <li>Rename signals to internal symbols</li>
+              <li>Convert km/h, deg, deg/s, % to SI</li>
+              <li>Resample 25, 50, 100 Hz to 100 Hz</li>
+              <li>Split: estimators read ego, scoring reads gt</li>
+              <li>Derive _ref columns from gt</li>
+            </ul>
+            <p class="note">Mapping and rules: docs/signal-mapping.md (FR-U8). After upload, this list shows the counts of mapped, dropped and unknown columns.</p>
+          </section>
+
+          <section class="group">
+            <span class="group-title">Logs</span>
+            <small class="hint">Required: t, Steering wheel angle, Lateral acceleration raw, Yaw rate raw, Vehicle speed. gt columns are used for scoring. Driver or steering robot steers.</small>
             <label class="field"><span>Circle (ISO 4138)</span><input type="file" accept=".csv"></label>
             <label class="field"><span>Step-steer (ISO 7401)</span><input type="file" accept=".csv"></label>
             <label class="field"><span>Sine sweep (ISO 7401)</span><input type="file" accept=".csv"></label>
@@ -47,14 +59,14 @@
 
           <section class="group">
             <span class="group-title">Measured parameters (required)</span>
-            <small class="hint">CSV: parameter, value, source. Required: m, lf, lr, steering_ratio. Optional: Iz (if measured, it is not estimated).</small>
+            <small class="hint">CSV: parameter, value, source. Required: m, lf, lr, steering_ratio. Optional: Iz (if measured, it is not estimated). Not provided by current data.</small>
             <label class="field"><input type="file" accept=".csv" aria-label="Measured parameters for tab (a)"></label>
             <p class="note">A missing required row (m, lf, lr or steering_ratio) shows an error naming the row and blocks the run, so no estimate is produced (FR-A5, AC-15). An Iz row switches Iz from estimated to measured.</p>
           </section>
 
           <section class="group">
             <span class="group-title">Reference parameters (optional)</span>
-            <small class="hint">True values of estimated parameters, used only for Error % and Status. e.g. Cf0, Cr0, K_us, Iz.</small>
+            <small class="hint">True values of estimated parameters, used only for Error % and Status. e.g. Cf0, Cr0, K_us, Iz. Not provided by current data; only the simulator writes it.</small>
             <label class="field"><input type="file" accept=".csv" aria-label="Reference parameters for tab (a)"></label>
           </section>
         </div>
@@ -71,17 +83,29 @@
       <div class="sb-d">
         <div class="sidebar-scroll">
           <section class="group">
-            <span class="group-title">Production logs, hands off the wheel</span>
-            <small class="hint">Columns: t, T_req, δ, T_sens, v. Driver hands must be off (T_driver = 0).</small>
-            <label class="field"><span>Step request</span><input type="file" accept=".csv"></label>
-            <label class="field"><span>Sine sweep request</span><input type="file" accept=".csv"></label>
-            <label class="field"><span>Slow ramp request</span><input type="file" accept=".csv"></label>
+            <span class="group-title">On upload</span>
+            <ul class="steps">
+              <li>Rename signals to internal symbols</li>
+              <li>Convert km/h, deg, deg/s, % to SI</li>
+              <li>Resample 25, 50, 100 Hz to 100 Hz</li>
+              <li>Split: estimators read ego, scoring reads gt</li>
+              <li>Derive _ref columns from gt</li>
+            </ul>
+            <p class="note">Mapping and rules: docs/signal-mapping.md (FR-U8). After upload, this list shows the counts of mapped, dropped and unknown columns.</p>
+          </section>
+
+          <section class="group">
+            <span class="group-title">Logs</span>
+            <small class="hint">Required: t, Steering wheel angle, Steering wheel speed, Steering torque, Steering motor torque, Vehicle speed. Optional: T_req (hands off). Current data is robot-driven.</small>
+            <label class="field"><span>Step</span><input type="file" accept=".csv"></label>
+            <label class="field"><span>Sine sweep</span><input type="file" accept=".csv"></label>
+            <label class="field"><span>Slow ramp</span><input type="file" accept=".csv"></label>
             <p class="note">Run checks the columns first: a missing required column blocks the run (FR-U2, AC-14).</p>
           </section>
 
           <section class="group">
             <span class="group-title">Reference parameters (optional)</span>
-            <small class="hint">CSV: parameter, value, source. e.g. eps_latency_ms, eps_bandwidth_Hz, eps_friction_Nm, eps_inertia, eps_torsion_stiffness, eps_rate_limit (EPS bench).</small>
+            <small class="hint">CSV: parameter, value, source. e.g. eps_latency_ms, eps_bandwidth_Hz, eps_friction_Nm, eps_inertia, eps_torsion_stiffness, eps_rate_limit (EPS bench). Not provided by current data; only the simulator writes it.</small>
             <label class="field"><input type="file" accept=".csv" aria-label="Reference parameters for tab (d)"></label>
           </section>
         </div>
@@ -98,21 +122,33 @@
       <div class="sb-o">
         <div class="sidebar-scroll">
           <section class="group">
-            <span class="group-title">Production log (required)</span>
-            <small class="hint">Columns: t, δ, T_sens, a_x, a_y, r, v, c0, c1. 10 ms, normal driving.</small>
+            <span class="group-title">On upload</span>
+            <ul class="steps">
+              <li>Rename signals to internal symbols</li>
+              <li>Convert km/h, deg, deg/s, % to SI</li>
+              <li>Resample 25, 50, 100 Hz to 100 Hz</li>
+              <li>Split: estimators read ego, scoring reads gt</li>
+              <li>Derive _ref columns from gt</li>
+            </ul>
+            <p class="note">Mapping and rules: docs/signal-mapping.md (FR-U8). After upload, this list shows the counts of mapped, dropped and unknown columns.</p>
+          </section>
+
+          <section class="group">
+            <span class="group-title">Log (required)</span>
+            <small class="hint">Required: t, Steering wheel angle, Longitudinal and Lateral acceleration raw, Yaw rate raw, Vehicle speed. (e) adds Steering wheel speed, Steering torque, Steering motor torque. Optional: Standstill, 4 wheel speeds, Road slope, Driver steering torque, c0, c1. gt columns are used for scoring.</small>
             <label class="field"><input type="file" accept=".csv" aria-label="Production log"></label>
           </section>
 
           <section class="group">
-            <span class="group-title">Reference signals (optional)</span>
-            <small class="hint">Columns: t plus any of beta_ref, vy_ref, bank_ref, grade_ref, r_ref, ax_ref, ay_ref, T_driver_ref, hands_on_ref. Joined to the production log on t. Bias reference = r − r_ref, a_x − ax_ref, a_y − ay_ref.</small>
+            <span class="group-title">Simulator truth signals (optional)</span>
+            <small class="hint">Columns: t plus any of beta_ref, vy_ref, bank_ref, grade_ref, r_ref, ax_ref, ay_ref, T_driver_ref, hands_on_ref. Replaces the same column derived from gt. Not provided by current data; only the simulator writes it.</small>
             <label class="field"><input type="file" accept=".csv" aria-label="Reference signals"></label>
-            <p class="note">Run checks the columns first: a missing required column blocks the run; an unknown _ref column shows a warning (FR-U2, AC-14).</p>
+            <p class="note">Run checks the columns first: a missing required column blocks the run; an unknown column shows a warning (FR-U2, AC-14).</p>
           </section>
 
           <section class="group">
             <span class="group-title">Reference parameters (optional)</span>
-            <small class="hint">e.g. m (with passengers), Cf, Cr. Reference ratios are computed as Cf/m and Cr/m. Cf and Cr usually have no reference.</small>
+            <small class="hint">e.g. m (with passengers), Cf, Cr. Reference ratios are computed as Cf/m and Cr/m. Not provided by current data; only the simulator writes it.</small>
             <label class="field"><input type="file" accept=".csv" aria-label="Reference parameters for online estimation"></label>
             <p class="note">Tab (c) scores Cf/m and Cr/m against ratios computed from these rows. If m or the stiffness is missing, that ratio shows No reference.</p>
           </section>
@@ -154,6 +190,7 @@
           <span class="status-msg status-idle">Ready. Upload logs in the sidebar, then press Run.</span>
           <ol class="pipeline" aria-label="Run progress">
             <li>Logs</li>
+            <li>Preprocess</li>
             <li>Estimator</li>
             <li>Plots + tables</li>
           </ol>
@@ -199,6 +236,22 @@
           </figure>
         </div>
 
+        <h3 class="block-title">Output error: model output vs gt signal</h3>
+        <div class="plots three">
+          <figure class="plot" data-x="Time (s)">
+            <figcaption>Yaw rate r <span class="legend"><span class="key">Predicted</span><span class="key ref">Reference: Ego yaw rate</span><span class="key error">Error</span></span></figcaption>
+            <div class="plot-area" data-y="r (°/s)"></div>
+          </figure>
+          <figure class="plot" data-x="Time (s)">
+            <figcaption>Lateral velocity v_y <span class="legend"><span class="key">Predicted</span><span class="key ref">Reference: Ego lateral velocity</span><span class="key error">Error</span></span></figcaption>
+            <div class="plot-area" data-y="v_y (m/s)"></div>
+          </figure>
+          <figure class="plot" data-x="Time (s)">
+            <figcaption>Lateral acceleration a_y <span class="legend"><span class="key">Predicted</span><span class="key approx">Approximate reference: Ego lateral acceleration</span><span class="key error">Error</span></span></figcaption>
+            <div class="plot-area" data-y="a_y (m/s²)"></div>
+          </figure>
+        </div>
+
         <div class="table-card">
           <table>
             <thead>
@@ -209,18 +262,20 @@
             </thead>
             <tbody>
               <tr class="measured"><td>m (kg)</td><td>—</td><td class="est"></td><td>—</td><td>—</td><td><span class="chip"></span></td></tr>
-              <tr class="optional"><td>Iz (kg·m²)</td><td>—</td><td>—</td><td>—</td><td>≤ 5%</td><td><span class="chip"></span></td></tr>
+              <tr class="optional"><td>Iz (kg·m²)</td><td>—</td><td>—</td><td>—</td><td>≤ 5%</td><td><span class="chip noref"></span></td></tr>
               <tr class="measured"><td>lf (m)</td><td>—</td><td class="est"></td><td>—</td><td>—</td><td><span class="chip"></span></td></tr>
               <tr class="measured"><td>lr (m)</td><td>—</td><td class="est"></td><td>—</td><td>—</td><td><span class="chip"></span></td></tr>
-              <tr><td>Cf0 (N/rad)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
-              <tr><td>Cr0 (N/rad)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
-              <tr><td>K_us (°/g)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
+              <tr><td>Cf0 (N/rad)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip noref"></span></td></tr>
+              <tr><td>Cr0 (N/rad)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip noref"></span></td></tr>
+              <tr><td>K_us (°/g)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip noref"></span></td></tr>
               <tr class="measured"><td>i_s (steering ratio)</td><td>—</td><td class="est"></td><td>—</td><td>—</td><td><span class="chip"></span></td></tr>
+              <tr><td>Output error: r, v_y</td><td>gt signals</td><td>—</td><td>—</td><td>≤ 5% of amplitude</td><td><span class="chip"></span></td></tr>
+              <tr><td>Output error: a_y</td><td>gt, approximate</td><td>—</td><td>—</td><td>≤ 5% of amplitude</td><td><span class="chip approx"></span></td></tr>
             </tbody>
           </table>
         </div>
-        <div class="table-legend"><span><i class="dot pass"></i>Pass</span><span><i class="dot fail"></i>Fail</span><span><i class="dot none"></i>No reference</span><span><i class="dot measured"></i>Measured</span></div>
-        <p class="note">Iz becomes a Measured row when present in the measured file.</p>
+        <div class="table-legend"><span><i class="dot pass"></i>Pass</span><span><i class="dot fail"></i>Fail</span><span><i class="dot approx"></i>Approximate reference, value only</span><span><i class="dot none"></i>No reference</span><span><i class="dot measured"></i>Measured</span></div>
+        <p class="note">Iz becomes a Measured row when present in the measured file. Estimated rows show No reference on real data, and Pass / Fail with simulator reference parameters.</p>
       </section>
 
       <!-- ---------- (b) State ---------- -->
@@ -236,36 +291,37 @@
           </div>
         </div>
         <p class="note">Export plots and Export table download this tab's results, and unlock after Run (FR-U6). Every tab has the same pair.</p>
+        <p class="notice">Camera-corrected observer disabled: c0, c1 are not in this log. The other observers run normally.</p>
 
         <div class="plots">
           <figure class="plot" data-x="Time (s)">
-            <figcaption>Sideslip β <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span><span class="key error">Error</span></span></figcaption>
+            <figcaption>Sideslip β <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference: atan(gt v_y / gt v_x)</span><span class="key error">Error</span></span></figcaption>
             <div class="plot-area" data-y="β (°)"></div>
           </figure>
           <figure class="plot" data-x="Time (s)">
-            <figcaption>Lateral velocity v_y <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span><span class="key error">Error</span></span></figcaption>
+            <figcaption>Lateral velocity v_y <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference: Ego lateral velocity</span><span class="key error">Error</span></span></figcaption>
             <div class="plot-area" data-y="v_y (m/s)"></div>
           </figure>
           <figure class="plot" data-x="Time (s)">
-            <figcaption>Road bank φ_b <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span><span class="key error">Error</span></span></figcaption>
+            <figcaption>Road bank φ_b <span class="legend"><span class="key">Estimate</span><span class="key approx">Approximate reference: Ego roll</span><span class="key error">Error</span></span></figcaption>
             <div class="plot-area" data-y="φ_b (°)"></div>
           </figure>
           <figure class="plot" data-x="Time (s)">
-            <figcaption>Road grade θ_g <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span><span class="key error">Error</span></span></figcaption>
+            <figcaption>Road grade θ_g <span class="legend"><span class="key">Estimate</span><span class="key approx">Approximate reference: Ego pitch</span><span class="key base">Road slope: ECU baseline, not reference</span><span class="key error">Error</span></span></figcaption>
             <div class="plot-area" data-y="θ_g (°)"></div>
           </figure>
         </div>
         <div class="plots three">
           <figure class="plot" data-x="Time (s)">
-            <figcaption>r bias b_r <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span></span></figcaption>
+            <figcaption>r bias b_r <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference: r − Ego yaw rate</span></span></figcaption>
             <div class="plot-area" data-y="°/s"></div>
           </figure>
           <figure class="plot" data-x="Time (s)">
-            <figcaption>a_x bias b_ax <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span></span></figcaption>
+            <figcaption>a_x bias b_ax <span class="legend"><span class="key">Estimate</span><span class="key approx">Approximate reference: a_x − Ego forward acceleration</span></span></figcaption>
             <div class="plot-area" data-y="m/s²"></div>
           </figure>
           <figure class="plot" data-x="Time (s)">
-            <figcaption>a_y bias b_ay <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span></span></figcaption>
+            <figcaption>a_y bias b_ay <span class="legend"><span class="key">Estimate</span><span class="key approx">Approximate reference: a_y − Ego lateral acceleration</span></span></figcaption>
             <div class="plot-area" data-y="m/s²"></div>
           </figure>
         </div>
@@ -275,12 +331,14 @@
             <thead><tr><th>Metric</th><th>Result</th><th>Target</th><th>Status</th></tr></thead>
             <tbody>
               <tr><td>β RMSE</td><td>—</td><td>≤ 0.3°</td><td><span class="chip"></span></td></tr>
-              <tr><td>Steady-state φ_b error</td><td>—</td><td>≤ 0.5°</td><td><span class="chip"></span></td></tr>
+              <tr><td>Steady-state φ_b error</td><td>—</td><td>≤ 0.5°</td><td><span class="chip approx"></span></td></tr>
+              <tr><td>θ_g error</td><td>—</td><td>Not set</td><td><span class="chip approx"></span></td></tr>
               <tr><td>b_r error after convergence</td><td>—</td><td>≤ 0.1 °/s</td><td><span class="chip"></span></td></tr>
+              <tr><td>b_ax, b_ay error after convergence</td><td>—</td><td>Not set</td><td><span class="chip approx"></span></td></tr>
             </tbody>
           </table>
         </div>
-        <div class="table-legend"><span><i class="dot pass"></i>Pass</span><span><i class="dot fail"></i>Fail</span><span><i class="dot none"></i>No reference</span></div>
+        <div class="table-legend"><span><i class="dot pass"></i>Pass</span><span><i class="dot fail"></i>Fail</span><span><i class="dot approx"></i>Approximate reference, value only</span><span><i class="dot none"></i>No reference</span></div>
       </section>
 
       <!-- ---------- (c) Slow ---------- -->
@@ -320,18 +378,36 @@
           </figure>
         </div>
 
+        <h3 class="block-title">Output error: model output vs gt signal</h3>
+        <div class="plots three">
+          <figure class="plot" data-x="Time (s)">
+            <figcaption>Yaw rate r, gate open <span class="legend"><span class="key">Predicted</span><span class="key ref">Reference: Ego yaw rate</span><span class="key error">Error</span></span></figcaption>
+            <div class="plot-area" data-y="r (°/s)"></div>
+          </figure>
+          <figure class="plot" data-x="Time (s)">
+            <figcaption>Lateral velocity v_y, gate open <span class="legend"><span class="key">Predicted</span><span class="key ref">Reference: Ego lateral velocity</span><span class="key error">Error</span></span></figcaption>
+            <div class="plot-area" data-y="v_y (m/s)"></div>
+          </figure>
+          <figure class="plot" data-x="Time (s)">
+            <figcaption>Lateral acceleration a_y, gate open <span class="legend"><span class="key">Predicted</span><span class="key approx">Approximate reference: Ego lateral acceleration</span><span class="key error">Error</span></span></figcaption>
+            <div class="plot-area" data-y="a_y (m/s²)"></div>
+          </figure>
+        </div>
+
         <div class="table-card">
           <table>
             <thead><tr><th>Metric</th><th>Result</th><th>Target</th><th>Status</th></tr></thead>
             <tbody>
-              <tr><td>Cf/m error after convergence</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
-              <tr><td>Cr/m error after convergence</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
+              <tr><td>Cf/m error after convergence</td><td>—</td><td>≤ 10%</td><td><span class="chip noref"></span></td></tr>
+              <tr><td>Cr/m error after convergence</td><td>—</td><td>≤ 10%</td><td><span class="chip noref"></span></td></tr>
+              <tr><td>Output error, gate open: r, v_y</td><td>—</td><td>≤ 5% of amplitude</td><td><span class="chip"></span></td></tr>
+              <tr><td>Output error, gate open: a_y</td><td>—</td><td>≤ 5% of amplitude</td><td><span class="chip approx"></span></td></tr>
               <tr><td>Convergence time, gate open</td><td>—</td><td>≤ 10 s</td><td><span class="chip"></span></td></tr>
               <tr><td>Drift on straight road, gate closed</td><td>—</td><td>≈ 0</td><td><span class="chip"></span></td></tr>
             </tbody>
           </table>
         </div>
-        <div class="table-legend"><span><i class="dot pass"></i>Pass</span><span><i class="dot fail"></i>Fail</span><span><i class="dot none"></i>No reference</span></div>
+        <div class="table-legend"><span><i class="dot pass"></i>Pass</span><span><i class="dot fail"></i>Fail</span><span><i class="dot approx"></i>Approximate reference, value only</span><span><i class="dot none"></i>No reference</span></div>
         <p class="note">m is not estimated online; see PRD (c) decision.</p>
       </section>
 
@@ -340,21 +416,23 @@
         <div class="panel-head">
           <div>
             <h2>EPS model and identification</h2>
-            <p>Offline, from hands-off step, sine sweep and slow ramp of the torque request.</p>
+            <p>Offline, from step, sine sweep and slow ramp logs.</p>
           </div>
           <div class="actions">
             <button class="btn export" type="button">Export plots</button>
             <button class="btn export" type="button">Export table</button>
           </div>
         </div>
+        <p class="notice">Identified from Steering motor torque to Steering wheel angle: T_req is not in this log, so controller-interface latency cannot be identified.</p>
 
+        <h3 class="block-title">Output error: model output vs gt signal</h3>
         <div class="plots one">
           <figure class="plot" data-x="Time (s)">
             <figcaption>
-              Steering angle, sine sweep
-              <span class="legend"><span class="key">Predicted</span><span class="key ref">Log</span><span class="key error">Error</span></span>
+              Steering wheel angle, sine sweep
+              <span class="legend"><span class="key">Predicted</span><span class="key ref">Reference: Steering robot angle</span><span class="key error">Error</span></span>
             </figcaption>
-            <div class="plot-area" data-y="δ (°)"></div>
+            <div class="plot-area" data-y="δ_sw (°)"></div>
           </figure>
         </div>
 
@@ -367,17 +445,17 @@
               </tr>
             </thead>
             <tbody>
-              <tr><td>Actuator latency τ_d (ms)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
-              <tr><td>Bandwidth f_bw (Hz)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
-              <tr><td>Coulomb friction T_fric (Nm)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
-              <tr><td>Rate limit δ_rate (°/s)</td><td>—</td><td>—</td><td>—</td><td>To be set</td><td><span class="chip"></span></td></tr>
-              <tr><td>Column inertia J_c (kg·m²)</td><td>—</td><td>—</td><td>—</td><td>To be set</td><td><span class="chip"></span></td></tr>
-              <tr><td>Torsion bar stiffness k_tb (Nm/rad)</td><td>—</td><td>—</td><td>—</td><td>To be set</td><td><span class="chip"></span></td></tr>
-              <tr><td>Predicted vs actual angle error</td><td>—</td><td>—</td><td>—</td><td>≤ 5% of amplitude</td><td><span class="chip"></span></td></tr>
+              <tr><td>Latency τ_d, motor torque to angle (ms)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip noref"></span></td></tr>
+              <tr><td>Bandwidth f_bw (Hz)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip noref"></span></td></tr>
+              <tr><td>Coulomb friction T_fric (Nm)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip noref"></span></td></tr>
+              <tr><td>Rate limit δ_rate (°/s)</td><td>—</td><td>—</td><td>—</td><td>To be set</td><td><span class="chip noref"></span></td></tr>
+              <tr><td>Column inertia J_c (kg·m²)</td><td>—</td><td>—</td><td>—</td><td>To be set</td><td><span class="chip noref"></span></td></tr>
+              <tr><td>Torsion bar stiffness k_tb (Nm/rad)</td><td>—</td><td>—</td><td>—</td><td>To be set</td><td><span class="chip noref"></span></td></tr>
+              <tr><td>Predicted vs actual angle error</td><td>gt signal</td><td>—</td><td>—</td><td>≤ 5% of amplitude</td><td><span class="chip"></span></td></tr>
             </tbody>
           </table>
         </div>
-        <div class="table-legend"><span><i class="dot pass"></i>Pass</span><span><i class="dot fail"></i>Fail</span><span><i class="dot none"></i>No reference</span></div>
+        <div class="table-legend"><span><i class="dot pass"></i>Pass</span><span><i class="dot fail"></i>Fail</span><span><i class="dot approx"></i>Approximate reference, value only</span><span><i class="dot none"></i>No reference</span></div>
       </section>
 
       <!-- ---------- (e) Driver ---------- -->
@@ -397,22 +475,22 @@
           <label for="e-online">On-vehicle estimate</label>
           <label for="e-closed">Closed-loop simulation</label>
         </div>
-        <p class="note">Switches view only, with no new run. On-vehicle estimate is the online T_driver result. Closed-loop simulation shows a result file written by the simulator script as soon as one is chosen, and Run online does not change it (UC-05, UC-06, FR-S6).</p>
+        <p class="note">With simulator truth, the Driver torque plot also shows the reference and error, and the hands-on rows show Pass / Fail. Switches view only, with no new run. On-vehicle estimate is the online T_driver result. Closed-loop simulation shows a result file written by the simulator script as soon as one is chosen, and Run online does not change it (UC-05, UC-06, FR-S6).</p>
 
         <div class="sub" id="sub-online">
           <div class="plots">
             <figure class="plot" data-x="Time (s)">
-              <figcaption>Driver torque <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span><span class="key error">Error</span></span></figcaption>
+              <figcaption>Driver torque <span class="legend"><span class="key">Estimate</span><span class="key base">Driver steering torque: ECU baseline, not reference</span></span></figcaption>
               <div class="plot-area" data-y="T_driver (Nm)"></div>
             </figure>
             <figure class="plot" data-x="Time (s)">
-              <figcaption>Torque components <span class="legend"><span class="key">T_sens</span><span class="key alt">T_EPS</span><span class="key alt2">T_aligning</span></span></figcaption>
+              <figcaption>Torque components <span class="legend"><span class="key">T_sens: Steering torque</span><span class="key alt">T_EPS: Steering motor torque</span><span class="key alt2">T_aligning: computed</span></span></figcaption>
               <div class="plot-area" data-y="Torque (Nm)"></div>
             </figure>
           </div>
           <div class="plots one">
             <figure class="plot" data-x="Time (s)">
-              <figcaption>Hands-on flag <span class="legend"><span class="key">Detected</span><span class="key ref">Reference</span></span></figcaption>
+              <figcaption>Hands-on flag <span class="legend"><span class="key">Detected</span></span></figcaption>
               <div class="plot-area strip" data-y="Flag"></div>
             </figure>
           </div>
@@ -420,12 +498,12 @@
             <table>
               <thead><tr><th>Metric</th><th>Result</th><th>Target</th><th>Status</th></tr></thead>
               <tbody>
-                <tr><td>Hands-on detection delay</td><td>—</td><td>≤ 200 ms</td><td><span class="chip"></span></td></tr>
-                <tr><td>False hands-on rate, hands off</td><td>—</td><td>&lt; 1% of time</td><td><span class="chip"></span></td></tr>
+                <tr><td>Hands-on detection delay</td><td>—</td><td>≤ 200 ms</td><td><span class="chip noref"></span></td></tr>
+                <tr><td>False hands-on rate, hands off</td><td>—</td><td>&lt; 1% of time</td><td><span class="chip noref"></span></td></tr>
               </tbody>
             </table>
           </div>
-          <div class="table-legend"><span><i class="dot pass"></i>Pass</span><span><i class="dot fail"></i>Fail</span><span><i class="dot none"></i>No reference</span></div>
+          <div class="table-legend"><span><i class="dot pass"></i>Pass</span><span><i class="dot fail"></i>Fail</span><span><i class="dot approx"></i>Approximate reference, value only</span><span><i class="dot none"></i>No reference</span></div>
         </div>
 
         <div class="sub" id="sub-closed">
@@ -454,7 +532,7 @@
               </tbody>
             </table>
           </div>
-          <div class="table-legend"><span><i class="dot pass"></i>Pass</span><span><i class="dot fail"></i>Fail</span><span><i class="dot none"></i>No reference</span></div>
+          <div class="table-legend"><span><i class="dot pass"></i>Pass</span><span><i class="dot fail"></i>Fail</span><span><i class="dot approx"></i>Approximate reference, value only</span><span><i class="dot none"></i>No reference</span></div>
         </div>
       </section>
     </main>
