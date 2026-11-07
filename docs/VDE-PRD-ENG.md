@@ -1,8 +1,8 @@
 # PRD: Vehicle Dynamics Parameter Identification & Online State Estimation
 
-**Version:** 0.6 (draft) | **Part of:** Intern Research Programme – L2/L2+ Lateral Feature, Group 2 **Product type:** Simulation prototype (Python/MATLAB) + technical proposal for production ECU
+**Version:** 0.6 (draft) | **Part of:** Intern Research Programme – L2/L2+ Lateral Feature, Group 2 | **Product type:** Simulation prototype (Python/MATLAB) + technical proposal for production ECU
 
-**Changelog:** `VDE-PRD-changelog.md`
+**Changelog:** `VDE-PRD-changelog.md` | **Signal names, units, references:** `signal-mapping.md`
 
 ---
 
@@ -10,39 +10,39 @@
 
 ### 1.1 Problem
 
-- Lateral control (LKA/LCA) based on the single-track (bicycle) model needs these parameters: `m`, `Iz`, `lf`, `lr`, `Cf`, `Cr`, `i_s` (steering ratio).
-- About half of these parameters are not on the datasheet. Some change while driving (`Cf`, `Cr` with tyres/load/road surface; `m` with passengers).
-- `β` (sideslip), `vy`, `φ_b` (bank), `θ_g` (grade), sensor biases `b_r`, `b_ax`, `b_ay` and `T_driver` are **not directly measured by any sensor**.
-- Wrong parameters → lane centering **oscillates or lags**.
-- The controller acts through the EPS, and the driver's hands act on the same steering column, so the EPS and the driver also need to be modelled.
+- Lateral control (LKA/LCA) needs bicycle-model parameters: `m`, `Iz`, `lf`, `lr`, `Cf`, `Cr`, `i_s` (steering ratio).
+- About half are not on the datasheet. Some change while driving (`Cf`, `Cr` with tyres/load/road; `m` with passengers).
+- No sensor measures `β`, `vy`, `φ_b` (bank), `θ_g` (grade), biases `b_r`, `b_ax`, `b_ay`, or `T_driver`.
+- Wrong parameters make lane centering **oscillate or lag**.
+- Controller and driver both act on the same steering column, so EPS and driver need models too.
 
 ### 1.2 Goal
 
-Build a system that computes the unmeasurable quantities **using only existing sensors**. Nominal values are identified once per vehicle variant during development, and the online estimator adapts them throughout the vehicle's life.
+Compute the unmeasurable quantities **using only existing sensors**: nominal values once per variant, then online adaptation for the vehicle's life.
 
 ### 1.3 Inputs / Outputs
 
 |  | Content |
 | --- | --- |
-| **Input: production signals (`ego` columns)** | Steering wheel angle `δ_sw`, Steering wheel speed, Steering torque `T_sens`, Steering motor torque `T_EPS`, Longitudinal acceleration raw `a_x`, Lateral acceleration raw `a_y`, Yaw rate raw `r`, Vehicle speed `v`, 4 wheel speeds, Standstill, Road slope. Full list and units: `signal-mapping.md` |
-| **Input: optional, not provided by current data** | Camera `c0`, `c1`; controller request `T_req` |
-| **Input: measured parameters (part (a), required)** | `m`, `lf`, `lr` from scales and axle weighing; `i_s` from supplier data or turn plates / alignment rig; optionally `Iz`. Inputs to the fit, never scored |
-| **Input: reference (validation only)** | `gt` columns in the log, from which `vy_ref`, `beta_ref`, `r_ref`, `bank_ref`, `grade_ref`, `ax_ref`, `ay_ref` and the bias references are derived. Simulator truth files (reference signals, reference parameters) are also accepted. Current data has no reference parameter file and no `T_driver_ref`, `hands_on_ref`. Never used by the estimator |
-| **Nominal output (offline)** | Estimated `Cf0`, `Cr0`, `K_us` (understeer gradient), plus `Iz` when not measured; EPS parameters |
-| **Slow output (online, slow)** | `Cf/m`, `Cr/m`, `K_us` + uncertainty σ |
-| **State output (online, \~10 ms)** | `β`, `vy`, `φ_b`, `θ_g`, `b_r`, `b_ax`, `b_ay`, `T_driver`, hands-on flag |
+| **Production signals (`ego`)** | Steering wheel angle `δ_sw`, Steering wheel speed, Steering torque `T_sens`, Steering motor torque `T_EPS`, Longitudinal acceleration raw `a_x`, Lateral acceleration raw `a_y`, Yaw rate raw `r`, Vehicle speed `v`, 4 wheel speeds, Standstill, Road slope |
+| **Optional, not in current data** | Camera `c0`, `c1`; controller request `T_req` |
+| **Measured parameters (a), required** | `m`, `lf`, `lr` (scales, axle weighing); `i_s` (supplier data, turn plates, alignment rig); optional `Iz`. Inputs, never scored |
+| **Reference (scoring only)** | `gt` columns, which give `vy_ref`, `beta_ref`, `r_ref`, `bank_ref`, `grade_ref`, `ax_ref`, `ay_ref` and bias references. Simulator truth files. Not in current data: reference parameters, `T_driver_ref`, `hands_on_ref` |
+| **Nominal output (offline)** | `Cf0`, `Cr0`, `K_us`; `Iz` when not measured; EPS parameters |
+| **Slow output (online)** | `Cf/m`, `Cr/m`, `K_us` + σ |
+| **State output (online, ~10 ms)** | `β`, `vy`, `φ_b`, `θ_g`, `b_r`, `b_ax`, `b_ay`, `T_driver`, hands-on flag |
 
 ### 1.4 Constraints
 
-- The estimator reads `ego` columns only. `gt` columns and reference data are for scoring only.
+- Estimators read `ego` columns only. `gt` and reference data are for scoring only.
 - Must run on a production ECU (10 ms cycle, limited compute).
-- Update slow parameters only when the data is informative enough (excitation gate).
-- The estimator must separate `φ_b`/`θ_g` from `a_y`/`a_x` by itself.
+- Update slow parameters only when data is informative (excitation gate).
+- The estimator separates `φ_b`/`θ_g` from `a_y`/`a_x` by itself.
 
 ### 1.5 Scope
 
-- **In scope:** 5 parts (a)–(e), a simulator script that generates test data, a UI that loads CSV files and shows results, technical documentation.
-- **Out of scope:** path planning (G1), Euro NCAP scenarios (G3), dead reckoning (G4), production code/AUTOSAR, testing on a real vehicle, the target and time-to-collision signals in the signal list. Real logs are used only if the mentor provides them.
+- **In:** parts (a)–(e), simulator script, UI that loads CSV files and shows results, technical docs.
+- **Out:** path planning (G1), Euro NCAP (G3), dead reckoning (G4), production code/AUTOSAR, real-vehicle testing, target and time-to-collision signals. Real logs only if the mentor provides them.
 
 ---
 
@@ -50,105 +50,107 @@ Build a system that computes the unmeasurable quantities **using only existing s
 
 ### 2.1 Personas
 
-- **Controller engineer:** needs reliable `β`, `Cf/m`, `Cr/m` to tune LKA/LCA.
-- **Calibration engineer:** runs track tests, needs the nominal parameter set.
-- **Function/safety engineer:** needs hands-on/override logic and a confidence flag for the estimates.
-- **Simulation engineer:** needs a driver model + EPS model to tune the closed loop, and generates test data with the simulator script.
+- **Controller engineer:** needs `β`, `Cf/m`, `Cr/m` to tune LKA/LCA.
+- **Calibration engineer:** runs track tests, needs the nominal set.
+- **Function/safety engineer:** needs hands-on/override logic and a confidence flag.
+- **Simulation engineer:** needs driver + EPS models, generates test data.
 
 ### 2.2 User Stories
 
 | ID | As a… | I want to… | So that… |
 | --- | --- | --- | --- |
-| US-01 | Calibration engineer | upload ISO 4138/7401 logs and get the nominal parameter set | I don't have to measure each parameter by hand |
-| US-02 | Controller engineer | receive `β`, `vy` every 10 ms | the controller can compensate sideslip and reduce oscillation |
-| US-03 | Controller engineer | receive `φ_b` and `θ_g` separately from `a_y`, `a_x` | a banked road is not mistaken for the vehicle entering a curve |
-| US-04 | Controller engineer | have `Cf/m`, `Cr/m` update automatically when data is sufficient | the controller adapts when tyres change or passengers are added |
-| US-05 | Controller engineer | have the system freeze parameters automatically when driving straight | parameter drift from uninformative data is avoided |
-| US-06 | Controller engineer | know the EPS latency `τ_d`, bandwidth `f_bw` and rate limit `δ_rate` | I don't command beyond the actuator's capability |
-| US-07 | Function engineer | know `T_driver` and the hands-on state | I can distinguish an intentional driver from disturbance |
-| US-08 | Simulation engineer | run a driver model (preview + arm) on the same EPS column | I can tune the controller in closed loop |
-| US-09 | Reviewer | upload logs with reference data and see estimate vs reference with pass/fail | I can quickly assess convergence and error |
-| US-10 | Simulation engineer | generate logs with chosen scenarios and faults, in the same format as a test vehicle | the same UI and scoring work on synthetic and real data |
+| US-01 | Calibration engineer | upload ISO 4138/7401 logs and get the nominal set | I don't measure each parameter by hand |
+| US-02 | Controller engineer | get `β`, `vy` every 10 ms | the controller compensates sideslip |
+| US-03 | Controller engineer | get `φ_b`, `θ_g` separately from `a_y`, `a_x` | a banked road isn't mistaken for a curve |
+| US-04 | Controller engineer | have `Cf/m`, `Cr/m` update when data is sufficient | control adapts to tyres and passengers |
+| US-05 | Controller engineer | have parameters freeze on straight driving | uninformative data causes no drift |
+| US-06 | Controller engineer | know `τ_d`, `f_bw`, `δ_rate` | I don't command beyond the actuator |
+| US-07 | Function engineer | know `T_driver` and hands-on state | I can tell the driver from disturbance |
+| US-08 | Simulation engineer | run a driver model on the same EPS column | I can tune in closed loop |
+| US-09 | Reviewer | see estimate vs reference with pass/fail | I can assess convergence and error quickly |
+| US-10 | Simulation engineer | generate logs in the test-vehicle format | the same UI and scoring work on both |
 
 ### 2.3 Main Use Cases
 
 **UC-01: Nominal identification (offline)**
 
-- Actor: Calibration engineer.
-- Flow: in Sidebar A, upload one production log per manoeuvre (Circle ISO 4138, Step-steer ISO 7401, Sine sweep ISO 7401), the required measured parameters file and an optional reference parameters file → Run (a) → nominal set + fit report.
-- `m`, `lf`, `lr` (scales, axle weighing) and `i_s` (supplier data, turn plates / alignment rig) come from the measured file. They are inputs and are not scored. `Iz` is treated the same way when present in that file, and is estimated and scored when absent.
-- Example: circle log with Steering wheel angle `δ_sw=28°`, `a_y=2.0 m/s²`, Vehicle speed `50.4 km/h` (`v=14 m/s`) → `K_us ≈ 2.1 °/g`.
-- Without reference parameters, the estimates are checked by output error: simulate the fitted model and compare `r`, `vy`, `a_y` with the `gt` columns.
+- Sidebar A: upload one log per manoeuvre (Circle ISO 4138, Step-steer and Sine sweep ISO 7401), measured parameters, optional reference parameters → Run (a) → nominal set + fit report.
+- `m`, `lf`, `lr`, `i_s` come from the measured file and are not scored. `Iz` too if present; otherwise estimated and scored.
+- No reference parameters: check by output error (predicted `r`, `vy`, `a_y` vs `gt`).
+- Example: `δ_sw=28°`, `a_y=2.0 m/s²`, Vehicle speed `50.4 km/h` (`v=14 m/s`) → `K_us ≈ 2.1 °/g`.
 
 **UC-02: Online state estimation**
 
-- In Sidebar O, upload a normal-driving log. `gt` columns, if present, become the reference side automatically → Run online. Every 10 ms: bias removal → EKF/UKF → `β`, `vy`, `φ_b`, `θ_g`, `b_r`, `b_ax`, `b_ay`.
-- Example: t=12.00 s, `a_y=0.50` on a road with 2.9° bank → the estimator returns `φ_b≈2.9°`, `β≈0.1°`.
+- Sidebar O: upload a normal-driving log; `gt` columns become the reference side automatically → Run online.
+- Every 10 ms: bias removal → EKF/UKF → `β`, `vy`, `φ_b`, `θ_g`, `b_r`, `b_ax`, `b_ay`.
+- Example: t=12.00 s, `a_y=0.50` on a 2.9° bank → `φ_b≈2.9°`, `β≈0.1°`.
 
 **UC-03: Slow parameter adaptation**
 
-- Same run as UC-02. Gate opens (`a_y_corr > 1` and `v > 8`) → RLS updates `Cf/m`, `Cr/m` → gate closes → values are held.
-- Example: t=20–25 s entering a curve, `Cf/m` drops from 48.5 to 43.6 N/rad/kg, σ drops from 4.8 to 1.8 N/rad/kg. On the highway the values stay unchanged.
+- Same run as UC-02. Gate opens (`a_y_corr > 1` and `v > 8`) → RLS updates `Cf/m`, `Cr/m` → gate closes → values held.
+- Example: t=20–25 s in a curve, `Cf/m` 48.5 → 43.6 N/rad/kg, σ 4.8 → 1.8 N/rad/kg. Unchanged on the highway.
 
 **UC-04: EPS identification (offline)**
 
-- In Sidebar D, upload EPS logs (step, sine sweep, slow ramp) and optional EPS bench reference parameters → Run (d) → column inertia `J_c`, friction `T_fric`, torsion stiffness `k_tb`, latency `τ_d`, bandwidth `f_bw`, rate limit `δ_rate`.
-- With `T_req` in the log (hands-off simulator data), `τ_d` is the delay from request to steering response.
-- Without `T_req` (current data: robot-driven), identification runs from Steering motor torque to Steering wheel angle. The UI notes that controller-interface latency cannot be identified, and `τ_d` covers only motor torque to angle. See R19, R20.
+- Sidebar D: upload step, sine sweep, slow ramp logs, optional bench reference parameters → Run (d) → `J_c`, `T_fric`, `k_tb`, `τ_d`, `f_bw`, `δ_rate`.
+- With `T_req` (hands-off simulator data): `τ_d` is request to steering response.
+- Without `T_req` (current robot-driven data): identify from Steering motor torque to Steering wheel angle. `τ_d` covers motor torque to angle only, and the UI shows a notice (R19, R20).
 
 **UC-05: Driver torque and hands-on (online)**
 
-- Same run as UC-02. `T_driver = T_sens − T_EPS − T_aligning`, with `T_sens` = Steering torque and `T_EPS` = Steering motor torque. Above the threshold → hands-on = YES. Driver steering torque is shown only as an ECU baseline.
+- Same run as UC-02. `T_driver = T_sens − T_EPS − T_aligning`. Above threshold → hands-on = YES.
+- Driver steering torque is only an ECU baseline.
 - Example: `1.00 − 0.30 − 0.10 = 0.60 Nm` → hands-on.
 
 **UC-06: Closed-loop simulation**
 
-- The simulator script runs driver model + EPS + vehicle (Pacejka + roll + bank) on the same steering column, with injected faults, and writes a closed-loop result file. The UI tab (e) loads and plots it.
+- Simulator runs driver + EPS + vehicle (Pacejka + roll + bank) with injected faults and writes a result file. UI tab (e) plots it.
 
 **UC-07: Test data generation**
 
-- The simulator script reads a config (vehicle, scenario, faults with injection time, noise, seed) and writes logs with the real column names, units, rates and `ego` / `gt` split, plus measured parameters and truth files. These files are uploaded to the UI exactly like test-vehicle logs.
+- Simulator reads a config (vehicle, scenario, faults with time, noise, seed).
+- Writes logs with real column names, units, rates and `ego`/`gt` split, plus measured parameters and truth files. Upload works like test-vehicle logs.
 
 ---
 
 ## 3. Success Metrics
 
-> The thresholds below are **initial proposals**. Each metric has a reference tier, which depends on where the reference comes from.
+Thresholds are **initial proposals**. Each metric has a reference tier:
 
 | Tier | Source | Status shown |
 | --- | --- | --- |
 | `Reference` | Direct `gt` signal, or simulator truth | Pass / Fail |
-| `Approximate reference` | `gt` signal that also contains another effect | Value only, never Pass / Fail |
-| `No reference` | Nothing to compare with | No value, never Pass / Fail |
+| `Approximate reference` | `gt` signal mixed with another effect | Value only |
+| `No reference` | Nothing to compare with | No value |
 
-The last column gives the tier on current real data. On simulator data, every metric has simulator truth, so its tier is `Reference`. Metrics marked "not needed" compare a result with itself or with a time budget.
+The last column is the tier on current real data. On simulator data every metric is `Reference`. "Not needed" means the metric uses no external reference.
 
-| Group | Metric | Proposed target | Tier on current real data |
+| Group | Metric | Proposed target | Tier on real data |
 | --- | --- | --- | --- |
 | Nominal (a) | `m`, `lf`, `lr`, `i_s` | Not applicable (measured input) | Not applicable |
-| Nominal (a) | Error of `Iz` vs reference, only when estimated | ≤ 5% | No reference |
-| Nominal (a) | Error of `Cf0`, `Cr0`, `K_us` | ≤ 10% | No reference |
-| Nominal (a) | Output error: predicted `r`, `vy` vs `gt` Ego yaw rate, Ego lateral velocity | ≤ 5% of amplitude (new) | Reference |
-| Nominal (a) | Output error: predicted `a_y` vs `gt` Ego lateral acceleration | ≤ 5% of amplitude (new) | Approximate reference |
-| State (b) | `β` RMSE (moderate manoeuvre, `a_y` ≤ 4 m/s²) | ≤ 0.3° | Reference |
-| State (b) | Steady-state `φ_b` error | ≤ 0.5° | Approximate reference (gt roll = bank + body roll) |
-| State (b) | `θ_g` error | Target not set | Approximate reference (gt pitch = grade + body pitch) |
+| Nominal (a) | `Iz` error, only when estimated | ≤ 5% | No reference |
+| Nominal (a) | `Cf0`, `Cr0`, `K_us` error | ≤ 10% | No reference |
+| Nominal (a) | Output error: `r`, `vy` vs `gt` | ≤ 5% of amplitude (new) | Reference |
+| Nominal (a) | Output error: `a_y` vs `gt` | ≤ 5% of amplitude (new) | Approximate reference |
+| State (b) | `β` RMSE (`a_y` ≤ 4 m/s²) | ≤ 0.3° | Reference |
+| State (b) | Steady-state `φ_b` error | ≤ 0.5° | Approximate reference (roll = bank + body roll) |
+| State (b) | `θ_g` error | Not set | Approximate reference (pitch = grade + body pitch) |
 | State (b) | `b_r` error after convergence | ≤ 0.1 °/s | Reference |
-| State (b) | `b_ax`, `b_ay` error after convergence | Target not set | Approximate reference (gravity in gt acceleration unknown) |
+| State (b) | `b_ax`, `b_ay` error after convergence | Not set | Approximate reference (gravity in gt unknown) |
 | Slow (c) | `Cf/m`, `Cr/m` error after convergence | ≤ 10% | No reference |
-| Slow (c) | Output error, gate open: predicted `r`, `vy` vs `gt` | ≤ 5% of amplitude (new) | Reference |
-| Slow (c) | Output error, gate open: predicted `a_y` vs `gt` | ≤ 5% of amplitude (new) | Approximate reference |
-| Slow (c) | Convergence time when gate is open | ≤ 10 s | Not needed (settling of the estimate) |
-| Slow (c) | Parameter drift on long straight driving (gate closed) | ≈ 0 (unchanged) | Not needed |
+| Slow (c) | Output error, gate open: `r`, `vy` vs `gt` | ≤ 5% of amplitude (new) | Reference |
+| Slow (c) | Output error, gate open: `a_y` vs `gt` | ≤ 5% of amplitude (new) | Approximate reference |
+| Slow (c) | Convergence time, gate open | ≤ 10 s | Not needed |
+| Slow (c) | Drift on long straight (gate closed) | ≈ 0 (unchanged) | Not needed |
 | EPS (d) | `τ_d` / `f_bw` error | ≤ 10% | No reference |
-| EPS (d) | Predicted vs actual steering angle error (sine sweep), vs `gt` Steering robot angle | ≤ 5% of amplitude | Reference |
+| EPS (d) | Predicted angle vs `gt` Steering robot angle (sine sweep) | ≤ 5% of amplitude | Reference |
 | Driver (e) | `T_driver` vs Driver steering torque | Report only | ECU baseline, not a reference |
 | Driver (e) | Hands-on detection delay | ≤ 200 ms | No reference |
-| Driver (e) | False hands-on rate when hands are off the wheel | < 1% of the time | No reference |
+| Driver (e) | False hands-on rate, hands off | < 1% of the time | No reference |
 | System | Compute time per cycle | ≤ 1 ms on target hardware (to be fixed later) | Not needed |
 | Deliverable | All 5 features, demo, repo, 20-minute presentation | 100% | Not needed |
 
-Output error is an indirect check. A good fit shows the model reproduces the vehicle in these manoeuvres, but it does not prove each parameter value, because errors in different parameters can cancel (R24).
+Output error is an indirect check: parameter errors can cancel, so a good fit doesn't prove each value (R24).
 
 ---
 
@@ -197,60 +199,60 @@ flowchart LR
 
 | Module | Function | Key technique |
 | --- | --- | --- |
-| M1 Offline Identifier | Find the nominal set | Least squares, frequency-response fit, ISO 4138/7401, with measured `m`, `lf`, `lr`, `i_s` as fixed inputs |
-| M2 Bias Removal | Subtract `b_r`, `b_ax`, `b_ay` | Average while the Standstill flag is set / steady straight driving |
-| M3 State Estimator | `β`, `vy`, `φ_b`, `θ_g`, `T_driver` | EKF/UKF on bicycle + roll model |
-| M4 Sideslip Observer Blend | Select/blend observers by excitation | Model-based Kalman + kinematic (`a_y − v·r`). Camera `c0`, `c1` correction only when present in the log |
-| M5 Excitation Gate | Decide whether to update parameters | Thresholds on `a_y_corr`, `v`, information richness |
-| M6 Slow Param Adapter | Update `Cf/m`, `Cr/m`, and output `K_us` | RLS with forgetting factor (compare with dual KF / MHE) |
-| M7 EPS Model | Model column (`J_c`, `B_c`, `k_tb`), `T_fric`, assist map, `τ_d` | 1–2 mass system, Coulomb/Stribeck friction |
-| M8 Driver Model | Simulate the driver | Two-point preview + neuromuscular arm (`k_arm`, `B_arm`, `τ_arm`) |
-| M9 Driver Torque Estimator | `T_driver`, hands-on | `T_sens − T_EPS − T_aligning` (`T_EPS` = Steering motor torque) + threshold/hysteresis |
-| M10 Simulator Script | Nonlinear plant and data generator, run outside the UI | Bicycle + Pacejka + roll DoF + banked road + EPS column + driver; fault injection; writes logs with the real column names and units, truth files and closed-loop files |
-| M11 UI | Load files, run (a), (d) and online, show results | Per-tab sidebars, estimate vs reference plots, output-error panels, tiered tables |
-| M12 Log Loader | Read, check and preprocess CSV files | Column check, rename to internal symbols, SI conversion, resample to 100 Hz, `ego` / `gt` split, `_ref` derivation (`signal-mapping.md`) |
+| M1 Offline Identifier | Find the nominal set | Least squares, frequency-response fit, ISO 4138/7401, measured `m`, `lf`, `lr`, `i_s` fixed |
+| M2 Bias Removal | Subtract `b_r`, `b_ax`, `b_ay` | Average during Standstill / steady straight driving |
+| M3 State Estimator | `β`, `vy`, `φ_b`, `θ_g`, `T_driver` | EKF/UKF on bicycle + roll |
+| M4 Sideslip Observer Blend | Blend observers by excitation | Model-based Kalman + kinematic (`a_y − v·r`); camera correction only with `c0`, `c1` |
+| M5 Excitation Gate | Decide whether to update | Thresholds on `a_y_corr`, `v`, information richness |
+| M6 Slow Param Adapter | Update `Cf/m`, `Cr/m`, output `K_us` | RLS with forgetting (compare dual KF / MHE) |
+| M7 EPS Model | Column (`J_c`, `B_c`, `k_tb`), `T_fric`, assist map, `τ_d` | 1–2 mass, Coulomb/Stribeck friction |
+| M8 Driver Model | Simulate the driver | Two-point preview + arm (`k_arm`, `B_arm`, `τ_arm`) |
+| M9 Driver Torque Estimator | `T_driver`, hands-on | `T_sens − T_EPS − T_aligning` + threshold/hysteresis |
+| M10 Simulator Script | Plant and data generator, outside the UI | Bicycle + Pacejka + roll + bank + EPS + driver; fault injection; writes real-format logs, truth and closed-loop files |
+| M11 UI | Load files, run (a), (d), online, show results | Per-tab sidebars, plots, output-error panels, tiered tables |
+| M12 Log Loader | Read, check, preprocess CSV | Column check, rename, SI, 100 Hz, `ego`/`gt` split, `_ref` derivation |
 
 ### 4.3 Models & signals
 
-- **Vehicle:** single-track + roll + road bank `φ_b` / grade `θ_g`.
-- **Tyre:** Pacejka (plant), linear, in ratio form `Cf/m`, `Cr/m` (estimator).
-- **Interface:** CSV, each row is one time record, each column is one signal. Raw logs have mixed rates (25, 50, 100 Hz) and vehicle units (km/h, deg, deg/s, %). After M12 everything is SI at 100 Hz (10 ms). Parameter files have one row per parameter.
-- **Steering angle:** logs carry the handwheel angle `δ_sw`. Models use the road-wheel angle `δ = δ_sw / i_s`.
-- **Proposed stack:** Python (NumPy/SciPy, filterpy or custom), Dash for the UI. Consider a code structure that is easy to port to C.
+- **Vehicle:** single-track + roll + bank `φ_b` / grade `θ_g`.
+- **Tyre:** Pacejka (plant); linear in `Cf/m`, `Cr/m` (estimator).
+- **Interface:** CSV, one row per time record, one column per signal. Raw logs: 25/50/100 Hz, vehicle units. After M12: SI at 100 Hz (10 ms). Parameter files: one row per parameter.
+- **Steering angle:** logs carry handwheel angle `δ_sw`. Models use road-wheel angle `δ = δ_sw / i_s`.
+- **Stack:** Python (NumPy/SciPy, filterpy or custom), Dash. Keep code easy to port to C.
 
 ### 4.4 Data files
 
-Column names are the signal names in `signal-mapping.md`, which also gives the units and rates. The assumed file layout (one wide CSV per test, time column `t` in seconds) is to be confirmed when a real log arrives.
+Assumed layout, until a real log arrives: one wide CSV per test, time column `t` in seconds.
 
 | File | Used by | Columns | Required |
 | --- | --- | --- | --- |
-| Nominal logs (one per manoeuvre: circle, step-steer, sine sweep) | (a) | `t`, Steering wheel angle, Lateral acceleration raw, Yaw rate raw, Vehicle speed | Yes |
-| EPS logs (step, sine sweep, slow ramp). Robot-driven on current data | (d) | `t`, Steering wheel angle, Steering wheel speed, Steering torque, Steering motor torque, Vehicle speed. Optional: `T_req` (not provided by current data) | Yes |
-| Online log, normal driving | (b)(c)(e) | `t`, Steering wheel angle, Longitudinal acceleration raw, Lateral acceleration raw, Yaw rate raw, Vehicle speed. (e) also needs Steering wheel speed, Steering torque, Steering motor torque. Optional: Standstill, 4 wheel speeds, Road slope, Driver steering torque, `c0`, `c1` (not provided by current data) | Yes |
-| `gt` columns, in the same log | Scoring only | Any `gt` signal in `signal-mapping.md` | No |
-| Measured parameters | (a) | `parameter, value, source`. Required rows: `m`, `lf`, `lr`, `steering_ratio`. Optional row: `Iz`. **Not provided by current data** (open question) | Yes |
-| Simulator truth signals | (b)(c)(e) | `t` + any of `beta_ref, vy_ref, bank_ref, grade_ref, r_ref, ax_ref, ay_ref, T_driver_ref, hands_on_ref`. **Not provided by current data**; only the simulator writes it | No |
-| Reference parameters | (a), (d), (c) | `parameter, value, source` (e.g. `Cf0`, `Iz`, `eps_latency_ms`; for (c), `m` with passengers, `Cf`, `Cr`). **Not provided by current data**; only the simulator writes it | No |
+| Nominal logs (circle, step-steer, sine sweep) | (a) | `t`, Steering wheel angle, Lateral acceleration raw, Yaw rate raw, Vehicle speed | Yes |
+| EPS logs (step, sine sweep, slow ramp; robot-driven today) | (d) | `t`, Steering wheel angle, Steering wheel speed, Steering torque, Steering motor torque, Vehicle speed. Optional: `T_req` | Yes |
+| Online log | (b)(c)(e) | `t`, Steering wheel angle, Longitudinal acceleration raw, Lateral acceleration raw, Yaw rate raw, Vehicle speed. (e) adds Steering wheel speed, Steering torque, Steering motor torque. Optional: Standstill, 4 wheel speeds, Road slope, Driver steering torque, `c0`, `c1` | Yes |
+| `gt` columns, same log | Scoring | Any `gt` signal | No |
+| Measured parameters | (a) | `parameter, value, source`. Rows: `m`, `lf`, `lr`, `steering_ratio`; optional `Iz`. **Not in current data** | Yes |
+| Simulator truth signals | (b)(c)(e) | `t` + any of `beta_ref, vy_ref, bank_ref, grade_ref, r_ref, ax_ref, ay_ref, T_driver_ref, hands_on_ref`. **Simulator only** | No |
+| Reference parameters | (a), (d), (c) | `parameter, value, source` (e.g. `Cf0`, `Iz`, `eps_latency_ms`; (c): `m` with passengers, `Cf`, `Cr`). **Simulator only** | No |
 | Nominal set / EPS parameters (override) | (b)(c)(e) | `parameter, value` | No |
 | Closed-loop result | (e) | `t, T_driver_model, T_EPS, lateral_offset` | No |
 
 Rules:
-- M12 preprocesses every log before anything else reads it. Estimators receive `ego` columns only. `gt` columns reach scoring only.
-- `_ref` columns are derived from `gt` automatically (`signal-mapping.md`, Section 4): direct for `vy_ref`, `beta_ref`, `r_ref`, `b_r`; approximate for `bank_ref`, `grade_ref`, `ax_ref`, `ay_ref`, `b_ax`, `b_ay`.
-- A simulator truth column replaces the column derived from `gt`, and has the `Reference` tier. Bias references for `b_r`, `b_ax`, `b_ay` are computed as `r − r_ref`, `a_x − ax_ref`, `a_y − ay_ref`.
-- A missing required column blocks the run. An unknown column shows a warning.
-- A missing `c0`, `c1` disables the camera-corrected observer and shows a notice (FR-U11). A missing `T_req` switches (d) to Steering motor torque → Steering wheel angle and shows a notice (FR-U12). Neither blocks the run.
-- A missing required row in the measured parameters file (`m`, `lf`, `lr` or `steering_ratio`) gives an error naming the row and blocks Run (a). An `Iz` row switches `Iz` from estimated to measured. A measured parameter is not scored, even if the reference parameters file also lists it.
-- For (c), reference ratios are computed as `Cf/m` and `Cr/m` from the reference parameters. If `m` or the stiffness is missing, that ratio reports No reference.
-- The simulator script writes all files in this format, with the same names, units, rates and split as the signal list. Its true values appear in the truth files, never as extra `ego` or `gt` columns.
+- M12 preprocesses every log first. Estimators get `ego` only; scoring gets `gt`.
+- `_ref` columns come from `gt` automatically. Direct: `vy_ref`, `beta_ref`, `r_ref`, `b_r`. Approximate: `bank_ref`, `grade_ref`, `ax_ref`, `ay_ref`, `b_ax`, `b_ay`.
+- A simulator truth column replaces the `gt`-derived one and has the `Reference` tier. Bias = `r − r_ref`, `a_x − ax_ref`, `a_y − ay_ref`.
+- Missing required column: blocks the run. Unknown column: warning.
+- Missing `c0`, `c1`: observer disabled + notice (FR-U11). Missing `T_req`: motor torque → angle + notice (FR-U12). Neither blocks.
+- Missing required measured row: error naming the row, Run (a) blocked. An `Iz` row makes `Iz` measured. Measured parameters are never scored.
+- (c) reference ratios come from reference parameters. Missing `m` or stiffness: No reference.
+- Simulator writes this same format. Its true values go only in truth files, never as extra `ego` or `gt` columns.
 
 ### 4.5 UI description
 
 #### 4.5.1 Form
 
-- **Web dashboard** (Dash), running locally on a regular machine.
-- **No** simulation inside the UI. Data comes from uploaded files only.
-- **No** 3D world or road graphics. Reviewers need to see *estimate vs reference* and convergence, and time plots do that better.
+- **Web dashboard** (Dash), running locally.
+- **No** simulation in the UI: data comes from uploaded files only.
+- **No** 3D or road graphics: time plots show estimate vs reference better.
 
 #### 4.5.2 Usage flow
 
@@ -264,7 +266,7 @@ flowchart LR
     F --> O
 ```
 
-Run (a) and (d) first. If they have not been run, Sidebar O uses an uploaded nominal set or EPS parameters file.
+Run (a) and (d) first. Otherwise Sidebar O uses uploaded override files.
 
 #### 4.5.3 Layout
 
@@ -274,12 +276,11 @@ Run (a) and (d) first. If they have not been run, Sidebar O uses an uploaded nom
 │ (changes     │   (d) EPS | (e) Driver ]                     │
 │  with tab)   ├──────────────────────────────────────────────┤
 │              │  Plot: estimate / reference / error          │
-│              │  Panel: output error, predicted vs gt        │
-│ File inputs  │                                              │
-│ Settings     │  Table: error, convergence time              │
-│              │    (Reference: Pass / Fail;                  │
+│ File inputs  │  Panel: output error, predicted vs gt        │
+│ Settings     │                                              │
+│              │  Table: error, convergence time              │
+│ [ Run ]      │    (Reference: Pass / Fail;                  │
 │              │     Approximate reference; No reference)     │
-│ [ Run ]      │                                              │
 └──────────────┴──────────────────────────────────────────────┘
 ```
 
@@ -287,28 +288,28 @@ Run (a) and (d) first. If they have not been run, Sidebar O uses an uploaded nom
 
 | Sidebar | Tabs | Content | Run |
 | --- | --- | --- | --- |
-| A | (a) | Production logs: Circle, Step-steer, Sine sweep. Measured parameters (required). Reference parameters (optional, for scoring only, not provided by current data) | Runs (a) only |
-| D | (d) | Logs: Step, Sine sweep, Slow ramp (robot-driven on current data). Reference parameters (optional, not provided by current data) | Runs (d) only |
-| O | (b)(c)(e) | Log with `ego` and optional `gt` columns. Simulator truth signals and reference parameters (optional, not provided by current data). Start values status (from (a) / (d) or override files). Thresholds: gate `a_y_corr`, `v`; hands-on threshold and hysteresis | Runs (b), (c), (e) together |
+| A | (a) | Circle, Step-steer, Sine sweep logs. Measured parameters. Optional reference parameters | (a) only |
+| D | (d) | Step, Sine sweep, Slow ramp logs. Optional reference parameters | (d) only |
+| O | (b)(c)(e) | Log. Optional truth signals and reference parameters. Start values status (from (a)/(d) or override). Thresholds: gate `a_y_corr`, `v`; hands-on threshold, hysteresis | (b), (c), (e) together |
 
 #### 4.5.5 Content of each tab
 
 | Tab | Displays |
 | --- | --- |
-| (a) Nominal | Nominal table with 8 rows (`m`, `Iz`, `lf`, `lr`, `Cf0`, `Cr0`, `K_us`, `i_s`): reference / estimate / error %. Plot of `a_y` vs `δ` with fit line to obtain `K_us`. Output-error panel: predicted `r`, `vy`, `a_y` vs `gt`. Measured rows (`m`, `lf`, `lr`, `i_s`, and `Iz` when in the measured file) show the uploaded value and the status "Measured, not scored", with no reference, error or target |
-| (b) State | `β`, `vy`, `φ_b`, `θ_g`, `b_r`, `b_ax`, `b_ay`: estimate vs reference vs error, each labelled with its tier. Road slope overlay on `θ_g`, labelled "ECU baseline, not reference". Notice when the camera-corrected observer is disabled |
-| (c) Slow | `Cf/m`, `Cr/m` (N/rad/kg) with σ, and `K_us`; `m` is not estimated; gate open/closed regions shaded; shows parameters staying constant on straight driving. Output-error panel: predicted `r`, `vy`, `a_y` vs `gt`, gate-open samples |
-| (d) EPS | Output-error panel: predicted steering angle vs `gt` Steering robot angle (sine sweep); table of `τ_d`, `f_bw`, `T_fric`, `δ_rate`. Notice when `T_req` is missing |
-| (e) Driver | On-vehicle view: `T_driver` estimate vs reference if one exists, Driver steering torque overlay labelled "ECU baseline, not reference", hands-on flag, components `T_sens`, `T_EPS`, `T_aligning`. Closed-loop view: plots from the uploaded closed-loop result |
+| (a) Nominal | 8-row table (`m`, `Iz`, `lf`, `lr`, `Cf0`, `Cr0`, `K_us`, `i_s`): reference / estimate / error %. `a_y` vs `δ` fit for `K_us`. Output error: `r`, `vy`, `a_y` vs `gt`. Measured rows: uploaded value, "Measured, not scored" |
+| (b) State | `β`, `vy`, `φ_b`, `θ_g`, `b_r`, `b_ax`, `b_ay`: estimate vs reference vs error, with tier. Road slope overlay on `θ_g` ("ECU baseline, not reference"). Camera notice when disabled |
+| (c) Slow | `Cf/m`, `Cr/m` (N/rad/kg) with σ, `K_us`; `m` not estimated. Gate regions shaded. Output error, gate open: `r`, `vy`, `a_y` vs `gt` |
+| (d) EPS | Output error: predicted angle vs `gt` Steering robot angle (sine sweep). Table: `τ_d`, `f_bw`, `T_fric`, `δ_rate`. `T_req` notice when missing |
+| (e) Driver | On-vehicle: `T_driver` estimate, reference if any, Driver steering torque overlay ("ECU baseline, not reference"), hands-on flag, `T_sens`, `T_EPS`, `T_aligning`. Closed-loop: plots from the result file |
 
 #### 4.5.6 Example (AC-03)
 
-1. Simulator script: scenario = straight road, fault = `φ_b` of 3°, default noise → writes production log and reference signals.
-2. Tab (b), Sidebar O: upload both files → **Run online**.
-3. Measured `a_y` ≈ 0.50 m/s², `φ_b` estimate converges to ≈ 2.9°.
-4. The table reports `φ_b` error ≤ 0.5° (green) → pass.
+1. Simulator: straight road, `φ_b` of 3°, default noise → writes log and truth signals.
+2. Tab (b), Sidebar O: upload both → **Run online**.
+3. Measured `a_y` ≈ 0.50 m/s², `φ_b` estimate → ≈ 2.9°.
+4. Table: `φ_b` error ≤ 0.5° (green) → pass.
 
-The simulator truth makes this a `Reference` metric. On a real log the same row compares with gt roll, so it shows `Approximate reference` with no pass or fail.
+On a real log the same row compares with gt roll, so it shows `Approximate reference`, no pass or fail.
 
 ---
 
@@ -320,100 +321,99 @@ Priority: **P0** = mandatory, **P1** = should have, **P2** = if time permits.
 
 | ID | Requirement | P |
 | --- | --- | --- |
-| FR-A1 | Read ISO 4138 circle logs, compute `K_us` from `a_y` vs `δ`, with `δ = δ_sw / i_s` | P0 |
-| FR-A2 | Read ISO 7401 step-steer / sine-sweep logs, fit the bicycle model | P0 |
-| FR-A3 | Output estimated `Cf0`, `Cr0`, `K_us`, plus `Iz` when not measured. `m`, `lf`, `lr`, `i_s` are measured inputs | P0 |
+| FR-A1 | Read ISO 4138 circle logs; `K_us` from `a_y` vs `δ` (`δ = δ_sw / i_s`) | P0 |
+| FR-A2 | Read ISO 7401 step-steer / sine-sweep logs; fit the bicycle model | P0 |
+| FR-A3 | Output `Cf0`, `Cr0`, `K_us`, plus `Iz` when not measured | P0 |
 | FR-A4 | Report fit quality (residual, uncertainty) | P1 |
-| FR-A5 | Upload a measured parameters file. Required rows: `m`, `lf`, `lr`, `steering_ratio`; optional row: `Iz`. A missing required row gives an error naming the row and blocks the run (AC-15). Measured rows are inputs to the fit and are marked "Measured, not scored" | P0 |
-| FR-A6 | Optional, unscored consistency check from a low-speed circle: `δ_sw / i_s ≈ L / R`, with `R = v / r` and `L = lf + lr`. Warn if the measured `i_s` disagrees by more than a set tolerance. It never changes the measured value | P1 |
+| FR-A5 | Upload measured parameters (`m`, `lf`, `lr`, `steering_ratio`; optional `Iz`). Missing row: error naming it, run blocked (AC-15). Rows marked "Measured, not scored" | P0 |
+| FR-A6 | Optional, unscored check from a low-speed circle: `δ_sw / i_s ≈ L / R`, `R = v / r`, `L = lf + lr`. Warn above a set tolerance; never changes the measured value | P1 |
 
 ### (b) State estimation
 
 | ID | Requirement | P |
 | --- | --- | --- |
 | FR-B1 | Estimate `β`, `vy` every 10 ms | P0 |
-| FR-B2 | Estimate `φ_b` and `θ_g` as slow states | P0 |
-| FR-B3 | Estimate `b_r`, `b_ax`, `b_ay`; initialise while the Standstill flag is set, or on straight driving | P0 |
-| FR-B4 | Observer blend: model-based vs kinematic, blended by excitation. The camera-corrected kinematic observer runs only when `c0`, `c1` are present | P1 |
-| FR-B5 | Use camera `c0`, `c1` as a cross-check, when present in the log (not provided by current data) | P1 |
-| FR-B6 | Observability analysis: what can and cannot be separated (`φ_b` / `β` / `Cf` error; `m` vs `Cf`, `Cr`, where lateral data alone gives only ratios such as `Cf/m`, so (a) measures `m` and (c) adapts the ratios). State the `Iz/m` assumption: held at nominal, so `Cf/Iz = (Cf/m) / (Iz/m)` | P0 |
+| FR-B2 | Estimate `φ_b`, `θ_g` as slow states | P0 |
+| FR-B3 | Estimate `b_r`, `b_ax`, `b_ay`; initialise during Standstill or straight driving | P0 |
+| FR-B4 | Blend model-based and kinematic observers by excitation. Camera-corrected observer only with `c0`, `c1` | P1 |
+| FR-B5 | Use `c0`, `c1` as a cross-check when present | P1 |
+| FR-B6 | Observability analysis: `φ_b` / `β` / `Cf` error; `m` vs `Cf`, `Cr` (only ratios observable). State the `Iz/m` assumption: held at nominal, `Cf/Iz = (Cf/m) / (Iz/m)` | P0 |
 
 ### (c) Slow parameter adaptation
 
 **Decision: (c) estimates `Cf/m` and `Cr/m` (N/rad/kg). It does not estimate `m`, `Cf` or `Cr`.**
 
-- Online, with only the production sensors, `m` cannot be separated from `Cf` and `Cr`. Lateral signals only show ratios: `v_y` and `a_y` depend on `Cf/m` and `Cr/m`; yaw depends on `Cf/Iz` and `Cr/Iz`.
-- Example: +300 kg of passengers with `Cf`, `Cr` up by the same 18% gives identical `a_y` and `r` (always in steady state; in transients when `Iz` scales with `m`, which is the `Iz/m` assumption below).
-- Part (a) avoids this with scales (`m` measured). Part (c) has no scales while driving.
-- Yaw terms: `Iz/m` (radius of gyration squared) is held at its nominal value from (a), so `Cf/Iz = (Cf/m) / (Iz/m)`. `lf`, `lr` are held at nominal (passenger CoG shift ignored).
-- `K_us` is still output: `K_us = (1/L) · (lr / (Cf/m) − lf / (Cr/m))` needs only the ratios.
-- The lateral controller only needs these ratios, so nothing is lost for LKA/LCA.
-- Start values are `Cf0/m` and `Cr0/m` from (a).
-- Known limits: R16, R17.
+- Lateral signals show only ratios: `v_y`, `a_y` depend on `Cf/m`, `Cr/m`; yaw on `Cf/Iz`, `Cr/Iz`.
+- Example: +300 kg with `Cf`, `Cr` up 18% gives identical `a_y`, `r` (always in steady state; in transients when `Iz` scales with `m`).
+- (a) has scales to measure `m`; (c) has none while driving.
+- `Iz/m` and `lf`, `lr` held at nominal, so `Cf/Iz = (Cf/m) / (Iz/m)`.
+- `K_us = (1/L) · (lr / (Cf/m) − lf / (Cr/m))` needs only the ratios.
+- The controller needs only these ratios, so LKA/LCA loses nothing.
+- Start values: `Cf0/m`, `Cr0/m` from (a). Limits: R16, R17.
 
 | ID | Requirement | P |
 | --- | --- | --- |
 | FR-C1 | Excitation gate (default `a_y_corr > 1 m/s²` and `v > 8 m/s`, configurable) | P0 |
 | FR-C2 | RLS with forgetting for `Cf/m`, `Cr/m` | P0 |
 | FR-C3 | Freeze parameters when the gate is closed | P0 |
-| FR-C4 | Compute `a_y_corr` and `r_corr` after subtracting `φ_b` and `b_r`, `b_ay` | P0 |
-| FR-C5 | Output σ for `Cf/m` and `Cr/m` | P1 |
-| FR-C6 | For adapting `Cf/m`, `Cr/m`, compare with at least 1 alternative (dual KF or MHE) and document the reason for rejection | P0 |
+| FR-C4 | Compute `a_y_corr`, `r_corr` after subtracting `φ_b`, `b_r`, `b_ay` | P0 |
+| FR-C5 | Output σ for `Cf/m`, `Cr/m` | P1 |
+| FR-C6 | Compare with at least 1 alternative (dual KF or MHE), document why rejected | P0 |
 
 ### (d) EPS model & identification
 
 | ID | Requirement | P |
 | --- | --- | --- |
-| FR-D1 | 1–2 mass column model: inertia `J_c`, damping `B_c`, Coulomb/Stribeck friction (`T_fric`), torsion bar `k_tb` | P0 |
-| FR-D2 | Identify from step, sine sweep and slow ramp. Input is `T_req` when present (hands off), otherwise Steering motor torque, with the output in both cases being Steering wheel angle | P0 |
-| FR-D3 | Output `τ_d`, `f_bw`, `δ_rate`. Without `T_req`, `τ_d` means motor torque to angle only, and is labelled so | P0 |
-| FR-D4 | Compute aligning torque from the tyre model, closing the loop to the vehicle | P1 |
+| FR-D1 | 1–2 mass column: `J_c`, `B_c`, Coulomb/Stribeck friction (`T_fric`), `k_tb` | P0 |
+| FR-D2 | Identify from step, sine sweep, slow ramp. Input: `T_req` if present (hands off), else Steering motor torque. Output: Steering wheel angle | P0 |
+| FR-D3 | Output `τ_d`, `f_bw`, `δ_rate`. Without `T_req`, label `τ_d` as motor torque to angle only | P0 |
+| FR-D4 | Compute aligning torque from the tyre model | P1 |
 | FR-D5 | Model the assist map | P1 |
 
 ### (e) Driver model
 
 | ID | Requirement | P |
 | --- | --- | --- |
-| FR-E1 | Preview driver (two-point or optimal preview) in the simulator script | P0 |
-| FR-E2 | Arm model: stiffness `k_arm`, damping `B_arm`, reaction delay `τ_arm`, acting on the same column as the EPS | P0 |
-| FR-E3 | Online estimation of `T_driver = T_sens − T_EPS − T_aligning`, with `T_EPS` from Steering motor torque. Driver steering torque is not an input | P0 |
+| FR-E1 | Preview driver (two-point or optimal) in the simulator | P0 |
+| FR-E2 | Arm model `k_arm`, `B_arm`, `τ_arm`, on the same column as the EPS | P0 |
+| FR-E3 | Online `T_driver = T_sens − T_EPS − T_aligning`. Driver steering torque is not an input | P0 |
 | FR-E4 | Hands-on and override detection (threshold + hysteresis) | P0 |
-| FR-E5 | Analyse the effect of driver impedance on the closed loop | P2 |
+| FR-E5 | Analyse driver impedance effect on the closed loop | P2 |
 
 ### Simulator script
 
 | ID | Requirement | P |
 | --- | --- | --- |
-| FR-S1 | Nonlinear reference vehicle: bicycle + Pacejka + roll DoF + banked road + EPS column + driver | P0 |
-| FR-S2 | Fault injection with injection time: `Cf` drift, `m` change, `b_r`, `b_ax`, `b_ay`, `φ_b`, `θ_g`, `T_fric` change, hands-on torque | P0 |
-| FR-S3 | Scenarios: circle (ISO 4138), step-steer and sine sweep (ISO 7401), EPS hands-off tests, lane change, long straight, mixed drive (straight → curve → straight) | P0 |
-| FR-S4 | Write all files of Section 4.4 in the same format as a test vehicle, with true values only in truth files | P0 |
-| FR-S5 | Config file and seed; same config and seed give identical files | P0 |
-| FR-S6 | Write a closed-loop result file (driver + EPS + vehicle) | P0 |
-| FR-S7 | Logs use the real column names, units, per-signal rates and `ego` / `gt` split from `signal-mapping.md`. `c0`, `c1`, `T_req` are written only when the scenario config asks for them | P0 |
+| FR-S1 | Nonlinear vehicle: bicycle + Pacejka + roll + bank + EPS + driver | P0 |
+| FR-S2 | Fault injection with time: `Cf` drift, `m` change, `b_r`, `b_ax`, `b_ay`, `φ_b`, `θ_g`, `T_fric` change, hands-on torque | P0 |
+| FR-S3 | Scenarios: circle (ISO 4138), step-steer, sine sweep (ISO 7401), EPS hands-off, lane change, long straight, mixed drive | P0 |
+| FR-S4 | Write all Section 4.4 files in test-vehicle format, true values only in truth files | P0 |
+| FR-S5 | Config file and seed; same inputs give identical files | P0 |
+| FR-S6 | Write a closed-loop result file | P0 |
+| FR-S7 | Logs use real names, units, per-signal rates, `ego`/`gt` split. `c0`, `c1`, `T_req` only when the config asks | P0 |
 
 ### UI
 
 | ID | Requirement | P |
 | --- | --- | --- |
-| FR-U1 | Three sidebars (A, D, O) that switch with the active tab; each has its own Run that updates only its tabs | P0 |
-| FR-U2 | File upload for every file in Section 4.4; check columns after preprocessing, before running | P0 |
-| FR-U3 | Each tab (a)–(e) has an estimate vs reference plot and an error table. Rows with the `Reference` tier are coloured by the Section 3 thresholds as Pass / Fail. Other rows show `Approximate reference` or `No reference`, never Pass / Fail | P0 |
-| FR-U4 | Sidebar O shows where start values come from: from (a)/(d) or override files | P0 |
-| FR-U5 | Adjust excitation gate and hands-on thresholds (including hysteresis) | P1 |
-| FR-U6 | Export plots and result tables | P1 |
-| FR-U7 | 2D top-down vehicle plot (simple animation) | P2 |
-| FR-U8 | On upload, run M12: rename signals, convert units, resample to 100 Hz, split `ego` / `gt`, derive `_ref` columns. Estimators read `ego` only | P0 |
-| FR-U9 | Output-error panel in tabs (a), (c), (d): predicted vs `gt` signal, with its tier | P0 |
-| FR-U10 | Road slope and Driver steering torque as a separate overlay labelled "ECU baseline, not reference". Never scored | P0 |
-| FR-U11 | (b): when `c0`, `c1` are missing, disable the camera-corrected observer and show a notice instead of failing | P0 |
-| FR-U12 | (d): when `T_req` is missing, identify from Steering motor torque → Steering wheel angle and show a notice that controller-interface latency cannot be identified | P0 |
+| FR-U1 | Three sidebars (A, D, O) switching with the tab; each Run updates only its tabs | P0 |
+| FR-U2 | Upload every Section 4.4 file; check columns after preprocessing, before running | P0 |
+| FR-U3 | Each tab has estimate vs reference plots and an error table. Only `Reference` rows show Pass / Fail. Others show `Approximate reference` or `No reference` | P0 |
+| FR-U4 | Sidebar O shows where start values come from | P0 |
+| FR-U5 | Adjust gate and hands-on thresholds, hysteresis | P1 |
+| FR-U6 | Export plots and tables | P1 |
+| FR-U7 | 2D top-down vehicle plot | P2 |
+| FR-U8 | On upload, run M12. Estimators read `ego` only | P0 |
+| FR-U9 | Output-error panel in (a), (c), (d): predicted vs `gt`, with tier | P0 |
+| FR-U10 | Road slope, Driver steering torque as overlay labelled "ECU baseline, not reference". Never scored | P0 |
+| FR-U11 | (b): no `c0`, `c1` → disable camera-corrected observer, show notice, don't fail | P0 |
+| FR-U12 | (d): no `T_req` → identify motor torque → angle, show that controller-interface latency can't be identified | P0 |
 
 ### Report
 
 | ID | Requirement | P |
 | --- | --- | --- |
-| FR-R1 | Recommend the set of models to put into the L2 lateral feature | P0 |
+| FR-R1 | Recommend the models for the L2 lateral feature | P0 |
 
 ---
 
@@ -421,46 +421,46 @@ Priority: **P0** = mandatory, **P1** = should have, **P2** = if time permits.
 
 | Group | Requirement |
 | --- | --- |
-| **Real-time** | The estimator runs on an exact 10 ms cycle; compute time is stable, with no dynamic allocation in the main loop |
-| **Compute** | Compact design (small matrices, limited number of states) to be feasible on an ECU; record the measured runtime |
-| **Existing sensors only** | The estimator reads `ego` columns only (`signal-mapping.md`). `gt` columns and reference data are used only for scoring |
-| **Robustness** | Tolerate sensor noise, bias, and brief camera signal loss when a camera is present; do not diverge when data is poor |
-| **Parameter stability** | No drift on straight driving; upper/lower bounds for `Cf/m`, `Cr/m` |
-| **Safety** | Output a confidence/validity flag; provide a fallback value (nominal) when the estimator is unreliable |
-| **Reproducibility** | Simulator script uses a fixed seed and file-based config; UI results are reproducible from the same files |
-| **Maintainability** | Modular code (M1–M12), docstrings and unit tests for the main blocks |
-| **Usability** | UI runs on a regular machine without complex installation; README with run instructions for the UI and the simulator script |
-| **Traceability** | Each technique has a reference source (paper, standard, open-source code) |
-| **Standards** | Reference ISO 4138, ISO 7401, UN R79, ISO 11270 |
+| **Real-time** | Exact 10 ms cycle, stable compute, no dynamic allocation in the main loop |
+| **Compute** | Small matrices, few states; record measured runtime |
+| **Existing sensors only** | Estimators read `ego` only |
+| **Robustness** | Tolerate noise, bias, brief camera loss (if present); don't diverge on poor data |
+| **Parameter stability** | No drift on straight driving; bounds on `Cf/m`, `Cr/m` |
+| **Safety** | Output a validity flag; fall back to nominal when unreliable |
+| **Reproducibility** | Fixed seed, file-based config; same files give same UI results |
+| **Maintainability** | Modular code (M1–M12), docstrings, unit tests |
+| **Usability** | Runs on a regular machine; README for UI and simulator |
+| **Traceability** | Each technique has a source (paper, standard, open-source code) |
+| **Standards** | ISO 4138, ISO 7401, UN R79, ISO 11270 |
 
 ---
 
 ## 7. Acceptance Criteria
 
-All criteria are checked with files generated by the simulator script, unless real logs with reference data are available. On real logs, a criterion only passes or fails where its metric has the `Reference` tier (Section 3): AC-01, AC-03, AC-04, AC-06 to AC-09 need simulator truth.
+Checked on simulator files unless real logs with references exist. On real logs, only `Reference` metrics can pass or fail. AC-01, AC-03, AC-04, AC-06 to AC-09 need simulator truth.
 
 | ID | Criterion | How to verify |
 | --- | --- | --- |
-| AC-01 | Estimated nominal parameters (a) (`Cf0`, `Cr0`, `K_us`, plus `Iz` when not measured) within Section 3 thresholds on ≥ 3 simulated vehicles; measured parameters are not scored | Compare with reference parameters |
-| AC-02 | `β` RMSE meets the threshold in step-steer and lane change manoeuvres | Plot + RMSE table |
-| AC-03 | With `φ_b` of 3° and measured `a_y` of 0.5 m/s², the estimator separates `φ_b` correctly (error ≤ 0.5°) and does not misreport it as a curve | Scenarios with/without curve on a banked road |
-| AC-04 | A `b_r` of 0.3 °/s is estimated correctly after convergence | Inject bias, check |
-| AC-05 | Gate closed on straight driving: `Cf/m`, `Cr/m` unchanged for ≥ 60 s of straight driving | Parameter log |
-| AC-06 | Gate opens when entering a curve: a 10% `Cf` drop (80 000 → 72 000 N/rad at `m` = 1650 kg), which is `Cf/m` 48.5 → 43.6 N/rad/kg, is detected, σ decreases, converges within the allowed time | `Cf` drift scenario |
-| AC-07 | After a mass increase, `Cf/m` and `Cr/m` track the new true ratios within the (c) target and `K_us` stays within its target; `m` itself is not estimated | Load change scenario |
-| AC-08 | EPS: `τ_d`, `f_bw`, `T_fric` identified within 10% error; the model reproduces the sine sweep response | Compare prediction vs log |
-| AC-09 | Example `1.00 − 0.30 − 0.10 = 0.60 Nm` → hands-on = YES; hands off → NO, no significant false positives | Hands-on/off scenarios |
-| AC-10 | Closed loop with driver model + EPS + vehicle runs stably and reproduces driver–controller interaction | Simulator script + tab (e) closed-loop view |
-| AC-11 | Estimator runs on an exact 10 ms cycle and reports compute time | Profiling |
-| AC-12 | UI shows all 5 features (a)–(e); each sidebar's Run updates only its tabs | Demo |
-| AC-13 | All deliverables: 1-page problem statement, comparison table of 3–5 references, technical proposal + ≥ 1 rejected alternative, prototype + plots, risks, repo, 20-minute presentation | Checklist |
-| AC-14 | Files from the simulator script load without errors; a missing required column blocks the run; an unknown column shows a warning; metrics without reference show No reference | File tests |
-| AC-15 | Upload a measured-parameters file missing a required row (e.g. `lr`) → an error names the missing row, Run is blocked, and no estimate is produced. Repeat for each required row (`m`, `lf`, `lr`, `steering_ratio`) | Upload files with one required row removed at a time |
-| AC-16 | A log with the real column names, units and mixed rates loads: internal symbols are in SI on a 100 Hz grid, and `ego` columns contain no `gt` or `_ref` data | Loader tests |
-| AC-17 | `_ref` columns are derived from `gt` as in `signal-mapping.md`. An approximate or missing reference never shows Pass or Fail | Loader tests + demo |
-| AC-18 | A log without `c0`, `c1` runs (b) with the camera-corrected observer disabled and a notice shown | Demo with the real column set |
-| AC-19 | A log without `T_req` runs (d) from Steering motor torque → Steering wheel angle with a notice shown | Demo with the real column set |
-| AC-20 | Tabs (a), (c), (d) show predicted vs `gt` output error. Baselines appear only as overlays labelled "ECU baseline, not reference" | Demo |
+| AC-01 | `Cf0`, `Cr0`, `K_us` (plus `Iz` if estimated) within Section 3 on ≥ 3 simulated vehicles | Compare with reference parameters |
+| AC-02 | `β` RMSE meets target in step-steer and lane change | Plot + RMSE table |
+| AC-03 | `φ_b` of 3° with `a_y` of 0.5 m/s²: error ≤ 0.5°, not reported as a curve | Banked road with/without curve |
+| AC-04 | `b_r` of 0.3 °/s estimated after convergence | Inject bias |
+| AC-05 | Gate closed: `Cf/m`, `Cr/m` unchanged for ≥ 60 s of straight driving | Parameter log |
+| AC-06 | 10% `Cf` drop (80 000 → 72 000 N/rad at `m` = 1650 kg, `Cf/m` 48.5 → 43.6 N/rad/kg) detected in a curve; σ falls; converges in time | `Cf` drift scenario |
+| AC-07 | After a mass increase, `Cf/m`, `Cr/m`, `K_us` track within targets; `m` not estimated | Load change scenario |
+| AC-08 | `τ_d`, `f_bw`, `T_fric` within 10%; model reproduces the sine sweep | Prediction vs log |
+| AC-09 | `1.00 − 0.30 − 0.10 = 0.60 Nm` → hands-on YES; hands off → NO, no significant false positives | Hands-on/off scenarios |
+| AC-10 | Driver + EPS + vehicle closed loop is stable, reproduces driver–controller interaction | Simulator + tab (e) |
+| AC-11 | Exact 10 ms cycle, compute time reported | Profiling |
+| AC-12 | UI shows (a)–(e); each Run updates only its tabs | Demo |
+| AC-13 | Deliverables: 1-page problem statement, 3–5 reference comparison, proposal + ≥ 1 rejected alternative, prototype + plots, risks, repo, 20-minute presentation | Checklist |
+| AC-14 | Simulator files load; missing required column blocks; unknown column warns; no reference shows No reference | File tests |
+| AC-15 | Missing measured row (`m`, `lf`, `lr`, `steering_ratio`, each in turn) → error naming it, Run blocked, no estimate | Upload with one row removed |
+| AC-16 | Real-format log with mixed rates loads: SI on a 100 Hz grid; `ego` has no `gt` or `_ref` data | Loader tests |
+| AC-17 | `_ref` derived as in `signal-mapping.md`; approximate or missing reference never shows Pass/Fail | Loader tests + demo |
+| AC-18 | No `c0`, `c1`: (b) runs, camera observer disabled, notice shown | Demo, real column set |
+| AC-19 | No `T_req`: (d) runs from motor torque → angle, notice shown | Demo, real column set |
+| AC-20 | (a), (c), (d) show predicted vs `gt`. Baselines only as labelled overlays | Demo |
 
 ---
 
@@ -468,50 +468,52 @@ All criteria are checked with files generated by the simulator script, unless re
 
 | # | Risk | Level | Mitigation |
 | --- | --- | --- | --- |
-| R1 | **`φ_b`, `β` and `Cf` error cannot be separated** (limited observability). From lateral data alone, `m` and `Cf`, `Cr` cannot be separated either (only ratios such as `Cf/m`) | High | Observability analysis, priors, update only when excitation is sufficient; measured `m`, `lf`, `lr` for (a). Camera `c0/c1` as a constraint only if they become available (R18) |
-| R2 | Estimator diverges or drifts on straight driving with poor data | High | Excitation gate, bounded forgetting factor, freeze, clamp parameters |
-| R3 | Good results in simulation but not representative of a real vehicle (sim-to-real gap) | High | Use a nonlinear plant (Pacejka + roll) that differs from the estimator model; same file format so real logs can be run without changes |
-| R4 | Sensor noise/bias, camera loses lane when a camera is present | Medium | Bias removal using the Standstill flag, observer blend, fall back to nominal |
-| R5 | EKF/UKF/MHE compute cost exceeds ECU capability | Medium | Prioritise EKF + RLS; MHE only for comparison; measure runtime |
-| R6 | Wrong `T_driver` estimate due to wrong `T_aligning`/`T_fric` → false hands-on | Medium | Careful EPS identification, hysteresis, configurable thresholds |
-| R7 | `τ_d` and `δ_rate` restrict controller bandwidth | Medium | Include EPS figures in the recommendations to the controller |
-| R8 | Nominal parameters depend on the quality of the manoeuvre tests | Medium | Standardise the test procedure, check data richness; take `m`, `lf`, `lr` from measurement, since manoeuvre data cannot separate `m` from `Cf`, `Cr` |
-| R9 | The signal list has arrived, but no real log yet, so the file layout is an assumption; metric thresholds not yet confirmed | Medium | Agree thresholds with the mentor; simulator script with realistic noise and the real column names is the default data source; keep the layout assumption in one module (M12) |
-| R10 | Large scope (5 parts) relative to the internship duration | High | Prioritise P0, do (b)+(c) first, (d)+(e) at minimum level, P1/P2 later |
-| R11 | Safety/calibration for production (ISO 26262, validation) not addressed | Low–Medium | State clearly as an open question in the report; out of scope for the prototype |
-| R12 | Reference data has its own error and time offset (e.g. GNSS/INS `β` error 0.1–0.2°, different sample rate) | Medium | Resample to 10 ms and align on `t`; check the `ego` / `gt` clock offset; report reference accuracy next to each threshold |
-| R13 | The simulator script is on the critical path: the UI has no data without it | High | Build the straight and circle scenarios first (Week 1), keep the file format frozen |
-| R14 | `m`, `lf`, `lr` not identifiable from lateral data alone: `m` and `Cf`, `Cr` cannot be separated, only ratios such as `Cf/m` are observable | Medium | Chosen design: required measured inputs from scales and axle weighing, not estimated and not scored (FR-A5) |
-| R15 | The static `i_s` is an approximation: variable-ratio racks and steering compliance under load can make the effective ratio differ slightly, which would bias the fitted `Cf0`, `Cr0`, `K_us` | Low | A static value is enough for L2 lane keeping, where steering angles are small; warn through the consistency check (FR-A6) |
-| R16 | The (e) aligning torque needs the absolute front tyre force, so it uses nominal `m` and can be off by up to the passenger load | Medium | Hysteresis and configurable hands-on thresholds (R6); report the effect in a load change scenario |
-| R17 | `Iz/m` and `lf`, `lr` held at nominal are approximations when the load is far from the CoG (e.g. a heavy boot) | Medium | State the assumption (FR-B6); report the effect in a load change scenario |
-| R18 | No `c0`, `c1` in the signal list: the camera-corrected observer cannot run, and R1 loses its camera constraint and its Week 2 fallback | High | Ask whether another signal group has them; rely on the observability analysis and priors; disable the observer with a notice (FR-U11) |
-| R19 | No `T_req`: controller-interface latency, which the controller most needs (US-06), cannot be identified | High | Report motor torque to angle only and label it so (FR-D3); ask for logs with the request signal; keep `T_req` as an optional column |
-| R20 | Tests are robot-driven. The robot forces the handwheel, so Steering torque contains robot torque, the hands-off assumption fails, and the assist motor reacts to the motion instead of causing it. Motor torque → angle may then give biased `J_c`, `τ_d`, `f_bw`, and (e) has no human arm or preview data | High | Validate (d) and (e) methods on simulator data; treat real (d) results as output-error only; ask for hands-off or human-driven logs |
-| R21 | The frame of gt signals is unknown: gravity in gt acceleration, measurement point of velocity (`β` at the CoG differs by `r · d / v`), sign conventions | Medium | Keep `a_x`, `a_y` bias as approximate; ask the mentor; check signs on a known manoeuvre |
-| R22 | Bank and grade have only approximate references, so AC-03 and the `φ_b` target cannot be confirmed on real data | Medium | Confirm on simulator truth; on real data, show the value without pass or fail |
-| R23 | Measured `m`, `lf`, `lr`, `i_s` are not provided, and AC-15 blocks Run (a) without them | High | Ask the mentor for them before the (a) work depends on real data; simulator data supplies them meanwhile |
-| R24 | Output error can look good while individual parameters are wrong (errors can cancel), and 50 Hz `T_EPS` limits timing to 20 ms against a `τ_d` target of about 3 ms (10% of 30 ms) | Medium | Report output error as an indirect check; report parameter accuracy only on simulator truth; state the timing limit next to `τ_d` |
+| R1 | `φ_b`, `β`, `Cf` error can't be separated; nor `m` from `Cf`, `Cr` on lateral data | High | Observability analysis, priors, gate, measured `m`, `lf`, `lr`; camera constraint only if available (R18) |
+| R2 | Estimator diverges or drifts on poor data | High | Gate, bounded forgetting, freeze, clamps |
+| R3 | Works in simulation, not on a real vehicle | High | Plant differs from estimator model; same file format for real logs |
+| R4 | Noise/bias; camera loses lane if present | Medium | Bias removal with Standstill, observer blend, nominal fallback |
+| R5 | EKF/UKF/MHE too costly for the ECU | Medium | Prioritise EKF + RLS; MHE for comparison; measure runtime |
+| R6 | Wrong `T_aligning`/`T_fric` → false hands-on | Medium | Careful EPS ID, hysteresis, configurable thresholds |
+| R7 | `τ_d`, `δ_rate` limit controller bandwidth | Medium | Include EPS figures in controller recommendations |
+| R8 | Nominal set depends on manoeuvre quality | Medium | Standard procedure, data richness check, measured `m`, `lf`, `lr` |
+| R9 | No real log yet (layout assumed); thresholds unconfirmed | Medium | Agree thresholds with mentor; simulator default; layout assumption only in M12 |
+| R10 | Large scope for the internship | High | P0 first, (b)+(c) first, (d)+(e) at minimum level |
+| R11 | Production safety/calibration (ISO 26262) not addressed | Low–Medium | State as open in the report; out of scope |
+| R12 | Reference has its own error and time offset (e.g. GNSS/INS `β` error 0.1–0.2°) | Medium | Align on `t`; check `ego`/`gt` clock offset; report reference accuracy |
+| R13 | UI has no data without the simulator | High | Straight and circle scenarios first (Week 1); freeze the format |
+| R14 | `m`, `lf`, `lr` not identifiable from lateral data | Medium | Required measured inputs, not scored (FR-A5) |
+| R15 | Static `i_s` ignores variable-ratio racks and compliance; biases `Cf0`, `Cr0`, `K_us` | Low | Enough for small L2 angles; check with FR-A6 |
+| R16 | (e) aligning torque uses nominal `m`, off by up to the passenger load | Medium | Hysteresis, thresholds (R6); report in load scenario |
+| R17 | `Iz/m`, `lf`, `lr` at nominal are off with far-from-CoG load (e.g. heavy boot) | Medium | State assumption (FR-B6); report in load scenario |
+| R18 | No `c0`, `c1`: camera observer can't run; R1 loses its camera constraint and Week 2 fallback | High | Ask if another signal group has them; priors; notice (FR-U11) |
+| R19 | No `T_req`: controller-interface latency (US-06) can't be identified | High | Report motor torque to angle, labelled (FR-D3); ask for logs with the request |
+| R20 | Robot-driven tests: Steering torque includes robot torque, hands-off assumption fails, motor reacts to motion. Biased `J_c`, `τ_d`, `f_bw`; no human data for (e) | High | Validate (d), (e) on simulator; real (d) by output error only; ask for hands-off or human logs |
+| R21 | gt frame unknown: gravity in acceleration, velocity point (`β` at CoG differs by `r · d / v`), signs | Medium | Keep `a_x`, `a_y` bias approximate; ask mentor; check signs on a known manoeuvre |
+| R22 | Only approximate bank/grade references: AC-03 can't be confirmed on real data | Medium | Confirm on simulator; show value only on real data |
+| R23 | Measured `m`, `lf`, `lr`, `i_s` not provided; AC-15 blocks Run (a) | High | Ask mentor early; simulator supplies them meanwhile |
+| R24 | Output error can hide wrong parameters; 50 Hz `T_EPS` gives 20 ms timing vs about 3 ms `τ_d` target (10% of 30 ms) | Medium | Report as indirect; parameter accuracy on simulator only; state the timing limit |
 
 ### Open questions
 
-- Who decides the exact threshold for each metric (Section 3)?
-- The signal list has arrived. When will real logs arrive, and in what layout (one wide CSV per test? time column name? one clock for `ego` and `gt`)?
-- What are the target ECU and its compute budget?
-- Is `Iz` identifiable from the test manoeuvres on every variant, or must it be measured?
-- Confirm with mentor that `m`, `lf`, `lr`, `i_s` are measured inputs, since the brief says the nominal set is identified from test-track manoeuvres.
-- What is the default hands-on threshold?
-- The brief says "adapt mass". Confirm with mentor that ratio adaptation (`Cf/m`, `Cr/m`, with `m` not estimated online) is acceptable.
+General:
 
-From the real signal list (v0.6):
+- Who sets the metric thresholds (Section 3)?
+- When do real logs arrive, and in what layout (one CSV per test? time column? shared `ego`/`gt` clock?)
+- Target ECU and compute budget?
+- Is `Iz` identifiable from manoeuvres on every variant, or must it be measured?
+- Are `m`, `lf`, `lr`, `i_s` acceptable as measured inputs, given the brief says "identified from manoeuvres"?
+- Default hands-on threshold?
+- The brief says "adapt mass". Is ratio adaptation (`Cf/m`, `Cr/m`) acceptable?
 
-- **`m` observable longitudinally?** With motor torque, brake torque and wheel speeds, `m` may be observable from longitudinal dynamics (gear ratio = motor speed / wheel angular speed; tyre radius = wheel speed / wheel angular speed). Should (c) stay on `Cf/m`, `Cr/m`? No change is made until the mentor answers. Drag, rolling resistance and the accuracy of Road slope would limit this.
-- **Camera:** the file's first row says `Motion`. Is this only one group of a longer list, with `c0`, `c1` in another group? If not, the camera-corrected observer stays disabled.
-- **`T_req`:** can we get logs with the controller's torque or angle request?
-- **Robot-driven tests:** are all logs robot-driven? Are there hands-off or human-driven sections for (d) and (e)? Is the robot's torque in Steering torque? Without a human, `k_arm`, `B_arm`, `τ_arm`, preview and hands-on cannot be validated on real data.
-- **gt frame:** does gt acceleration include gravity? Are gt roll and pitch relative to the road or to the horizon? Where is gt velocity measured? What are the sign conventions?
-- **Measured parameters:** will measured `m`, `lf`, `lr`, `i_s` be provided? AC-15 blocks Run (a) without them, but the (a) table in `signal-mapping.md` suggests `m` and `i_s` could be estimated instead.
-- **gt as an input:** the `signal-mapping.md` tables list gt signals as usable for (a) `Cf0`, `Cr0` and for the (e) driver model. The rule is that estimators read `ego` only. May offline identification use gt?
-- **Steering motor torque:** is it at the motor or at the column? Is it scaled by a gear ratio?
-- **Steering robot angle:** does it share a zero and a scale with Steering wheel angle? (d) output error assumes it does.
-- **Output-error targets:** are ≤ 5% of amplitude for the new metrics acceptable, extending the EPS target?
+From the real signal list:
+
+- **`m` longitudinally?** Motor torque, brake torque and wheel speeds may make `m` observable (gear ratio = motor speed / wheel angular speed; tyre radius = wheel speed / wheel angular speed). Limits: drag, rolling resistance, Road slope accuracy. (c) unchanged until answered.
+- **Camera:** the list's first row says `Motion`. Are `c0`, `c1` in another group?
+- **`T_req`:** can we get logs with the controller request?
+- **Robot:** are all logs robot-driven? Any hands-off or human-driven sections? Is robot torque in Steering torque? Without a human, `k_arm`, `B_arm`, `τ_arm`, preview and hands-on can't be validated on real data.
+- **gt frame:** does gt acceleration include gravity? Roll/pitch relative to road or horizon? Where is velocity measured? Sign conventions?
+- **Measured parameters:** will they be provided? `signal-mapping.md` suggests `m`, `i_s` could be estimated instead.
+- **gt as input:** may offline identification read `gt`? Mapping tables list it for (a) `Cf0`, `Cr0` and the (e) driver model.
+- **Steering motor torque:** at the motor or the column? Scaled by a gear ratio?
+- **Steering robot angle:** same zero and scale as Steering wheel angle? (d) output error assumes so.
+- **Output-error targets:** is ≤ 5% of amplitude acceptable?

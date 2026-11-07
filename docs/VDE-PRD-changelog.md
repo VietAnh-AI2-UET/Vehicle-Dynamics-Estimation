@@ -15,6 +15,7 @@ Changes to `VDE-PRD-ENG.md`, newest first. Current version: 0.6.
 - Road slope and Driver steering torque are shown as ECU baselines, never as references.
 - New FR-U8 to FR-U12, FR-S7, AC-16 to AC-20, R18 to R24, and new open questions.
 - Decisions kept: `m`, `lf`, `lr`, `i_s` stay required measured inputs for (a), although the current data does not provide them. (c) still estimates `Cf/m`, `Cr/m`. Whether `m` is observable longitudinally is an open question, not a change.
+- PRD and `signal-mapping.md` text shortened. IDs, targets and decisions are unchanged.
 
 ## Changes from 0.4
 - Part (c) adapts `Cf/m` and `Cr/m` (N/rad/kg) and outputs `K_us`. It does not estimate `m`, `Cf` or `Cr`, because `m` cannot be separated from `Cf`, `Cr` online with the production sensors. See the decision in Section 5, (c).

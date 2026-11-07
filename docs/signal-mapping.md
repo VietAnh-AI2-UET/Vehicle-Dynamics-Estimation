@@ -1,18 +1,17 @@
 # Signal Mapping
 
-How the real test-vehicle signal list (`docs/motion-signal-list.csv`) maps onto parts (a)–(e). The PRD (`VDE-PRD-ENG.md`, v0.6) refers here for names, units and references. `vde/log_loader.py` implements the mapping, and `tests/test_log_loader.py` checks it against the CSV list and this file.
+Maps the test-vehicle signal list (`motion-signal-list.csv`) onto parts (a)–(e). Implemented in `vde/log_loader.py`, checked by `tests/test_log_loader.py`.
 
-The list has 72 signals: 42 `ego` (production sensors) and 30 `gt` (ground truth instruments). 11 of the `gt` signals describe the target vehicle and are out of scope.
-
-So far this is a list of signals, not a log. The file format below is an assumption until a real log arrives (open question in the PRD).
+- **72 signals:** 42 `ego` (production sensors), 30 `gt` (ground truth), of which 11 target signals are out of scope.
+- **No real log yet:** this is a list of signals, so the file format in Section 3 is an assumption.
 
 ---
 
 ## 1. What each parameter can be estimated from
 
-- "Signals usable" means physically usable. It does not change who estimates what: the decisions stay in the PRD. In particular, `m`, `lf`, `lr`, `i_s` stay measured inputs for (a), and (c) still estimates `Cf/m`, `Cr/m`, not `m`, `Cf`, `Cr`.
-- Estimator code reads `ego` columns only. The `gt:` entries in the "Signals usable" columns of (a) `Cf0`, `Cr0` and (e) preview, gain and reaction delay are therefore not used as inputs unless the mentor approves it (open question in the PRD).
-- `gt:` marks a ground truth signal. All other names are `ego` signals.
+- "Signals usable" means physically usable. PRD decisions still apply: `m`, `lf`, `lr`, `i_s` are measured inputs for (a); (c) estimates `Cf/m`, `Cr/m`.
+- `gt:` marks a ground truth signal. All other names are `ego`.
+- Estimators read `ego` only, so `gt:` entries under "Signals usable" are not used as inputs (open question in the PRD).
 
 ### (a) Nominal parameters (offline, test track)
 
@@ -76,7 +75,7 @@ So far this is a list of signals, not a log. The file format below is an assumpt
 
 ## 2. CSV signal to internal symbol
 
-Internal values are SI, so angles are in rad. The UI and Section 3 of the PRD display degrees. `—` means the signal has no symbol in the docs yet, only a code column. Resampling is defined in Section 3 below.
+Internal values are SI (angles in rad). The UI displays degrees. `—` = no symbol in the docs, only a code column.
 
 ### `ego` signals
 
@@ -153,85 +152,82 @@ Internal values are SI, so angles are in rad. The UI and Section 3 of the PRD di
 
 Lateral distance to target, Lateral speed relative to target, Longitudinal distance to target, Longitudinal speed relative to target, Target X position, Target Y position, Target acceleration, Target speed, Target yaw, Target yaw rate, Time to collision.
 
-### Notes on specific signals
+### Notes
 
-- **Steering wheel angle** is the handwheel angle `δ_sw`. The road-wheel angle is `δ = δ_sw / i_s`. The PRD's `δ` examples (28° on the circle) were already handwheel values, so their numbers stay valid.
-- **`a_x`, `a_y`, `r` are the raw signals.** The filtered versions have unknown filter delay, so estimators do not read them by default.
-- **Steering motor torque** is used as `T_EPS`, which fills the gap in the `T_driver = T_sens − T_EPS − T_aligning` formula. Whether it is reported at the motor or at the column is unknown (open question in the PRD).
-- **`T_aligning`** has no signal. It stays a computed value.
-- **Road slope, Driver steering torque** are ECU estimates, so they are baselines (Section 5), not references.
+- **Steering wheel angle** is the handwheel angle `δ_sw`. Road-wheel angle: `δ = δ_sw / i_s`.
+- **`a_x`, `a_y`, `r`** are the raw signals. Filtered versions have unknown delay, so estimators skip them.
+- **Steering motor torque** is `T_EPS`. Motor side or column side is unknown (open question).
+- **`T_aligning`** has no signal. It is computed.
 
-### Expected in the PRD before v0.6, not in the list
+### Not in the list
 
 | Symbol | Status |
 | --- | --- |
-| `c0`, `c1` (camera lane coefficients) | Not in the list. Optional. The loader keeps them if a log has them |
-| `T_req` (controller torque/angle request) | Not in the list. Optional. The loader keeps it if a log has it |
-| `T_driver_ref`, `hands_on_ref` | Not in the list. Only simulator data can provide them |
+| `c0`, `c1` (camera) | Optional. Kept if a log has them |
+| `T_req` (controller request) | Optional. Kept if a log has it |
+| `T_driver_ref`, `hands_on_ref` | Simulator only |
 
 ---
 
 ## 3. Preprocessing on upload
 
-`load_log` applies these steps, in this order.
-
-1. **File format (assumed).** One wide CSV, a time column `t` in seconds, one column per signal named as above. An `ego: ` or `gt: ` prefix on a column name is accepted. Slower signals may be empty between their samples. Signal names are unique across `ego` and `gt`, so the source comes from the list.
-2. **Rename and sort.** Listed signals become code columns. Out-of-scope signals are dropped. Other columns are reported as unknown and ignored.
-3. **Convert** to SI using the tables above.
+1. **Read.** Assumed format: one wide CSV, time column `t` in seconds, one column per signal. An `ego: ` or `gt: ` prefix is accepted. Slower signals may be empty between samples.
+2. **Rename.** Listed signals become code columns. Out-of-scope signals are dropped. Others are reported as unknown.
+3. **Convert** to SI.
 4. **Resample to 100 Hz.**
-   - **Linear:** interpolate between source samples. Upsampling a 50 Hz or 25 Hz signal adds no information, so a 50 Hz signal still limits timing resolution to 20 ms.
-   - **Hold:** flags, states and counters keep their last value, because interpolation creates states that never existed.
-   - **Unwrap, linear:** `gt_yaw` is unwrapped first, so ±180° crossings do not sweep through every heading.
-   - **Dropouts:** where the source samples around a grid point are more than 0.2 s apart (5 samples of the slowest signal), the value stays `NaN`. The grid does not extrapolate before the first or after the last sample.
-5. **Split.** `Log.ego` is the only estimator input. `Log.gt` and `Log.refs` go to scoring only. `Log.baselines` goes to the overlays.
+   - **Linear:** continuous signals. Adds no information: a 50 Hz signal still resolves only 20 ms.
+   - **Hold:** flags, states, counters keep their last value.
+   - **Unwrap, linear:** `gt_yaw`, so ±180° crossings don't sweep through every heading.
+   - **Dropouts:** samples more than 0.2 s apart stay `NaN`. No extrapolation past either end.
+5. **Split.** `Log.ego` goes to estimators. `Log.gt` and `Log.refs` go to scoring. `Log.baselines` goes to overlays.
 
 ---
 
 ## 4. Reference columns
 
-| Column | Derived from | Tier on real data | Caveat |
+| Column | Derived from | Tier | Caveat |
 | --- | --- | --- | --- |
 | `vy_ref` | `gt_vy` | Direct | Measurement point and sign to confirm |
-| `beta_ref` | `atan(gt_vy / gt_vx)` | Direct | `NaN` when \|`gt_vx`\| < 1 m/s, because the ratio is noise there |
+| `beta_ref` | `atan(gt_vy / gt_vx)` | Direct | `NaN` when \|`gt_vx`\| < 1 m/s |
 | `r_ref` | `gt_yaw_rate` | Direct | |
-| `b_r_ref` | `r − gt_yaw_rate` | Direct | Includes any time offset between `ego` and `gt` clocks |
-| `bank_ref` | `gt_roll` | Approximate | Equals bank + body roll, so it is high in corners |
-| `grade_ref` | `gt_pitch` | Approximate | Equals grade + body pitch, so it moves under braking and acceleration |
-| `ax_ref` | `gt_ax` | Approximate | Depends on whether gt acceleration includes gravity |
-| `ay_ref` | `gt_ay` | Approximate | Same gravity caveat |
-| `b_ax_ref` | `a_x − gt_ax` | Approximate | If gt excludes gravity, this also contains `g·sin(grade + pitch)` |
-| `b_ay_ref` | `a_y − gt_ay` | Approximate | If gt excludes gravity, this also contains `g·sin(bank + roll)` |
+| `b_r_ref` | `r − gt_yaw_rate` | Direct | Includes any `ego`/`gt` clock offset |
+| `bank_ref` | `gt_roll` | Approximate | Bank + body roll |
+| `grade_ref` | `gt_pitch` | Approximate | Grade + body pitch |
+| `ax_ref` | `gt_ax` | Approximate | Gravity in gt unknown |
+| `ay_ref` | `gt_ay` | Approximate | Gravity in gt unknown |
+| `b_ax_ref` | `a_x − gt_ax` | Approximate | May contain `g·sin(grade + pitch)` |
+| `b_ay_ref` | `a_y − gt_ay` | Approximate | May contain `g·sin(bank + roll)` |
 
-**None on current data:** `T_driver_ref`, `hands_on_ref`, `Cf_m_ref`, `Cr_m_ref`, `K_us_ref`, and every value in a reference parameters file (`Cf0`, `Cr0`, `K_us`, `Iz`, `m`, EPS parameters, `eps_latency_ms`).
+**None on current data:** `T_driver_ref`, `hands_on_ref`, `Cf_m_ref`, `Cr_m_ref`, `K_us_ref`, and all reference parameters (`Cf0`, `Cr0`, `K_us`, `Iz`, `m`, EPS parameters, `eps_latency_ms`).
 
-The tier belongs to where the value comes from, not to the quantity. Simulator truth is exact, so a simulator `bank_ref` is a full reference, while a `bank_ref` derived from gt roll is approximate. A simulator truth file has `t` plus any `_ref` column above, plus `T_driver_ref`, `hands_on_ref`, all in SI. A truth column replaces the column derived from gt.
+**Simulator truth:** a file with `t` plus any `_ref` column above, or `T_driver_ref`, `hands_on_ref`, in SI. It replaces the `gt`-derived column and counts as Direct.
 
 ### What each tier allows
 
 | Tier | Label in UI | Status |
 | --- | --- | --- |
 | Direct, or simulator truth | `Reference` | Pass / Fail |
-| Approximate | `Approximate reference` | Value shown, never Pass / Fail |
-| None | `No reference` | No value, never Pass / Fail |
+| Approximate | `Approximate reference` | Value only |
+| None | `No reference` | No value |
 
 ### Output-error validation
 
-Parameters in (a), (c), (d) have no reference on real data, so they are checked indirectly: simulate the identified model on `ego` inputs and compare its output with a gt signal.
+Parameters in (a), (c), (d) have no reference on real data. Instead, simulate the model on `ego` inputs and compare its output with `gt`.
 
 | Part | Model output | Compared with | Tier |
 | --- | --- | --- | --- |
 | (a), (c) | `r` | `gt_yaw_rate` | Reference |
 | (a), (c) | `vy` | `gt_vy` | Reference |
-| (a), (c) | `a_y` | `gt_ay` | Approximate reference (gravity caveat) |
-| (d) | `δ_sw` | `gt_robot_angle` | Reference, if robot angle and handwheel angle share a zero (open question) |
+| (a), (c) | `a_y` | `gt_ay` | Approximate reference |
+| (d) | `δ_sw` | `gt_robot_angle` | Reference, if both share a zero (open question) |
 
-A good output fit shows the model reproduces the vehicle in these manoeuvres. It does not prove each parameter value, because errors in different parameters can cancel.
+A good fit doesn't prove each parameter: errors can cancel.
 
 ---
 
 ## 5. ECU baselines
 
-These are overlays labelled "ECU baseline, not reference". They are never scored and do not set any status.
+Overlays labelled "ECU baseline, not reference". Never scored.
 
 | Baseline | From | Shown with |
 | --- | --- | --- |
