@@ -1,6 +1,6 @@
 # Signal Mapping
 
-Maps the test-vehicle signal list (`motion-signal-list.csv`) onto parts (a)–(e). Implemented in `vde/log_loader.py`, checked by `tests/test_log_loader.py`.
+Maps the test-vehicle signal list (`motion-signal-list.csv`) onto parts (a)–(e). The planned M12 Log Loader implements these rules.
 
 - **72 signals:** 42 `ego` (production sensors), 30 `gt` (ground truth), of which 11 target signals are out of scope.
 - **No real log yet:** this is a list of signals, so the file format in Section 3 is an assumption.
@@ -179,7 +179,7 @@ Lateral distance to target, Lateral speed relative to target, Longitudinal dista
    - **Hold:** flags, states, counters keep their last value.
    - **Unwrap, linear:** `gt_yaw`, so ±180° crossings don't sweep through every heading.
    - **Dropouts:** samples more than 0.2 s apart stay `NaN`. No extrapolation past either end.
-5. **Split.** `Log.ego` goes to estimators. `Log.gt` and `Log.refs` go to scoring. `Log.baselines` goes to overlays.
+5. **Split.** `ego` goes to estimators. `gt` and `_ref` columns go to scoring. ECU baselines go to overlays.
 
 ---
 

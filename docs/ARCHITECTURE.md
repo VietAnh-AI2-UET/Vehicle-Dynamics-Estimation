@@ -1,15 +1,13 @@
 # Architecture
 
-Most of the system is still planned. This page separates what exists from what the [PRD](VDE-PRD-ENG.md) specifies, so check the status column before looking for code.
+No application code exists yet. This page separates what exists from what the [PRD](VDE-PRD-ENG.md) specifies.
 
 ## Repository map
 
 | Path | Contains | Status |
 | --- | --- | --- |
-| `vde/log_loader.py` | M12 Log Loader, plus the reference tiers and `score()` | Implemented |
-| `tests/test_log_loader.py` | Loader tests, including checks that the signal docs match the code | Implemented |
-| `docs/motion-signal-list.csv` | Test-vehicle signal list. The tests read this file | Source of truth |
-| `docs/signal-mapping.md` | Signal mapping and reference rules. The tests read this file | Source of truth |
+| `docs/motion-signal-list.csv` | Test-vehicle signal list | Source of truth |
+| `docs/signal-mapping.md` | Signal mapping and reference rules | Source of truth |
 | `docs/VDE-PRD-ENG.md` | Requirements, with history in `docs/VDE-PRD-changelog.md` | Draft v0.6 |
 | `docs/problem-definition.md` | Problem background and symbols | Reference |
 | `docs/roadmap.md` | Plan from 6 Nov to 4 Dec 2026, and module owners | Reference |
@@ -18,12 +16,12 @@ Most of the system is still planned. This page separates what exists from what t
 
 ## Modules
 
-IDs come from PRD section 4.2. Only M12 and the M11 mock exist.
+IDs come from PRD section 4.2. Only the M11 mock exists.
 
 | Module | Responsibility | Feature | Status | Location |
 | --- | --- | --- | --- | --- |
-| M12 Log Loader | Read and preprocess CSV logs | All | Implemented | `vde/log_loader.py` |
 | M11 UI | Load files, trigger runs, show results | All | Mock only | `ui/` |
+| M12 Log Loader | Read and preprocess CSV logs | All | Planned | TODO |
 | M10 Simulator Script | Plant model and test-log generator, outside the UI | All | Planned | TODO |
 | M1 Offline Identifier | Find the nominal parameter set | (a) | Planned | TODO |
 | M2 Bias Removal | Subtract `b_r`, `b_ax`, `b_ay` | (b) | Planned | TODO |
@@ -37,64 +35,58 @@ IDs come from PRD section 4.2. Only M12 and the M11 mock exist.
 
 TODO: confirm where the planned modules will live. The repo does not define a layout for them yet.
 
-TODO: confirm the UI framework. The PRD says Dash, while `docs/roadmap.md` section 7 lists it as a decision due by 11 Nov 2026. Dash is not in `requirements.txt`.
+TODO: confirm the UI framework. The PRD says Dash, while `docs/roadmap.md` section 7 lists it as a decision due by 11 Nov 2026.
 
-Roadmap milestones are also named M0–M4, and they are unrelated to modules M1–M4.
+- **Earlier M12 code:** a first version was removed and stays in git history: `git show 3ea7bde:vde/log_loader.py`, with tests in `tests/test_log_loader.py` at the same commit.
+- **UI mock age:** the mock predates PRD 0.6 and the real signal list, so its column hints use earlier names.
+- **Naming clash:** roadmap milestones are also named M0–M4, and they are unrelated to modules M1–M4.
 
-## Main flow
+## Planned flow
 
-Solid boxes and arrows exist today. Dashed ones are planned, as specified in PRD section 4.1.
+Nothing in this flow is implemented. It follows PRD section 4.1, which has the full estimator detail.
 
 ```mermaid
 flowchart LR
-    SIM["M10 Simulator<br/>(planned)"]:::planned
-    VEH["Test vehicle log<br/>(none received yet)"]:::planned
+    SIM["M10 Simulator"]
+    VEH["Test vehicle log<br/>(none received yet)"]
     CSV["CSV log<br/>ego + gt columns"]
     TRUTH["Simulator truth file<br/>(optional)"]
-    SIM -.-> CSV
-    SIM -.-> TRUTH
-    VEH -.-> CSV
+    SIM --> CSV
+    SIM --> TRUTH
+    VEH --> CSV
 
-    subgraph M12["M12 Log Loader: vde/log_loader.py"]
-        STEPS["Rename, convert to SI,<br/>resample to 100 Hz,<br/>split ego / gt, derive refs"]
-    end
-    CSV --> STEPS
-    TRUTH --> STEPS
+    M12["M12 Log Loader<br/>rename, convert to SI,<br/>resample to 100 Hz,<br/>split ego / gt, derive refs"]
+    CSV --> M12
+    TRUTH --> M12
 
-    STEPS --> EGO["Log.ego"]
-    STEPS --> GT["Log.gt, Log.refs"]
-    STEPS --> BASE["Log.baselines"]
+    OFF["Offline identification<br/>M1, M7"]
+    ON["Online estimator, 10 ms<br/>M2-M6, M9"]
+    SCORE["Scoring"]
+    UI["M11 UI"]
 
-    OFF["Offline identification<br/>M1, M7 (planned)"]:::planned
-    ON["Online estimator, 10 ms<br/>M2-M6, M9 (planned)"]:::planned
-    SCORE["Scoring<br/>score() exists, pipeline planned"]:::planned
-    UI["M11 UI<br/>(mock only)"]:::planned
-
-    EGO -.-> OFF
-    EGO -.-> ON
-    OFF -.->|start values, EPS model| ON
-    OFF -.-> SCORE
-    ON -.-> SCORE
-    GT -.-> SCORE
-    SCORE -.-> UI
-    BASE -.->|labelled overlay, never scored| UI
-
-    classDef planned stroke-dasharray: 5 5
+    M12 -->|ego only| OFF
+    M12 -->|ego only| ON
+    OFF -->|start values, EPS model| ON
+    M12 -->|gt, refs| SCORE
+    OFF --> SCORE
+    ON --> SCORE
+    SCORE --> UI
+    M12 -->|ECU baselines, never scored| UI
 ```
 
 ## Boundaries
 
-| Rule | Source | Enforced by |
-| --- | --- | --- |
-| Estimators read `Log.ego` only. `gt` and references are for scoring | PRD 1.4 | `test_ego_never_contains_gt_or_reference_data` checks the frame contents. Nothing stops code from reading `Log.gt`, so this needs review |
-| Only a `Reference` tier can pass or fail | PRD section 3 | `score()`, `test_only_a_real_reference_can_pass_or_fail` |
-| ECU baselines are overlays, never references | PRD FR-U10, `signal-mapping.md` section 5 | `test_baselines_are_kept_apart_from_refs` |
-| Code downstream of M12 works in SI on the 100 Hz grid. The UI displays degrees | PRD 4.3 | `test_units_are_converted_to_si`, `test_all_rates_land_on_one_100_hz_grid` |
-| Only M12 knows the raw log layout | PRD R9 | Review |
-| The UI does not simulate. M10 reaches it only through files | PRD 4.5.1 | Review, once both exist |
-| Simulator true values go only in truth files, never as extra `ego` or `gt` columns | PRD 4.4, FR-S4 | Review, once M10 exists |
+These come from the PRD. Nothing enforces them yet, as there is no code.
 
-`vde/log_loader.py` imports only the standard library, NumPy and pandas. `ui/` has no JavaScript and no link to `vde/`.
+| Rule | Source |
+| --- | --- |
+| Estimators read `ego` only. `gt` and references are for scoring | PRD 1.4 |
+| Only a `Reference` tier can pass or fail | PRD section 3 |
+| ECU baselines are overlays, never references | PRD FR-U10, `signal-mapping.md` section 5 |
+| Code downstream of M12 works in SI on the 100 Hz grid. The UI displays degrees | PRD 4.3 |
+| Only M12 knows the raw log layout | PRD R9 |
+| The UI does not simulate. M10 reaches it only through files | PRD 4.5.1 |
+| Simulator true values go only in truth files, never as extra `ego` or `gt` columns | PRD 4.4, FR-S4 |
 
 ## Vocabulary
 

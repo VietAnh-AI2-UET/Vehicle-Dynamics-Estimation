@@ -18,8 +18,8 @@ TODO: confirm the UI framework. The PRD says Dash, and `docs/roadmap.md` lists t
 
 1. `ui/index.html`: the hidden `input.state` controls at the top hold the page state.
 2. `ui/styles.css`: reads those controls to switch tabs, run states and notes.
-3. `docs/VDE-PRD-ENG.md` section 4.5: the UI specification this mock follows.
+3. `docs/VDE-PRD-ENG.md` section 4.5: the UI specification. This mock predates PRD 0.6 and the real signal list, so its column hints use earlier names.
 
 ## Dependencies
 
-None. It does not use `vde/` or load any external resource.
+None. It does not load any external resource.
