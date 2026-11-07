@@ -38,7 +38,7 @@ log.refs                           # scoring references derived from gt
 log.missing_columns("a")           # required columns this log lacks for feature (a)
 ```
 
-No real log exists yet, so the CSV layout is an assumption. See [ADR 0004](docs/adr/0004-assume-one-wide-csv-per-log.md).
+No real log exists yet, so the CSV layout is an assumption. See `docs/signal-mapping.md` section 3.
 
 ## How to run tests
 
@@ -55,7 +55,6 @@ Use `python -m pytest`, not bare `pytest`. Nothing puts the repo root on the imp
 | Document | Content |
 | --- | --- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Module map, main flow, boundaries |
-| [docs/adr/](docs/adr/) | Architecture decisions |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Conventions and how to open a PR |
 | [docs/VDE-PRD-ENG.md](docs/VDE-PRD-ENG.md) | Requirements, metrics, risks, open questions |
 | [docs/signal-mapping.md](docs/signal-mapping.md) | Signal names, units, resampling, reference tiers |

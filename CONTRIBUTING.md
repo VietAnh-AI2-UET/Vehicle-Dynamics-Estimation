@@ -20,8 +20,8 @@ TODO: confirm whether to adopt a linter and formatter. The longest existing line
 ## Rules the tests enforce
 
 - Changing a signal means updating `docs/motion-signal-list.csv`, `SIGNALS` in `vde/log_loader.py` and `docs/signal-mapping.md` together.
-- Reformatting the tables in `docs/signal-mapping.md` can fail tests, because they match literal strings. See [ADR 0005](docs/adr/0005-test-the-signal-table-against-the-docs.md).
-- `Log.ego` must never contain `gt` or `_ref` data. See [ADR 0001](docs/adr/0001-estimators-read-ego-only.md).
+- Reformatting the tables in `docs/signal-mapping.md` can fail tests, because they match literal strings.
+- `Log.ego` must never contain `gt` or `_ref` data.
 
 ## Branches
 

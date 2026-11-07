@@ -24,4 +24,4 @@ Python package for the estimation code. It currently holds only the M12 Log Load
 | NumPy, pandas | All data handling |
 | No other project module | `vde` does not import from `ui/` or `tests/` |
 
-The code does not read `docs/` at runtime, but `tests/test_log_loader.py` requires `SIGNALS`, `OUT_OF_SCOPE` and `REF_TIERS` to stay in step with `docs/motion-signal-list.csv` and `docs/signal-mapping.md`. See [ADR 0005](../docs/adr/0005-test-the-signal-table-against-the-docs.md).
+The code does not read `docs/` at runtime, but `tests/test_log_loader.py` requires `SIGNALS`, `OUT_OF_SCOPE` and `REF_TIERS` to stay in step with `docs/motion-signal-list.csv` and `docs/signal-mapping.md`.

@@ -86,11 +86,11 @@ flowchart LR
 
 | Rule | Source | Enforced by |
 | --- | --- | --- |
-| Estimators read `Log.ego` only. `gt` and references are for scoring | PRD 1.4, [ADR 0001](adr/0001-estimators-read-ego-only.md) | `test_ego_never_contains_gt_or_reference_data` checks the frame contents. Nothing stops code from reading `Log.gt`, so this needs review |
-| Only a `Reference` tier can pass or fail | PRD section 3, [ADR 0002](adr/0002-only-a-real-reference-can-pass-or-fail.md) | `score()`, `test_only_a_real_reference_can_pass_or_fail` |
+| Estimators read `Log.ego` only. `gt` and references are for scoring | PRD 1.4 | `test_ego_never_contains_gt_or_reference_data` checks the frame contents. Nothing stops code from reading `Log.gt`, so this needs review |
+| Only a `Reference` tier can pass or fail | PRD section 3 | `score()`, `test_only_a_real_reference_can_pass_or_fail` |
 | ECU baselines are overlays, never references | PRD FR-U10, `signal-mapping.md` section 5 | `test_baselines_are_kept_apart_from_refs` |
-| Code downstream of M12 works in SI on the 100 Hz grid. The UI displays degrees | PRD 4.3, [ADR 0003](adr/0003-resample-logs-to-a-100-hz-si-grid.md) | `test_units_are_converted_to_si`, `test_all_rates_land_on_one_100_hz_grid` |
-| Only M12 knows the raw log layout | PRD R9, [ADR 0004](adr/0004-assume-one-wide-csv-per-log.md) | Review |
+| Code downstream of M12 works in SI on the 100 Hz grid. The UI displays degrees | PRD 4.3 | `test_units_are_converted_to_si`, `test_all_rates_land_on_one_100_hz_grid` |
+| Only M12 knows the raw log layout | PRD R9 | Review |
 | The UI does not simulate. M10 reaches it only through files | PRD 4.5.1 | Review, once both exist |
 | Simulator true values go only in truth files, never as extra `ego` or `gt` columns | PRD 4.4, FR-S4 | Review, once M10 exists |
 
