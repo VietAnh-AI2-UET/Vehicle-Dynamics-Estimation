@@ -11,17 +11,6 @@ Python package for the estimation code. It currently holds only the M12 Log Load
 - Assigning reference tiers and turning a metric error into a status with `score()`.
 - Reporting required columns a feature lacks (`Log.missing_columns`), reduced-capability notices (`Log.notices`) and unrecognised columns (`Log.unknown_columns`).
 
-## Not responsible for
-
-- Estimation or identification. Modules M1–M9 are not written yet.
-- Generating logs. That is M10, the simulator script.
-- Displaying results or blocking a run. `missing_columns` only reports, so the caller must act on it.
-- Emitting warnings. Unknown columns are only collected in `Log.unknown_columns`.
-- Reading measured or reference parameter files (PRD 4.4). The missing-row error in FR-A5 and AC-15 is not implemented.
-- Validating the simulator truth file, which must already be in SI.
-
-TODO: confirm whether `score()` and the tiers stay in `log_loader.py` or move when the scoring code is written.
-
 ## Start reading
 
 1. `vde/log_loader.py`: the module docstring, then `Log`, then `load_log`.
