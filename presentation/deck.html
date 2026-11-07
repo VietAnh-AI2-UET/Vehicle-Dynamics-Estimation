@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vehicle Dynamics Estimation – Kickoff, Group 2</title>
+
+<!-- Fonts: Cormorant Garamond + Inter, with Cinzel and Nunito Sans as the fallbacks -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500;600&family=Nunito+Sans:wght@400;600&display=swap">
+
+<style>
+/* ===========================================
+   THEME: "Starlit Void"
+   Change colours here. Text is always --text; --cyan only for
+   highlights, arrows and key numbers; --crimson at most once per
+   slide and only as a border (text on crimson fails WCAG AA);
+   --gold only for thin lines and small ornaments.
+   =========================================== */
+:root {
+    --bg: #1C2450;
+    --glow: 143, 163, 216;      /* #8FA3D8 */
+    --text: #DCD8EC;
+    --surface: #2F2A8F;
+    --cyan: #5EE0E6;
+    --crimson: #D9557E;
+    --gold: #C99A45;
+    --line: rgba(220, 216, 236, .32);
+    --font-display: 'Cormorant Garamond', 'Cinzel', serif;
+    --font-body: 'Inter', 'Nunito Sans', sans-serif;
+    --stage-bg: #151B3E;
+    --slide-bg: radial-gradient(1000px 700px at 0 0, rgba(var(--glow), .26), rgba(var(--glow), 0) 72%), #1C2450;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* ===========================================
+   FIXED 16:9 STAGE (viewport-base.css, in full)
+   =========================================== */
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-viewport { position: fixed; inset: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; background: var(--slide-bg, #fff); }
+.slide { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden; display: block; visibility: hidden; opacity: 0; pointer-events: none; background: var(--slide-bg, #fff); }
+.slide.active, .slide.visible { visibility: visible; opacity: 1; pointer-events: auto; z-index: 1; }
+img, video, canvas, svg { max-width: 100%; max-height: 100%; }
+.deck-controls { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 1000; }
+@media print {
+    html, body { width: 1920px; height: auto; overflow: visible; background: #fff; }
+    .deck-viewport { position: static; overflow: visible; background: #fff; }
+    .deck-stage { position: static; width: auto; height: auto; transform: none !important; background: none; }
+    .slide { position: relative; display: block !important; visibility: visible !important; opacity: 1 !important; pointer-events: auto !important; width: 1920px; height: 1080px; break-after: page; page-break-after: always; }
+    .slide:last-child { break-after: auto; page-break-after: auto; }
+    .deck-controls { display: none !important; }
+}
+
+/* === PRINT: one 1920×1080 page per slide, no chrome === */
+@page { size: 1920px 1080px; margin: 0; }
+@media print {
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .chrome, #notesPanel, #progress { display: none !important; }
+}
+
+/* ===========================================
+   BASE TYPE AND SLIDE FRAME
+   Titles at top-left, a thin gold rule with a small star, body below.
+   =========================================== */
+body { font-family: var(--font-body); color: var(--text); }
+.deck-stage { counter-reset: page; }
+.slide { counter-increment: page; font-size: 28px; line-height: 1.35; color: var(--text); }
+.slide:not(.title-slide)::after {
+    content: counter(page); position: absolute; right: 72px; bottom: 30px; font-size: 20px; color: var(--text);
+}
+h2 {
+    position: absolute; left: 72px; top: 56px;
+    font: 500 68px/1.05 var(--font-display); letter-spacing: .02em;
+}
+.rule { position: absolute; left: 72px; top: 142px; width: 300px; height: 16px; }
+.body { position: absolute; left: 72px; right: 72px; top: 186px; bottom: 76px; }
+.center { display: flex; flex-direction: column; justify-content: center; }
+sub { font-size: .68em; line-height: 0; vertical-align: -.2em; }
+b, strong { font-weight: 600; }
+.hi { color: var(--cyan); }
+
+/* Shared shapes */
+.card { background: var(--surface); border-radius: 10px; }
+.arrow { fill: none; stroke: var(--cyan); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* === SLIDE 1: TITLE === */
+.title-slide h1 { position: absolute; left: 120px; top: 304px; width: 1150px; font: 500 128px/1.02 var(--font-display); letter-spacing: .02em; }
+.title-slide .sub { position: absolute; left: 124px; top: 590px; font-size: 32px; }
+.title-slide .rule2 { position: absolute; left: 124px; top: 656px; width: 300px; height: 16px; }
+.title-slide .meta { position: absolute; left: 124px; top: 694px; font-size: 28px; display: flex; gap: 56px; }
+.ornament { position: absolute; right: 90px; top: 250px; width: 520px; height: 600px; }
+
+/* === SLIDE 2: CAUSE → EFFECT CHAIN === */
+.chain { display: grid; grid-template-columns: 330px 70px 480px 70px 300px 70px 1fr; align-items: center; }
+.chain .card { padding: 34px 32px; }
+.chain .big { font-size: 34px; line-height: 1.25; }
+.chain .stack { display: grid; gap: 22px; }
+.chain .effect { border: 2px solid var(--cyan); text-align: center; }
+.chain .effect .big { font: 500 54px/1.1 var(--font-display); }
+.chain-arrow { width: 56px; height: 24px; justify-self: center; }
+
+/* === SLIDE 3: THREE PARAMETER GROUPS === */
+.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; }
+.three .card { padding: 38px 36px; height: 470px; display: flex; flex-direction: column; }
+.three h3 { font: 500 52px/1.1 var(--font-display); letter-spacing: .02em; }
+.three .when { font-size: 28px; margin: 10px 0 30px; padding-bottom: 24px; border-bottom: 1px solid var(--gold); }
+.tokens { display: flex; flex-wrap: wrap; gap: 14px; }
+.token { border: 1.5px solid var(--cyan); border-radius: 8px; padding: 6px 16px; font-size: 27px; }
+.token.measured { border-style: dashed; border-color: var(--text); }
+.three .foot { margin-top: auto; font-size: 25px; }
+.legend { margin-top: 28px; font-size: 24px; display: flex; align-items: center; gap: 14px; }
+.legend .token { font-size: 22px; padding: 2px 14px; }
+
+/* === SLIDES 4, 5: DIAGRAMS — HTML nodes over an SVG connector layer === */
+.diagram { position: absolute; left: 0; top: 0; width: 1776px; height: 800px; }
+.diagram > svg { position: absolute; left: 0; top: 0; width: 1776px; height: 800px; max-width: none; max-height: none; overflow: visible; }
+.node, .group, .tag { position: absolute; }
+.node { background: var(--surface); border-radius: 8px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; font-size: 24px; line-height: 1.22; padding: 6px 10px; }
+.node b { font-weight: 600; font-size: 25px; }
+.node .n { color: var(--cyan); font-weight: 600; }
+.group { border: 1.5px solid var(--line); border-radius: 12px; }
+.group > span { position: absolute; left: 20px; top: 12px; font-size: 22px; font-weight: 500; }
+.tag { font-size: 21px; white-space: nowrap; }
+.gate-label { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-size: 22px; line-height: 1.15; }
+.keyline { position: absolute; display: flex; align-items: center; gap: 14px; font-size: 22px; }
+.keyline svg { width: 70px; height: 12px; position: static; }
+.never { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 34px; }
+.never .ln { display: block; width: 120px; height: 1px; margin: 0 auto 16px; background: var(--gold); }
+
+/* === SLIDE 6: I/O TABLE; SLIDES 11, 12: QUESTION TABLES === */
+table { border-collapse: separate; border-spacing: 0; width: 100%; }
+th { background: var(--surface); text-align: left; font-weight: 600; }
+th:first-child { border-radius: 8px 0 0 8px; } th:last-child { border-radius: 0 8px 8px 0; }
+td { vertical-align: top; border-bottom: 1px solid var(--line); }
+tr:last-child td, td.nb { border-bottom: 0; }
+.io th { font-size: 26px; padding: 14px 20px; }
+.io td { font-size: 26px; line-height: 1.34; padding: 18px 20px; }
+.io .ft { font: 500 38px/1.1 var(--font-display); white-space: nowrap; }
+.io .sm { display: block; }
+.footline { margin-top: 22px; font-size: 25px; }
+
+.qa th { font-size: 24px; padding: 12px 22px; }
+.qa td { font-size: 29px; padding: 21px 22px; vertical-align: middle; }
+.qa .ft { font: 500 38px/1.1 var(--font-display); white-space: nowrap; vertical-align: top; padding-top: 22px; }
+.qa .field { font-size: 25px; }
+.qa .ans { white-space: nowrap; }
+.chip { display: inline-block; border: 1.5px solid var(--cyan); border-radius: 30px; padding: 3px 18px; font-size: 22px; }
+.qa.tight td { padding: 12px 22px; font-size: 27px; }
+.qa.tight .ft { padding-top: 13px; font-size: 36px; }
+.qa.tight .field { font-size: 24px; }
+
+/* Crimson callout: border only; text stays on the indigo surface for contrast */
+.callout { background: var(--surface); border: 3px solid var(--crimson); border-radius: 10px; }
+.qcall { margin-top: 22px; padding: 16px 28px; font-size: 32px; font-weight: 500; text-align: center; }
+
+/* === SLIDE 7: DECISIONS === */
+.decide { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 36px; align-items: stretch; height: 440px; }
+.decide > div { padding: 42px 38px; display: flex; flex-direction: column; justify-content: center; }
+.decide .lead { font: 500 46px/1.15 var(--font-display); margin-bottom: 22px; }
+.decide .callout .lead { font-size: 66px; }
+.decide .tokens { margin-bottom: 22px; }
+
+/* === SLIDE 8: FEATURE TILES + WIREFRAME === */
+.features { display: grid; grid-template-columns: 1090px 1fr; gap: 56px; height: 100%; }
+.tiles { display: grid; grid-template-rows: repeat(5, 1fr); gap: 14px; height: 720px; }
+.tile { display: grid; grid-template-columns: 210px 1fr; align-items: center; padding: 0 28px; }
+.tile .name { font: 500 38px/1.05 var(--font-display); }
+.tile .l1 { font-size: 26px; }
+.tile .l2 { font-size: 25px; margin-top: 5px; }
+.tile .l2 b { color: var(--cyan); font-weight: 600; }
+.wire-wrap { height: 720px; display: flex; flex-direction: column; justify-content: center; }
+.wire { display: grid; grid-template-columns: 170px 1fr; height: 560px; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; }
+.wire .side { background: var(--surface); padding: 18px 14px; display: flex; flex-direction: column; gap: 12px; font-size: 21px; }
+.wire .slot { border: 1px dashed var(--text); border-radius: 5px; padding: 10px 8px; text-align: center; }
+.wire .run { margin-top: auto; border: 1.5px solid var(--cyan); border-radius: 5px; padding: 8px; text-align: center; font-weight: 600; }
+.wire .main { display: flex; flex-direction: column; padding: 14px; gap: 12px; min-width: 0; }
+.wire .tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; font-size: 21px; text-align: center; }
+.wire .tabs span { border-bottom: 2px solid var(--line); padding-bottom: 5px; }
+.wire .tabs .on { border-color: var(--cyan); }
+.wire .plot { flex: 1; border: 1px solid var(--line); border-radius: 5px; position: relative; padding: 10px 12px; font-size: 21px; }
+.wire .plot svg { position: absolute; left: 12px; right: 12px; bottom: 12px; width: calc(100% - 24px); height: 62%; }
+.wire .tbl { border: 1px solid var(--line); border-radius: 5px; padding: 10px 12px; font-size: 21px; line-height: 1.3; }
+.wire-cap { margin-top: 16px; font-size: 22px; text-align: center; }
+
+/* === SLIDE 9: TIMELINE + SWIMLANES === */
+.tl { position: relative; height: 290px; }
+.tl .track { position: absolute; left: 170px; right: 10px; top: 62px; height: 2.5px; background: var(--cyan); }
+.tl .dot { position: absolute; top: 53px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--bg); border: 3px solid var(--cyan); }
+.tl .ms { position: absolute; top: 88px; font-size: 24px; line-height: 1.28; }
+.tl .ms b { display: block; font: 600 26px/1.3 var(--font-body); }
+.tl .ms .date { color: var(--cyan); font-weight: 500; }
+.tl .frz { position: absolute; top: 0; font-size: 22px; white-space: nowrap; transform: translateX(-50%); text-align: center; }
+.tl .frz i { display: block; width: 1.5px; height: 18px; background: var(--gold); margin: 3px auto 0; }
+.lanes { display: grid; grid-template-columns: 160px repeat(4, 1fr); gap: 10px; margin-top: 34px; }
+.lanes .wk { font-size: 24px; padding-left: 4px; }
+.lanes .wk b { font-weight: 600; }
+.lanes .who { font: 500 34px/1.05 var(--font-display); align-self: center; }
+.lanes .cell { background: var(--surface); border-radius: 8px; padding: 14px 20px; font-size: 26px; line-height: 1.3; min-height: 130px; display: flex; align-items: center; }
+
+/* === SLIDE 10: RISKS === */
+.risks { display: grid; gap: 30px; }
+.risk { display: grid; grid-template-columns: 720px 90px 1fr; align-items: center; }
+.risk .card { padding: 30px 34px; height: 170px; display: flex; flex-direction: column; justify-content: center; }
+.risk .lead { font-size: 32px; line-height: 1.25; }
+.risk .lvl { font-size: 23px; margin-bottom: 8px; }
+.risk .lvl b { color: var(--cyan); }
+.risk .fix { font-size: 32px; line-height: 1.25; padding-left: 10px; }
+.risk svg { width: 60px; height: 24px; justify-self: center; }
+.heads { display: grid; grid-template-columns: 720px 90px 1fr; font-size: 24px; font-weight: 600; margin-bottom: 16px; }
+.heads span:last-child { padding-left: 10px; }
+
+/* ===========================================
+   DECK CHROME (outside the stage, never printed)
+   =========================================== */
+#progress { position: fixed; left: 0; bottom: 0; height: 3px; background: var(--cyan); z-index: 1000; }
+.notes { display: none; }
+#notesPanel { display: none; position: fixed; left: 0; right: 0; bottom: 0; max-height: 38vh; overflow: auto; z-index: 1001; background: #151B3E; border-top: 1px solid var(--gold); padding: 16px 28px 22px; font-size: 18px; line-height: 1.5; color: var(--text); }
+#notesPanel.open { display: block; }
+#notesPanel p + p { margin-top: 8px; }
+#notesPanel .time { color: var(--cyan); font-weight: 600; margin-bottom: 6px; }
+.deck-stage[contenteditable="true"] { outline: 2px dashed var(--cyan); outline-offset: -6px; }
+</style>
+</head>
+<body>
+<div class="deck-viewport">
+<main class="deck-stage" id="deckStage">
+
+<!-- Shared SVG symbols -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+        <symbol id="ar" viewBox="0 0 60 24"><path class="arrow" d="M2 12H54M45 4l10 8-10 8"/></symbol>
+        <symbol id="rl" viewBox="0 0 300 16"><line x1="30" y1="8" x2="300" y2="8" stroke="#C99A45" stroke-width="1.5"/><path fill="#C99A45" d="M10 0l2.4 5.6L18 8l-5.6 2.4L10 16l-2.4-5.6L2 8l5.600-2.400z"/></symbol>
+        <marker id="head" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1l10 5-10 5z" fill="#5EE0E6"/></marker>
+    </defs>
+</svg>
+
+<!-- ============ 1. TITLE ============ -->
+<section class="slide title-slide active" data-title="Title">
+    <svg class="ornament" viewBox="0 0 520 600" aria-hidden="true">
+        <!-- A star sinking into dark water: thin horizon, ripples below -->
+        <path d="M260 196l12 62 62 12-62 12-12 62-12-62-62-12 62-12z" fill="#DCD8EC"/>
+        <circle cx="260" cy="270" r="118" fill="none" stroke="#5EE0E6" stroke-opacity=".28" stroke-width="1.5"/>
+        <line x1="20" y1="344" x2="500" y2="344" stroke="#C99A45" stroke-width="1.5"/>
+        <g fill="none" stroke="#5EE0E6">
+            <ellipse cx="260" cy="344" rx="70" ry="9" stroke-opacity=".75" stroke-width="1.5"/>
+            <ellipse cx="260" cy="350" rx="130" ry="20" stroke-opacity=".5" stroke-width="1.5"/>
+            <ellipse cx="260" cy="356" rx="190" ry="34" stroke-opacity=".32" stroke-width="1.5"/>
+            <ellipse cx="260" cy="362" rx="240" ry="52" stroke-opacity=".18" stroke-width="1.5"/>
+        </g>
+        <path d="M260 408l2.800 10 10 2.800-10 2.800-2.800 10-2.800-10-10-2.800 10-2.800z" fill="#C99A45"/>
+    </svg>
+    <h1>Vehicle Dynamics Estimation</h1>
+    <p class="sub">Intern Research Programme – L2/L2+ Lateral Feature, Group 2</p>
+    <svg class="rule2" viewBox="0 0 300 16"><line x1="0" y1="8" x2="300" y2="8" stroke="#C99A45" stroke-width="1.5"/></svg>
+    <div class="meta"><span>7 Nov 2026</span><span>Member A</span><span>Member B</span></div>
+    <aside class="notes" data-time="0:20">
+        <p>Kickoff for the mentor. Goal of this session: agree the design and get answers to the questions at the end, because the CSV format freezes on Tue 10 Nov.</p>
+        <p>Replace Member A and Member B with real names (press E to edit). Member A is whoever owns the UI (roadmap section 7).</p>
+    </aside>
+</section>
+
+<!-- ============ 2. PROBLEM ============ -->
+<section class="slide" data-title="Problem">
+    <h2>Problem</h2>
+    <svg class="rule"><use href="#rl"/></svg>
+    <div class="body center">
+        <div class="chain">
+            <div class="card"><div class="big">Lateral control needs a bicycle model</div></div>
+            <svg class="chain-arrow"><use href="#ar"/></svg>
+            <div class="stack">
+                <div class="card">About half the parameters are on no datasheet</div>
+                <div class="card">Some change while driving</div>
+                <div class="card"><span class="hi">β</span> is never measured</div>
+            </div>
+            <svg class="chain-arrow"><use href="#ar"/></svg>
+            <div class="card"><div class="big">Wrong parameters</div></div>
+            <svg class="chain-arrow"><use href="#ar"/></svg>
+            <div class="card effect"><div class="big">Oscillation or lag</div></div>
+        </div>
+    </div>
+    <aside class="notes" data-time="0:50">
+        <p>LKA/LCA is built on the single-track model, which needs m, Iz, lf, lr, Cf, Cr and steering ratio (PRD 1.1).</p>
+        <p>About half are not on the datasheet. Cf and Cr change with tyres, load and road surface; m changes with passengers. β, vy, bank, grade, sensor bias and T_driver are not measured by any sensor.</p>
+        <p>The controller also acts through the EPS, and the driver's hands act on the same column, so both need models too. That is why (d) and (e) exist.</p>
+    </aside>
+</section>
+
+<!-- ============ 3. WHAT WE COMPUTE ============ -->
+<section class="slide" data-title="What we compute">
+    <h2>What we compute</h2>
+    <svg class="rule"><use href="#rl"/></svg>
+    <div class="body center">
+        <div class="three">
+            <div class="card">
+                <h3>Nominal</h3>
+                <div class="when">Offline, once</div>
+                <div class="tokens">
+                    <span class="token measured">m</span><span class="token">I<sub>z</sub></span><span class="token measured">l<sub>f</sub></span><span class="token measured">l<sub>r</sub></span><span class="token">C<sub>f0</sub></span><span class="token">C<sub>r0</sub></span><span class="token measured">steering ratio</span><span class="token">EPS parameters</span>
+                </div>
+                <div class="foot">Test track: ISO 4138, ISO 7401</div>
+            </div>
+            <div class="card">
+                <h3>Slow</h3>
+                <div class="when">Online, gated</div>
+                <div class="tokens">
+                    <span class="token">C<sub>f</sub>/m</span><span class="token">C<sub>r</sub>/m</span><span class="token">K<sub>us</sub></span>
+                </div>
+                <div class="foot">m is not estimated online</div>
+            </div>
+            <div class="card">
+                <h3>State</h3>
+                <div class="when">Online, <span class="hi">10 ms</span></div>
+                <div class="tokens">
+                    <span class="token">β</span><span class="token">v<sub>y</sub></span><span class="token">bank</span><span class="token">grade</span><span class="token">r bias</span><span class="token">a<sub>x</sub>/a<sub>y</sub> bias</span><span class="token">T<sub>driver</sub></span>
+                </div>
+                <div class="foot">Motion state, changes continuously</div>
+            </div>
+        </div>
+        <div class="legend"><span class="token measured">dashed</span> Measured input, not estimated</div>
+    </div>
+    <aside class="notes" data-time="0:45">
+        <p>Groups as in problem-definition.md. Nominal: properties of the vehicle as built. Slow: tyres, load, road surface, number of passengers. State: where the car is heading right now, updated about every 10 ms.</p>
+        <p>Nominal also outputs K_us (PRD 1.3), which the group table in problem-definition.md does not list. Iz is estimated unless the measured file has an Iz row. The State output also carries a hands-on flag.</p>
+    </aside>
+</section>
+
+<!-- ============ 4. SYSTEM PIPELINE ============ -->
+<section class="slide" data-title="System pipeline">
+    <h2>System pipeline</h2>
+    <svg class="rule"><use href="#rl"/></svg>
+    <div class="body">
+        <div class="diagram">
+            <!-- Connector layer. Node coordinates below match these paths. -->
+            <svg viewBox="0 0 1776 800" aria-hidden="true">
+                <g class="arrow" marker-end="url(#head)">
+                    <path d="M250 335H295V412H340" marker-end="url(#head)"/>
+                    <path d="M250 535H295V458H340" marker-end="url(#head)"/>
+                    <path d="M425 365V90H620" marker-end="url(#head)"/>
+                    <path d="M425 200H620" marker-end="url(#head)"/>
+                    <path d="M510 435H620" marker-end="url(#head)"/>
+                    <path d="M900 90H1048V380" marker-end="url(#head)"/>
+                    <path d="M900 200H1000V380" marker-end="url(#head)"/>
+                    <path d="M790 435H840" marker-end="url(#head)"/>
+                    <path d="M1060 435H1110" marker-end="url(#head)"/>
+                    <path d="M1210 490V520" marker-end="url(#head)"/>
+                    <path d="M1320 590H1360" marker-end="url(#head)"/>
+                    <path d="M1100 590H1060" marker-end="url(#head)"/>
+                    <path d="M1310 435H1590" marker-end="url(#head)"/>
+                    <path d="M1510 590H1590" marker-end="url(#head)"/>
+                    <path d="M985 555V490" stroke-dasharray="8 8" marker-end="url(#head)"/>
+                    <path d="M1435 640V735H880V490" stroke-dasharray="8 8" marker-end="url(#head)"/>
+                </g>
+                <polygon points="1210,520 1320,590 1210,660 1100,590" fill="#2F2A8F" stroke="#5EE0E6" stroke-width="2"/>
+            </svg>
+
+            <div class="group" style="left:0;top:220px;width:270px;height:400px"><span>Data sources</span></div>
+            <div class="node" style="left:20px;top:275px;width:230px;height:120px"><b>Simulator script</b>scenario, faults, noise, seed</div>
+            <div class="node" style="left:20px;top:475px;width:230px;height:120px"><b>Test vehicle</b>+ reference instruments</div>
+
+            <div class="node" style="left:340px;top:365px;width:170px;height:140px"><b>CSV files</b>production + reference</div>
+
+            <div class="group" style="left:590px;top:0;width:340px;height:270px"><span>Offline, once per variant</span></div>
+            <div class="node" style="left:620px;top:50px;width:280px;height:80px"><b>(a) Nominal identification</b></div>
+            <div class="node" style="left:620px;top:160px;width:280px;height:80px"><b>(d) EPS identification</b></div>
+            <div class="tag" style="left:1060px;top:281px">start values</div>
+            <div class="tag" style="left:886px;top:281px">EPS model</div>
+
+            <div class="group" style="left:590px;top:320px;width:940px;height:470px"><span>Online estimator, every <span class="hi">10 ms</span></span></div>
+            <div class="node" style="left:620px;top:380px;width:170px;height:110px"><span class="n">0</span>Bias removal</div>
+            <div class="node" style="left:840px;top:380px;width:220px;height:110px"><span class="n">1</span>Predict: bicycle + roll + EPS</div>
+            <div class="node" style="left:1110px;top:380px;width:200px;height:110px"><span class="n">2</span>Correct: EKF/UKF</div>
+            <div class="gate-label" style="left:1150px;top:530px;width:120px;height:120px"><span class="hi" style="font-weight:600">3</span><span>Excitation<br>gate</span></div>
+            <div class="node" style="left:1360px;top:535px;width:150px;height:110px"><span class="n">4</span><span>Adapt<br>C<sub>f</sub>/m, C<sub>r</sub>/m</span></div>
+            <div class="node" style="left:910px;top:555px;width:150px;height:80px"><span class="n">5</span>Freeze</div>
+            <div class="tag" style="left:1322px;top:552px">yes</div>
+            <div class="tag" style="left:1066px;top:552px">no</div>
+            <div class="tag" style="left:1050px;top:744px">parameters for the next cycle</div>
+
+            <div class="node" style="left:1590px;top:380px;width:186px;height:260px"><b>L2 lateral controller</b><br>hands-on / override</div>
+
+            <div class="keyline" style="left:1320px;top:60px"><svg viewBox="0 0 70 12"><line x1="0" y1="6" x2="70" y2="6" stroke="#5EE0E6" stroke-width="2.5"/></svg>Data and results</div>
+            <div class="keyline" style="left:1320px;top:104px"><svg viewBox="0 0 70 12"><line x1="0" y1="6" x2="70" y2="6" stroke="#5EE0E6" stroke-width="2.5" stroke-dasharray="8 8"/></svg>Feedback</div>
+        </div>
+    </div>
+    <aside class="notes" data-time="1:00">
+        <p>Same structure as PRD 4.1. Both data sources write one file format, so the rest of the system cannot tell them apart.</p>
+        <p>Offline parts run once per vehicle variant and give the online loop its start values and EPS model. Online: remove bias, predict, correct, then the gate decides. Open means RLS with forgetting adapts Cf/m and Cr/m; closed means values are held.</p>
+        <p>Default gate: a_y_corr &gt; 1 m/s² and v &gt; 8 m/s, configurable (FR-C1).</p>
+        <p>Open points: the PRD says EKF/UKF and the choice is part of the Week 1 survey (R5 prioritises EKF + RLS). The roll term in Predict is under question on the next question slides (status report A5).</p>
+    </aside>
+</section>
+
+<!-- ============ 5. DATA FLOW AND APP USAGE ============ -->
+<section class="slide" data-title="Data flow and app usage">
+    <h2>Data flow and app usage</h2>
+    <svg class="rule"><use href="#rl"/></svg>
+    <div class="body">
+        <div class="diagram">
+            <svg viewBox="0 0 1776 800" aria-hidden="true">
+                <g class="arrow">
+                    <path d="M260 190H305V290H350" marker-end="url(#head)"/>
+                    <path d="M260 430H305V330H350" marker-end="url(#head)"/>
+                    <path d="M560 310H610V130H690" marker-end="url(#head)"/>
+                    <path d="M610 310V490H690" marker-end="url(#head)"/>
+                    <path d="M560 310H1100" marker-end="url(#head)"/>
+                    <path d="M980 130H1230V190" marker-end="url(#head)"/>
+                    <path d="M980 490H1230V430" marker-end="url(#head)"/>
+                    <path d="M1360 310H1490" marker-end="url(#head)"/>
+                </g>
+            </svg>
+            <div class="node" style="left:0;top:130px;width:260px;height:120px"><b>Simulator script</b></div>
+            <div class="node" style="left:0;top:370px;width:260px;height:120px"><b>Test vehicle</b></div>
+            <div class="node" style="left:350px;top:230px;width:210px;height:160px"><b>Same CSV format</b></div>
+
+            <div class="group" style="left:650px;top:10px;width:750px;height:600px"><span>UI</span></div>
+            <div class="node" style="left:690px;top:70px;width:290px;height:120px"><b>Sidebar A</b>tab (a) · Run (a)</div>
+            <div class="node" style="left:690px;top:430px;width:290px;height:120px"><b>Sidebar D</b>tab (d) · Run (d)</div>
+            <div class="node" style="left:1100px;top:190px;width:260px;height:240px"><b>Sidebar O</b>tabs (b), (c), (e)<br>Run online</div>
+            <div class="tag" style="left:1010px;top:92px">start values</div>
+            <div class="tag" style="left:1010px;top:500px">EPS parameters</div>
+
+            <div class="node" style="left:1490px;top:230px;width:286px;height:160px"><b>Plots and tables</b>Pass / Fail / No reference</div>
+            <div class="never"><span class="ln"></span>The UI never simulates. All data arrives as uploaded CSV files.</div>
+        </div>
+    </div>
+    <aside class="notes" data-time="0:40">
+        <p>PRD 4.5.2 and 4.5.4. The simulator is a separate script with a config file and seed; fault injection lives there.</p>
+        <p>Each sidebar has its own Run, which updates only its own tabs. Run (a) and (d) first. If they have not been run, Sidebar O uses an uploaded nominal set or EPS parameters file.</p>
+        <p>A metric without reference data reports No reference, not pass or fail. So real logs without instruments still load.</p>
+    </aside>
+</section>
+
+<!-- ============ 6. INPUT / OUTPUT DATA ============ -->
+<section class="slide" data-title="Input / output data">
+    <h2>Input / output data</h2>
+    <svg class="rule"><use href="#rl"/></svg>
+    <div class="body center">
+        <table class="io">
+            <colgroup><col style="width:220px"><col style="width:620px"><col style="width:490px"><col></colgroup>
+            <thead><tr><th>Feature</th><th>Required files: key columns</th><th>Optional reference data</th><th>Outputs</th></tr></thead>
+            <tbody>
+                <tr>
+                    <td class="ft">(a) Nominal</td>
+                    <td><span class="sm">Circle, step-steer, sine sweep logs: t, δ, a<sub>y</sub>, r, v</span><span class="sm">Measured parameters: m, l<sub>f</sub>, l<sub>r</sub>, steering_ratio</span></td>
+                    <td>Reference parameters: C<sub>f0</sub>, I<sub>z</sub>, …</td>
+                    <td>C<sub>f0</sub>, C<sub>r0</sub>, K<sub>us</sub>; I<sub>z</sub> if not measured</td>
+                </tr>
+                <tr>
+                    <td class="ft">(b) State</td>
+                    <td>Online log: t, δ, T<sub>sens</sub>, a<sub>x</sub>, a<sub>y</sub>, r, v, c<sub>0</sub>, c<sub>1</sub></td>
+                    <td>Reference signals: beta_ref, vy_ref, bank_ref, grade_ref, r_ref, ax_ref, ay_ref</td>
+                    <td>β, v<sub>y</sub>, bank, grade, r bias, a<sub>x</sub>/a<sub>y</sub> bias</td>
+                </tr>
+                <tr>
+                    <td class="ft">(c) Slow</td>
+                    <td>Online log (same file)</td>
+                    <td>Reference parameters: m with passengers, C<sub>f</sub>, C<sub>r</sub></td>
+                    <td>C<sub>f</sub>/m, C<sub>r</sub>/m, K<sub>us</sub> + σ</td>
+                </tr>
+                <tr>
+                    <td class="ft">(d) EPS</td>
+                    <td>Hands-off step, sine sweep, slow ramp logs: t, T<sub>req</sub>, δ, T<sub>sens</sub>, v</td>
+                    <td>Reference parameters: eps_latency_ms, …</td>
+                    <td>Inertia, friction, torsion stiffness, latency, bandwidth, rate limit</td>
+                </tr>
+                <tr>
+                    <td class="ft">(e) Driver</td>
+                    <td>Online log (same file)</td>
+                    <td>Reference signals: T_driver_ref, hands_on_ref</td>
+                    <td>T<sub>driver</sub>, hands-on flag</td>
+                </tr>
+            </tbody>
+        </table>
+        <p class="footline">Also optional: I<sub>z</sub> row in measured parameters; override files for (b), (c), (e); closed-loop result for (e).</p>
+    </div>
+    <aside class="notes" data-time="0:50">
+        <p>PRD 4.4 and 1.3. Reference data is scoring only; the estimator never reads it.</p>
+        <p>Measured parameters file: columns parameter, value, source. Required rows m, lf, lr, steering_ratio; an optional Iz row switches Iz from estimated to measured. A missing required row names the row and blocks Run (a) (AC-15). A missing required column blocks the run; an unknown _ref column warns (AC-14).</p>
+        <p>Reference signals are joined to the production log on t. Bias reference is r − r_ref, a_x − ax_ref, a_y − ay_ref. For (c), reference ratios are computed from the reference parameters.</p>
+        <p>Closed-loop result columns: t, T_driver_model, T_EPS, lateral_offset.</p>
+        <p>Gap to raise: T_EPS is not in the online log, but (e) online needs it (status report A4; on the question slides). (c) also has no time-varying reference ratio yet (A1).</p>
+    </aside>
+</section>
+
+<!-- ============ 7. KEY DESIGN DECISIONS ============ -->
+<section class="slide" data-title="Key design decisions">
+    <h2>Key design decisions</h2>
+    <svg class="rule"><use href="#rl"/></svg>
+    <div class="body center">
+        <div class="decide">
+            <div class="card">
+                <div class="tokens"><span class="token">m</span><span class="token">l<sub>f</sub></span><span class="token">l<sub>r</sub></span><span class="token">steering ratio</span></div>
+                <div class="lead">Measured inputs, not estimated</div>
+            </div>
+            <div class="callout">
+                <div class="lead">Part (c) adapts C<sub>f</sub>/m and C<sub>r</sub>/m, not m</div>
+                <div>Only ratios are observable from lateral data.</div>
+            </div>
+            <div class="card">
+                <div class="lead">Reference data</div>
+                <div>Used for scoring only. The estimator never reads it.</div>
+            </div>
+        </div>
+    </div>
+    <aside class="notes" data-time="0:50">
+        <p>Measured inputs: m, lf, lr from scales and axle weighing; steering ratio from supplier data or turn plates / alignment rig. A static ratio is enough for L2 lane keeping, where steering angles are small. They are not scored (FR-A5). Iz is the only optional row.</p>
+        <p>Why ratios: +300 kg of passengers with Cf, Cr up by the same 18% gives identical a_y and r (always in steady state; in transients when Iz scales with m). Part (a) has scales, part (c) has none while driving.</p>
+        <p>K_us is still output: K_us = (1/L) · (lr/(Cf/m) − lf/(Cr/m)), which needs only the ratios. Iz/m, lf, lr are held at nominal online (limits: R16, R17).</p>
+        <p>The brief says "adapt mass", so this needs your confirmation. It is on the next slides (Q5, Q6).</p>
+    </aside>
+</section>
+
+<!-- ============ 8. FINAL APP FEATURES ============ -->
+<section class="slide" data-title="Final app features">
+    <h2>Final app features</h2>
+    <svg class="rule"><use href="#rl"/></svg>
+    <div class="body">
+        <div class="features">
+            <div class="tiles">
+                <div class="card tile"><div class="name">(a) Nominal</div><div><div class="l1">Nominal table; a<sub>y</sub> vs δ with fit line</div><div class="l2">Pass: C<sub>f0</sub>, C<sub>r0</sub>, K<sub>us</sub> error <b>≤ 10%</b></div></div></div>
+                <div class="card tile"><div class="name">(b) State</div><div><div class="l1">β, v<sub>y</sub>, bank, grade, biases vs reference</div><div class="l2">Pass: β RMSE <b>≤ 0.3°</b>, bank error <b>≤ 0.5°</b></div></div></div>
+                <div class="card tile"><div class="name">(c) Slow</div><div><div class="l1">C<sub>f</sub>/m, C<sub>r</sub>/m with σ; gate regions shaded</div><div class="l2">Pass: error <b>≤ 10%</b>, convergence <b>≤ 10 s</b></div></div></div>
+                <div class="card tile"><div class="name">(d) EPS</div><div><div class="l1">Predicted steering angle vs log; parameter table</div><div class="l2">Pass: latency, bandwidth error <b>≤ 10%</b></div></div></div>
+                <div class="card tile"><div class="name">(e) Driver</div><div><div class="l1">T<sub>driver</sub>, hands-on flag; closed-loop view</div><div class="l2">Pass: delay <b>≤ 200 ms</b>, false rate <b>&lt; 1%</b></div></div></div>
+            </div>
+            <div class="wire-wrap">
+                <div class="wire" aria-label="UI layout wireframe">
+                    <div class="side">
+                        <div class="slot">File inputs</div>
+                        <div class="slot">Settings</div>
+                        <div class="run">Run</div>
+                    </div>
+                    <div class="main">
+                        <div class="tabs"><span>(a)</span><span class="on">(b)</span><span>(c)</span><span>(d)</span><span>(e)</span></div>
+                        <div class="plot">Plot: estimate, reference, error
+                            <svg viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden="true">
+                                <line x1="0" y1="108" x2="300" y2="108" stroke="#DCD8EC" stroke-opacity=".32" vector-effect="non-scaling-stroke"/>
+                                <path d="M0 90C40 90 50 30 90 34S150 70 190 58 260 40 300 44" fill="none" stroke="#DCD8EC" stroke-dasharray="6 6" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+                                <path d="M0 96C40 96 56 40 94 42S152 76 194 62 262 44 300 46" fill="none" stroke="#5EE0E6" stroke-width="2" vector-effect="non-scaling-stroke"/>
+                            </svg>
+                        </div>
+                        <div class="tbl">Table: error, convergence time<br>Pass / Fail / No reference</div>
+                    </div>
+                </div>
+                <div class="wire-cap">Layout only, no data. Targets are initial proposals.</div>
+            </div>
+        </div>
+    </div>
+    <aside class="notes" data-time="0:50">
+        <p>Layout from PRD 4.5.3 and ui/index.html: the sidebar changes with the tab, and the status row shows cycle, compute per cycle and validity. Dash is the proposed framework; decision by Wed 11 Nov.</p>
+        <p>More targets (PRD section 3): Iz ≤ 5% when estimated; r bias error ≤ 0.1 °/s; drift on long straight ≈ 0; predicted steering angle ≤ 5% of amplitude on the sine sweep; compute per cycle ≤ 1 ms on target hardware, to be fixed later.</p>
+        <p>All thresholds are initial proposals, measured against reference data.</p>
+        <p>Measured rows in tab (a) show "Measured, not scored".</p>
+    </aside>
+</section>
+
+<!-- ============ 9. ROADMAP ============ -->
+<section class="slide" data-title="4-week roadmap">
+    <h2>4-week roadmap</h2>
+    <svg class="rule"><use href="#rl"/></svg>
+    <div class="body center">
+        <div class="tl">
+            <div class="track"></div>
+            <div class="frz" style="left:398px">CSV freeze, Tue 10 Nov<i></i></div>
+            <div class="dot" style="left:170px"></div><div class="dot" style="left:569px"></div><div class="dot" style="left:973px"></div><div class="dot" style="left:1377px"></div><div class="dot" style="left:1766px"></div>
+            <div class="ms" style="left:160px;width:240px"><b>M0 UI mock</b><span class="date">Fri 6 Nov</span><br>Screens, buttons agreed</div>
+            <div class="ms" style="left:424px;width:290px;text-align:center"><b>M1 Foundation</b><span class="date">Fri 13 Nov</span><br>Simulator output, EKF skeleton</div>
+            <div class="ms" style="left:828px;width:290px;text-align:center"><b>M2 Core estimation</b><span class="date">Fri 20 Nov</span><br>All scenarios, faults run</div>
+            <div class="ms" style="left:1232px;width:290px;text-align:center"><b>M3 P0 freeze</b><span class="date">Fri 27 Nov</span><br>(a)–(e) work end to end</div>
+            <div class="ms" style="left:1536px;width:240px;text-align:right"><b>M4 Delivery</b><span class="date">Fri 4 Dec</span><br>All checks reported, talk given</div>
+        </div>
+        <div class="lanes">
+            <div></div>
+            <div class="wk"><b>Week 1</b> · 9–13 Nov</div>
+            <div class="wk"><b>Week 2</b> · 16–20 Nov</div>
+            <div class="wk"><b>Week 3</b> · 23–27 Nov</div>
+            <div class="wk"><b>Week 4</b> · 30 Nov – 4 Dec</div>
+
+            <div class="who">Member A</div>
+            <div class="cell">Simulator: straight, circle scenarios</div>
+            <div class="cell">All scenarios, faults; (a); log loader</div>
+            <div class="cell">EPS, driver, closed loop; UI tabs (c), (d), (e)</div>
+            <div class="cell">Full checklist; README; P1 if time</div>
+
+            <div class="who">Member B</div>
+            <div class="cell">Bias removal; EKF skeleton</div>
+            <div class="cell">Bank, grade, biases; gate; start RLS</div>
+            <div class="cell"><span>Finish RLS; compare alternative; T<sub>driver</sub></span></div>
+            <div class="cell">Full checklist; runtime; reference table</div>
+        </div>
+    </div>
+    <aside class="notes" data-time="0:50">
+        <p>Priority rule: all P0 first, with (b) and (c) ahead of (d) and (e). P1 starts only after the P0 freeze. P2 is not planned.</p>
+        <p>Exit criteria in full. M0: both members agree on screens and button behaviour. M1: simulator writes a straight and a circle scenario with reference data; EKF skeleton runs on it; mentor questions sent. M2: all scenarios and faults run; AC-03, AC-04 pass; (a) produces a nominal set; tab (b) shows results from loaded files. M3: (a)–(e) work end to end in the UI. M4: AC-01 to AC-15 checked and reported; presentation given.</p>
+        <p>Handoffs: A gives B simulator files for every fault by Wed 18 Nov; A exposes T_EPS and T_aligning by Mon 23 Nov. Code freeze Wed 2 Dec, slides Thu 3 Dec, final demo Fri 4 Dec (a 20-minute talk, not this deck).</p>
+        <p>Day 0, Fri 6 Nov: A builds the UI mock, B reviews it against the PRD.</p>
+    </aside>
+</section>
+
+<!-- ============ 10. RISKS ============ -->
+<section class="slide" data-title="Top 3 risks">
+    <h2>Top 3 risks</h2>
+    <svg class="rule"><use href="#rl"/></svg>
+    <div class="body center">
+        <div class="heads"><span>Risk</span><span></span><span>Mitigation</span></div>
+        <div class="risks">
+            <div class="risk">
+                <div class="card"><div class="lvl">Observability · <b>High</b></div><div class="lead">Bank, β and C<sub>f</sub> error cannot be separated</div></div>
+                <svg><use href="#ar"/></svg>
+                <div class="fix">Observability analysis; camera constraint; gated updates</div>
+            </div>
+            <div class="risk">
+                <div class="card"><div class="lvl">Scope · <b>High</b></div><div class="lead">Five parts for one internship</div></div>
+                <svg><use href="#ar"/></svg>
+                <div class="fix">P0 first; (b), (c) before (d), (e)</div>
+            </div>
+            <div class="risk">
+                <div class="card"><div class="lvl">Simulator · <b>High</b></div><div class="lead">On the critical path: no data for the UI without it</div></div>
+                <svg><use href="#ar"/></svg>
+                <div class="fix">Straight, circle scenarios first; file format frozen</div>
+            </div>
+        </div>
+    </div>
+    <aside class="notes" data-time="0:40">
+        <p>R1: also priors, and from lateral data alone m and Cf, Cr cannot be separated, which is why (a) measures m, lf, lr. Early sign: AC-03 failing by Wed 18 Nov. Fallback: add camera c0, c1 as a constraint (moves FR-B5 up to P0) and tighter priors.</p>
+        <p>R10: (d) and (e) at minimum level, P1/P2 later. Week 3 fallback for A: if EPS is not passing by Wed 25 Nov, reduce (d) to a 1-mass model with Coulomb friction and simplify the driver to one-point preview.</p>
+        <p>R13: early sign is no circle scenario by Thu 12 Nov. Fallback: drop roll DoF until Week 2 and keep the frozen CSV formats.</p>
+    </aside>
+</section>
+
+<!-- ============ 11. QUESTIONS (a)–(c) ============ -->
+<section class="slide" data-title="Questions: (a), (b), (c)">
+    <h2>Questions for the mentor: (a), (b), (c)</h2>
+    <svg class="rule"><use href="#rl"/></svg>
+    <div class="body center">
+        <table class="qa">
+            <colgroup><col style="width:240px"><col style="width:430px"><col><col style="width:190px"></colgroup>
+            <thead><tr><th>Feature</th><th>Data field</th><th>Question</th><th>Answer</th></tr></thead>
+            <tbody>
+                <tr><td class="ft" rowspan="2">(a) Nominal</td><td class="field">δ column, all logs</td><td>Is δ the steering-wheel angle?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
+                <tr><td class="field">Measured parameters file</td><td>Measured m, l<sub>f</sub>, l<sub>r</sub>, steering ratio acceptable?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
+                <tr><td class="ft" rowspan="2">(b) State</td><td class="field">Roll, estimator model</td><td>Drop roll from estimator, keep in plant only?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
+                <tr><td class="field">Grade, a<sub>x</sub>/a<sub>y</sub> bias outputs</td><td>Set targets, or report only?</td><td class="ans"><span class="chip">pick one</span></td></tr>
+                <tr><td class="ft nb" rowspan="2">(c) Slow</td><td class="field">C<sub>f</sub>/m, C<sub>r</sub>/m outputs</td><td>Ratios acceptable, since the brief says “adapt mass”?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
+                <tr><td class="field">Reference signals file</td><td>Add time-varying Cf_m_ref, Cr_m_ref, K_us_ref columns?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
+            </tbody>
+        </table>
+    </div>
+    <aside class="notes" data-time="0:55">
+        <p>(a) δ: status report A3. The example δ = 28° only makes sense as a steering-wheel angle; the two readings differ by the steering ratio, 15.5 times. Our recommendation: steering-wheel angle.</p>
+        <p>(a) measured inputs: Q6. The brief says the nominal set is identified from manoeuvres. A "no" changes tab (a) and the measured file after the CSV freeze.</p>
+        <p>(b) roll: A5. Estimator roll parameters have no source. Our recommendation: drop roll from the estimator, keep it in the plant, keep bank as a state. Member B confirms in the Week 1 observability analysis.</p>
+        <p>(b) targets: A10. Grade and the a_x/a_y biases are P0 outputs with no metric. Recommendation: propose targets for them; vy stays report only because it follows β.</p>
+        <p>(c) ratios: Q5. A "no" changes tab (c) and the slow adapter. Recommendation: accept ratios, for the observability reason on the decisions slide.</p>
+        <p>(c) reference columns: A1. Reference parameters hold one value each, but the Cf drift and load change scenarios change mid-run, so they cannot be scored today. Recommendation: add these columns; the simulator computes them by linearising Pacejka at the current load.</p>
+    </aside>
+</section>
+
+<!-- ============ 12. QUESTIONS (d), (e), GENERAL ============ -->
+<section class="slide" data-title="Questions: (d), (e), general">
+    <h2>Questions for the mentor: (d), (e), general</h2>
+    <svg class="rule"><use href="#rl"/></svg>
+    <div class="body center">
+        <table class="qa tight">
+            <colgroup><col style="width:240px"><col style="width:430px"><col><col style="width:190px"></colgroup>
+            <thead><tr><th>Feature</th><th>Data field</th><th>Question</th><th>Answer</th></tr></thead>
+            <tbody>
+                <tr><td class="ft" rowspan="2">(d) EPS</td><td class="field">Friction, rate limit outputs</td><td>Target ≤ 10%, or a different target?</td><td class="ans"><span class="chip">pick one</span></td></tr>
+                <tr><td class="field">Reference parameters file</td><td>Is EPS bench reference data available?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
+                <tr><td class="ft" rowspan="2">(e) Driver</td><td class="field">T<sub>EPS</sub>, online log</td><td>Is T<sub>EPS</sub> available as an ECU signal?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
+                <tr><td class="field">Hands-on threshold setting</td><td>You give the default, or we tune it?</td><td class="ans"><span class="chip">pick one</span></td></tr>
+                <tr><td class="ft nb" rowspan="3">General</td><td class="field">All metric thresholds</td><td>You set them, or PRD proposals stand?</td><td class="ans"><span class="chip">pick one</span></td></tr>
+                <tr><td class="field">Real logs</td><td>Real logs with reference data available?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
+                <tr><td class="field">ECU budget</td><td>Target budget given, or laptop timing only?</td><td class="ans"><span class="chip">pick one</span></td></tr>
+            </tbody>
+        </table>
+        <div class="callout qcall">CSV format freezes Tue 10 Nov. Answers needed before then.</div>
+    </div>
+    <aside class="notes" data-time="0:55">
+        <p>(d) targets: A11. AC-08 and the UI have friction ≤ 10%, but PRD section 3 does not, and rate limit is P0 with no target. Our proposal: friction and rate limit ≤ 10%; column inertia and torsion stiffness report only. Bench data: the PRD lists an EPS bench as a source of reference parameters, but we do not know if one is available.</p>
+        <p>(e) T_EPS: A4. It is not in the online log, and the online T_driver formula needs it: T_driver = T_sens − T_EPS − T_aligning. Recommendation: add it to the online log as an ECU signal.</p>
+        <p>(e) threshold: Q4. The PRD has no default, and the example 0.60 Nm → hands-on only shows the threshold is below 0.6 Nm. Our fallback: propose a value and tune it on the false-rate scenario.</p>
+        <p>General: Q1 thresholds; if unanswered by Mon 16 Nov we use PRD section 3 values and say so in the report. Q2 real logs; we plan for synthetic data. Q3 ECU budget; without an answer we measure on a laptop, report it, and do not conclude pass.</p>
+        <p>Priority if time runs short: the measured-inputs and ratio questions on the previous slide affect the design most.</p>
+    </aside>
+</section>
+
+</main>
+</div>
+
+<div id="progress" class="chrome"></div>
+<div id="notesPanel" class="chrome" aria-live="polite"></div>
+
+<script>
+/* ===========================================
+   SLIDE PRESENTATION CONTROLLER
+   ←/→, Space, PgUp/PgDn, Home/End   navigate
+   N   speaker notes under the slide
+   S   presenter window (notes, next slide, timer)
+   F   fullscreen
+   E   edit text in place; Ctrl+S saves a copy of the file
+   =========================================== */
+class SlidePresentation {
+    constructor() {
+        this.slides = [...document.querySelectorAll('.slide')];
+        this.stage = document.getElementById('deckStage');
+        this.progress = document.getElementById('progress');
+        this.panel = document.getElementById('notesPanel');
+        this.presenter = null;
+        this.startedAt = null;
+        this.editing = false;
+        this.setupStageScale();
+        this.setupKeyboardNav();
+        this.setupPointerNav();
+        window.addEventListener('hashchange', () => this.showSlide(this.fromHash()));
+        this.showSlide(this.fromHash());
+    }
+
+    fromHash() {
+        const n = parseInt(location.hash.slice(1), 10);
+        return Number.isNaN(n) ? 0 : n - 1;
+    }
+
+    setupStageScale() {
+        const scale = () => {
+            const factor = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+            const x = (window.innerWidth - 1920 * factor) / 2;
+            const y = (window.innerHeight - 1080 * factor) / 2;
+            this.stage.style.transform = `translate(${x}px, ${y}px) scale(${factor})`;
+        };
+        scale();
+        window.addEventListener('resize', scale);
+    }
+
+    handleKey(e) {
+        if (this.editing) {
+            if (e.key === 'Escape') this.toggleEdit();
+            if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); this.saveCopy(); }
+            return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const k = e.key;
+        if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(k)) { e.preventDefault(); this.showSlide(this.current + 1); }
+        else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(k)) { e.preventDefault(); this.showSlide(this.current - 1); }
+        else if (k === 'Home') this.showSlide(0);
+        else if (k === 'End') this.showSlide(this.slides.length - 1);
+        else if (k === 'n' || k === 'N') { this.panel.classList.toggle('open'); this.renderNotes(); }
+        else if (k === 's' || k === 'S') this.openPresenter();
+        else if (k === 'f' || k === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+        else if (k === 'e' || k === 'E') this.toggleEdit();
+    }
+
+    setupKeyboardNav() {
+        document.addEventListener('keydown', (e) => this.handleKey(e));
+    }
+
+    setupPointerNav() {
+        let wheelLock = 0, touchX = null;
+        window.addEventListener('wheel', (e) => {
+            if (this.editing || this.panel.contains(e.target)) return;
+            const now = Date.now();
+            if (now - wheelLock < 700 || Math.abs(e.deltaY) < 20) return;
+            wheelLock = now;
+            this.showSlide(this.current + (e.deltaY > 0 ? 1 : -1));
+        }, { passive: true });
+        window.addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+        window.addEventListener('touchend', (e) => {
+            if (touchX === null || this.editing) return;
+            const dx = e.changedTouches[0].clientX - touchX;
+            if (Math.abs(dx) > 50) this.showSlide(this.current + (dx < 0 ? 1 : -1));
+            touchX = null;
+        }, { passive: true });
+    }
+
+    showSlide(index) {
+        this.current = Math.max(0, Math.min(index, this.slides.length - 1));
+        this.slides.forEach((slide, i) => {
+            slide.classList.toggle('active', i === this.current);
+            slide.classList.toggle('visible', i === this.current);
+        });
+        this.progress.style.width = `${(this.current + 1) / this.slides.length * 100}%`;
+        history.replaceState(null, '', `#${this.current + 1}`);
+        this.renderNotes();
+        this.renderPresenter();
+    }
+
+    notesHtml(i) {
+        const n = this.slides[i].querySelector('.notes');
+        return `<p class="time">${i + 1}/${this.slides.length} · ${this.slides[i].dataset.title} · ${n.dataset.time}</p>${n.innerHTML}`;
+    }
+
+    renderNotes() {
+        if (this.panel.classList.contains('open')) this.panel.innerHTML = this.notesHtml(this.current);
+    }
+
+    /* Presenter window: a plain popup; keys there drive this deck. */
+    openPresenter() {
+        if (this.presenter && !this.presenter.closed) { this.presenter.focus(); return; }
+        this.presenter = window.open('', 'vde-presenter', 'width=760,height=620');
+        if (!this.presenter) { this.panel.classList.add('open'); this.renderNotes(); return; }
+        this.startedAt = this.startedAt || Date.now();
+        const d = this.presenter.document;
+        d.title = 'Speaker notes';
+        d.body.style.cssText = 'margin:0;padding:24px 28px;background:#1C2450;color:#DCD8EC;font:20px/1.5 Inter,"Nunito Sans",sans-serif';
+        d.body.innerHTML = '<div id="clock" style="color:#5EE0E6;font-weight:600;margin-bottom:10px"></div><div id="n"></div><p id="next" style="margin-top:18px;padding-top:12px;border-top:1px solid #C99A45"></p>';
+        d.addEventListener('keydown', (e) => this.handleKey(e));
+        setInterval(() => this.renderClock(), 1000);
+        this.renderClock();
+        this.renderPresenter();
+    }
+
+    renderClock() {
+        if (!this.presenter || this.presenter.closed) return;
+        const s = Math.floor((Date.now() - this.startedAt) / 1000);
+        this.presenter.document.getElementById('clock').textContent =
+            `Elapsed ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }
+
+    renderPresenter() {
+        if (!this.presenter || this.presenter.closed) return;
+        const d = this.presenter.document;
+        d.getElementById('n').innerHTML = this.notesHtml(this.current);
+        const next = this.slides[this.current + 1];
+        d.getElementById('next').textContent = next ? `Next: ${next.dataset.title}` : 'Last slide';
+    }
+
+    /* Inline editing, e.g. to replace the Member A / Member B placeholders. */
+    toggleEdit() {
+        this.editing = !this.editing;
+        this.stage.contentEditable = this.editing ? 'true' : 'false';
+        if (this.editing) this.stage.focus();
+    }
+
+    saveCopy() {
+        this.toggleEdit();
+        this.stage.removeAttribute('contenteditable');
+        this.stage.removeAttribute('style');
+        const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+        a.download = 'deck.html';
+        a.click();
+        URL.revokeObjectURL(a.href);
+        window.dispatchEvent(new Event('resize'));
+    }
+}
+
+new SlidePresentation();
+</script>
+</body>
+</html>
