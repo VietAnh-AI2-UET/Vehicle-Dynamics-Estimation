@@ -130,7 +130,7 @@ b, strong { font-weight: 600; }
 .never { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 34px; }
 .never .ln { display: block; width: 120px; height: 1px; margin: 0 auto 16px; background: var(--gold); }
 
-/* === SLIDE 6: I/O TABLE; SLIDES 11, 12: QUESTION TABLES === */
+/* === SLIDE 6: I/O TABLE; SLIDES 10, 11: QUESTION TABLES === */
 table { border-collapse: separate; border-spacing: 0; width: 100%; }
 th { background: var(--surface); text-align: left; font-weight: 600; }
 th:first-child { border-radius: 8px 0 0 8px; } th:last-child { border-radius: 0 8px 8px 0; }
@@ -156,14 +156,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
 .callout { background: var(--surface); border: 3px solid var(--crimson); border-radius: 10px; }
 .qcall { margin-top: 22px; padding: 16px 28px; font-size: 32px; font-weight: 500; text-align: center; }
 
-/* === SLIDE 7: DECISIONS === */
-.decide { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 36px; align-items: stretch; height: 440px; }
-.decide > div { padding: 42px 38px; display: flex; flex-direction: column; justify-content: center; }
-.decide .lead { font: 500 46px/1.15 var(--font-display); margin-bottom: 22px; }
-.decide .callout .lead { font-size: 66px; }
-.decide .tokens { margin-bottom: 22px; }
-
-/* === SLIDE 8: FEATURE TILES + WIREFRAME === */
+/* === SLIDE 7: FEATURE TILES + WIREFRAME === */
 .features { display: grid; grid-template-columns: 1090px 1fr; gap: 56px; height: 100%; }
 .tiles { display: grid; grid-template-rows: repeat(5, 1fr); gap: 14px; height: 720px; }
 .tile { display: grid; grid-template-columns: 210px 1fr; align-items: center; padding: 0 28px; }
@@ -185,7 +178,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
 .wire .tbl { border: 1px solid var(--line); border-radius: 5px; padding: 10px 12px; font-size: 21px; line-height: 1.3; }
 .wire-cap { margin-top: 16px; font-size: 22px; text-align: center; }
 
-/* === SLIDE 9: TIMELINE + SWIMLANES === */
+/* === SLIDE 8: TIMELINE + SWIMLANES === */
 .tl { position: relative; height: 290px; }
 .tl .track { position: absolute; left: 170px; right: 10px; top: 62px; height: 2.5px; background: var(--cyan); }
 .tl .dot { position: absolute; top: 53px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--bg); border: 3px solid var(--cyan); }
@@ -200,7 +193,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
 .lanes .who { font: 500 34px/1.05 var(--font-display); align-self: center; }
 .lanes .cell { background: var(--surface); border-radius: 8px; padding: 14px 20px; font-size: 26px; line-height: 1.3; min-height: 130px; display: flex; align-items: center; }
 
-/* === SLIDE 10: RISKS === */
+/* === SLIDE 9: RISKS === */
 .risks { display: grid; gap: 30px; }
 .risk { display: grid; grid-template-columns: 720px 90px 1fr; align-items: center; }
 .risk .card { padding: 30px 34px; height: 170px; display: flex; flex-direction: column; justify-content: center; }
@@ -485,35 +478,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
     </aside>
 </section>
 
-<!-- ============ 7. KEY DESIGN DECISIONS ============ -->
-<section class="slide" data-title="Key design decisions">
-    <h2>Key design decisions</h2>
-    <svg class="rule"><use href="#rl"/></svg>
-    <div class="body center">
-        <div class="decide">
-            <div class="card">
-                <div class="tokens"><span class="token">m</span><span class="token">l<sub>f</sub></span><span class="token">l<sub>r</sub></span><span class="token">steering ratio</span></div>
-                <div class="lead">Measured inputs, not estimated</div>
-            </div>
-            <div class="callout">
-                <div class="lead">Part (c) adapts C<sub>f</sub>/m and C<sub>r</sub>/m, not m</div>
-                <div>Only ratios are observable from lateral data.</div>
-            </div>
-            <div class="card">
-                <div class="lead">Reference data</div>
-                <div>Used for scoring only. The estimator never reads it.</div>
-            </div>
-        </div>
-    </div>
-    <aside class="notes" data-time="0:50">
-        <p>Measured inputs: m, lf, lr from scales and axle weighing; steering ratio from supplier data or turn plates / alignment rig. A static ratio is enough for L2 lane keeping, where steering angles are small. They are not scored (FR-A5). Iz is the only optional row.</p>
-        <p>Why ratios: +300 kg of passengers with Cf, Cr up by the same 18% gives identical a_y and r (always in steady state; in transients when Iz scales with m). Part (a) has scales, part (c) has none while driving.</p>
-        <p>K_us is still output: K_us = (1/L) · (lr/(Cf/m) − lf/(Cr/m)), which needs only the ratios. Iz/m, lf, lr are held at nominal online (limits: R16, R17).</p>
-        <p>The brief says "adapt mass", so this needs your confirmation. It is on the next slides (Q5, Q6).</p>
-    </aside>
-</section>
-
-<!-- ============ 8. FINAL APP FEATURES ============ -->
+<!-- ============ 7. FINAL APP FEATURES ============ -->
 <section class="slide" data-title="Final app features">
     <h2>Final app features</h2>
     <svg class="rule"><use href="#rl"/></svg>
@@ -557,7 +522,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
     </aside>
 </section>
 
-<!-- ============ 9. ROADMAP ============ -->
+<!-- ============ 8. ROADMAP ============ -->
 <section class="slide" data-title="4-week roadmap">
     <h2>4-week roadmap</h2>
     <svg class="rule"><use href="#rl"/></svg>
@@ -600,7 +565,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
     </aside>
 </section>
 
-<!-- ============ 10. RISKS ============ -->
+<!-- ============ 9. RISKS ============ -->
 <section class="slide" data-title="Top 3 risks">
     <h2>Top 3 risks</h2>
     <svg class="rule"><use href="#rl"/></svg>
@@ -631,7 +596,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
     </aside>
 </section>
 
-<!-- ============ 11. QUESTIONS (a)–(c) ============ -->
+<!-- ============ 10. QUESTIONS (a)–(c) ============ -->
 <section class="slide" data-title="Questions: (a), (b), (c)">
     <h2>Questions for the mentor: (a), (b), (c)</h2>
     <svg class="rule"><use href="#rl"/></svg>
@@ -654,12 +619,12 @@ tr:last-child td, td.nb { border-bottom: 0; }
         <p>(a) measured inputs: Q6. The brief says the nominal set is identified from manoeuvres. A "no" changes tab (a) and the measured file after the CSV freeze.</p>
         <p>(b) roll: A5. Estimator roll parameters have no source. Our recommendation: drop roll from the estimator, keep it in the plant, keep bank as a state. Member B confirms in the Week 1 observability analysis.</p>
         <p>(b) targets: A10. Grade and the a_x/a_y biases are P0 outputs with no metric. Recommendation: propose targets for them; vy stays report only because it follows β.</p>
-        <p>(c) ratios: Q5. A "no" changes tab (c) and the slow adapter. Recommendation: accept ratios, for the observability reason on the decisions slide.</p>
+        <p>(c) ratios: Q5. A "no" changes tab (c) and the slow adapter. Recommendation: accept ratios, because only ratios are observable from lateral data: +300 kg of passengers with Cf, Cr up by the same 18% gives identical a_y and r.</p>
         <p>(c) reference columns: A1. Reference parameters hold one value each, but the Cf drift and load change scenarios change mid-run, so they cannot be scored today. Recommendation: add these columns; the simulator computes them by linearising Pacejka at the current load.</p>
     </aside>
 </section>
 
-<!-- ============ 12. QUESTIONS (d), (e), GENERAL ============ -->
+<!-- ============ 11. QUESTIONS (d), (e), GENERAL ============ -->
 <section class="slide" data-title="Questions: (d), (e), general">
     <h2>Questions for the mentor: (d), (e), general</h2>
     <svg class="rule"><use href="#rl"/></svg>
