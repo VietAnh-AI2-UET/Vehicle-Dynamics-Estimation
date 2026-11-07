@@ -215,7 +215,7 @@
               <tr><td>Cf0 (N/rad)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
               <tr><td>Cr0 (N/rad)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
               <tr><td>K_us (°/g)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
-              <tr class="measured"><td>Steering ratio</td><td>—</td><td class="est"></td><td>—</td><td>—</td><td><span class="chip"></span></td></tr>
+              <tr class="measured"><td>i_s (steering ratio)</td><td>—</td><td class="est"></td><td>—</td><td>—</td><td><span class="chip"></span></td></tr>
             </tbody>
           </table>
         </div>
@@ -247,25 +247,25 @@
             <div class="plot-area" data-y="v_y (m/s)"></div>
           </figure>
           <figure class="plot" data-x="Time (s)">
-            <figcaption>Road bank <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span><span class="key error">Error</span></span></figcaption>
-            <div class="plot-area" data-y="Bank (°)"></div>
+            <figcaption>Road bank φ_b <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span><span class="key error">Error</span></span></figcaption>
+            <div class="plot-area" data-y="φ_b (°)"></div>
           </figure>
           <figure class="plot" data-x="Time (s)">
-            <figcaption>Road grade <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span><span class="key error">Error</span></span></figcaption>
-            <div class="plot-area" data-y="Grade (°)"></div>
+            <figcaption>Road grade θ_g <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span><span class="key error">Error</span></span></figcaption>
+            <div class="plot-area" data-y="θ_g (°)"></div>
           </figure>
         </div>
         <div class="plots three">
           <figure class="plot" data-x="Time (s)">
-            <figcaption>r bias <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span></span></figcaption>
+            <figcaption>r bias b_r <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span></span></figcaption>
             <div class="plot-area" data-y="°/s"></div>
           </figure>
           <figure class="plot" data-x="Time (s)">
-            <figcaption>a_x bias <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span></span></figcaption>
+            <figcaption>a_x bias b_ax <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span></span></figcaption>
             <div class="plot-area" data-y="m/s²"></div>
           </figure>
           <figure class="plot" data-x="Time (s)">
-            <figcaption>a_y bias <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span></span></figcaption>
+            <figcaption>a_y bias b_ay <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span></span></figcaption>
             <div class="plot-area" data-y="m/s²"></div>
           </figure>
         </div>
@@ -275,8 +275,8 @@
             <thead><tr><th>Metric</th><th>Result</th><th>Target</th><th>Status</th></tr></thead>
             <tbody>
               <tr><td>β RMSE</td><td>—</td><td>≤ 0.3°</td><td><span class="chip"></span></td></tr>
-              <tr><td>Steady-state bank error</td><td>—</td><td>≤ 0.5°</td><td><span class="chip"></span></td></tr>
-              <tr><td>r bias error after convergence</td><td>—</td><td>≤ 0.1 °/s</td><td><span class="chip"></span></td></tr>
+              <tr><td>Steady-state φ_b error</td><td>—</td><td>≤ 0.5°</td><td><span class="chip"></span></td></tr>
+              <tr><td>b_r error after convergence</td><td>—</td><td>≤ 0.1 °/s</td><td><span class="chip"></span></td></tr>
             </tbody>
           </table>
         </div>
@@ -315,7 +315,7 @@
         </div>
         <div class="plots one">
           <figure class="plot" data-x="Time (s)">
-            <figcaption>Understeer gradient <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span></span></figcaption>
+            <figcaption>Understeer gradient K_us <span class="legend"><span class="key">Estimate</span><span class="key ref">Reference</span></span></figcaption>
             <div class="plot-area" data-y="K_us (°/g)"></div>
           </figure>
         </div>
@@ -367,12 +367,12 @@
               </tr>
             </thead>
             <tbody>
-              <tr><td>Actuator latency (ms)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
-              <tr><td>Bandwidth (Hz)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
-              <tr><td>Coulomb friction (Nm)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
-              <tr><td>Rate limit (°/s)</td><td>—</td><td>—</td><td>—</td><td>To be set</td><td><span class="chip"></span></td></tr>
-              <tr><td>Column inertia (kg·m²)</td><td>—</td><td>—</td><td>—</td><td>To be set</td><td><span class="chip"></span></td></tr>
-              <tr><td>Torsion bar stiffness (Nm/rad)</td><td>—</td><td>—</td><td>—</td><td>To be set</td><td><span class="chip"></span></td></tr>
+              <tr><td>Actuator latency τ_d (ms)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
+              <tr><td>Bandwidth f_bw (Hz)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
+              <tr><td>Coulomb friction T_fric (Nm)</td><td>—</td><td>—</td><td>—</td><td>≤ 10%</td><td><span class="chip"></span></td></tr>
+              <tr><td>Rate limit δ_rate (°/s)</td><td>—</td><td>—</td><td>—</td><td>To be set</td><td><span class="chip"></span></td></tr>
+              <tr><td>Column inertia J_c (kg·m²)</td><td>—</td><td>—</td><td>—</td><td>To be set</td><td><span class="chip"></span></td></tr>
+              <tr><td>Torsion bar stiffness k_tb (Nm/rad)</td><td>—</td><td>—</td><td>—</td><td>To be set</td><td><span class="chip"></span></td></tr>
               <tr><td>Predicted vs actual angle error</td><td>—</td><td>—</td><td>—</td><td>≤ 5% of amplitude</td><td><span class="chip"></span></td></tr>
             </tbody>
           </table>

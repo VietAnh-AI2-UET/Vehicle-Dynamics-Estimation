@@ -22,9 +22,9 @@
 
 | Group | Includes | How to compute |
 | --- | --- | --- |
-| **Nominal** (offline) | `m`, `Iz`, `lf`, `lr`, `Cf0`, `Cr0`, steering ratio, EPS parameters | Once, on a test track (ISO 4138, ISO 7401) |
+| **Nominal** (offline) | `m`, `Iz`, `lf`, `lr`, `Cf0`, `Cr0`, `i_s` (steering ratio), EPS parameters | Once, on a test track (ISO 4138, ISO 7401) |
 | **Slow parameters** | `Cf/m`, `Cr/m`, `K_us` (understeer gradient). Note: `m` is not estimated online | Online, updated slowly, **only when the data is informative enough** |
-| **State parameters** | `β`, `vy`, bank, grade, `r` bias, `ax`/`ay` bias, `T_driver` | Online, continuously (~every 10 ms) |
+| **State parameters** | `β`, `vy`, `φ_b` (bank), `θ_g` (grade), `b_r`, `b_ax`, `b_ay` (sensor biases), `T_driver` | Online, continuously (~every 10 ms) |
 - **Nominal parameters:** characteristic quantities of the vehicle as manufactured; computed only once.
 - **Slow parameters:** describe the current physical condition of the vehicle (current center of gravity, tyre stiffness / wear, etc.). They do change while driving, but not continuously every millisecond. They change with tyres, load, road surface, and number of passengers.
 - **State parameters:** describe the current motion state of the vehicle. They tell which direction the vehicle is moving, how fast, and change continuously, every millisecond.
@@ -48,12 +48,20 @@
 | `l_f`, `l_r` (CoG position) | Distance from the center of gravity to the front axle (`l_f`) and to the rear axle (`l_r`). |
 | `C_f0`, `C_r0` | Front and rear tyre cornering stiffness at nominal values, identified offline. |
 | `C_f`, `C_r` | Actual front and rear tyre cornering stiffness. |
-| Steering ratio | Gear ratio of the steering system. |
-| EPS parameters | Parameters of the electric power steering system: column inertia, friction, assist characteristic, and latency. |
-| Understeer gradient | Understeer coefficient; describes how the vehicle responds to steering input in a curve. |
-| Bank | Lateral (sideways) tilt of the road surface. |
-| Grade | Longitudinal slope of the road, uphill or downhill. |
-| `r`, `a_x`, `a_y` bias | Offset (bias) of the yaw rate sensor and the acceleration sensors. |
+| `i_s` (steering ratio) | Gear ratio of the steering system. |
+| EPS parameters | Parameters of the electric power steering system: the symbols below, plus the assist map (a lookup table, so it has no single symbol). |
+| `J_c` (column inertia) | Rotational inertia of the steering column. |
+| `B_c` (column damping) | Viscous damping of the steering column. |
+| `T_fric` (Coulomb friction) | Coulomb friction torque in the column, in Nm. Not a friction coefficient `μ`. |
+| `k_tb` (torsion bar stiffness) | Stiffness of the torsion bar. The subscript avoids confusion with the motor torque constant `k_t`. |
+| `τ_d` (actuator latency) | Dead time between a torque command and the first steering response. |
+| `f_bw` (bandwidth) | Frequency, in Hz, up to which the EPS follows a command. |
+| `δ_rate` (rate limit) | Maximum rate of change of the steering angle `δ`, in °/s. Not a maximum angle. |
+| `k_arm`, `B_arm`, `τ_arm` | Driver arm stiffness, damping, and reaction delay. |
+| `K_us` (understeer gradient) | Understeer coefficient; describes how the vehicle responds to steering input in a curve. |
+| `φ_b` (bank) | Lateral (sideways) tilt of the road surface. Separate from the vehicle's own roll angle. |
+| `θ_g` (grade) | Longitudinal slope of the road, uphill or downhill, as an angle. Separate from the vehicle's own pitch angle. |
+| `b_r`, `b_ax`, `b_ay` (bias) | Offset (bias) of the yaw rate sensor and the acceleration sensors. |
 | `T_driver` | Torque applied by the driver to the steering wheel; used to distinguish deliberate driver input from disturbance. |
 
 ---
@@ -63,9 +71,9 @@
 ## 5 work items (a)–(e): the requirements the delivered system must fulfill
 
 - **(a)** Find the nominal parameter set from test-track maneuver.
-- **(b)** Estimate online the unmeasured state parameters: `β`, `vy`, bank, grade, `r` bias, `ax`, `ay`.
-- **(c)** Adapt the slow parameters from normal-driving data, and detect when the data is not informative enough to update. The estimator must separate bank and grade from `ay` and `ax` by itself.
-- **(d)** Model and identify the EPS: from the torque/angle command to the actual road-wheel angle, including column inertia, friction, assist map, aligning torque, and latency.
+- **(b)** Estimate online the unmeasured state parameters: `β`, `vy`, `φ_b`, `θ_g`, `b_r`, `b_ax`, `b_ay`.
+- **(c)** Adapt the slow parameters from normal-driving data, and detect when the data is not informative enough to update. The estimator must separate `φ_b` and `θ_g` from `ay` and `ax` by itself.
+- **(d)** Model and identify the EPS: from the torque/angle command to the actual road-wheel angle, including column inertia `J_c`, friction `T_fric`, assist map, aligning torque `T_aligning`, and latency `τ_d`.
 - **(e)** Model the driver (for closed-loop simulation) and estimate `T_driver` and hands-on state online, so the controller can distinguish the driver from disturbance.
 
 ## Expected deliverables
@@ -82,7 +90,7 @@
 flowchart LR
     subgraph OFF[Offline - test track, once]
         O1["ISO 4138 circle<br/>ISO 7401 step / sweep"]
-        O2["Nominal set:<br/>m, Iz, lf, lr, Cf0, Cr0,<br/>steering ratio, EPS params"]
+        O2["Nominal set:<br/>m, Iz, lf, lr, Cf0, Cr0,<br/>i_s, EPS params"]
         O1 --> O2
     end
 
@@ -93,7 +101,7 @@ flowchart LR
     subgraph E[Online estimator - every 10 ms]
         B0["0. Bias removal<br/>(standstill / straight)"]
         B1["1. Predict<br/>bicycle + roll + EPS column<br/>with current params"]
-        B2["2. Correct: EKF / UKF<br/>β, vy, bank, grade,<br/>biases, T_driver"]
+        B2["2. Correct: EKF / UKF<br/>β, vy, φ_b, θ_g,<br/>b_r, b_ax, b_ay, T_driver"]
         B3{"3. Excitation gate:<br/>informative data?"}
         B4["4. Adapt Cf/m, Cr/m<br/>(RLS with forgetting)"]
         B5[5. Freeze params]
@@ -139,7 +147,7 @@ Data is a CSV file:
 | 0.01 | 28.1 | 2.0 | 9.2 | 14.0 |
 | 0.02 | 28.1 | 2.1 | 9.2 | 14.0 |
 
-From lateral data alone, `m` and `C_f`, `C_r` cannot be separated (only ratios such as `C_f / m` are observable), so `m`, `l_f`, `l_r` must come from measurement. Steering ratio needs no special sensor: it comes from the steering supplier's data or from turn plates / the wheel-alignment rig at end of line, and a static value is enough for L2 lane keeping, where steering angles are small.
+From lateral data alone, `m` and `C_f`, `C_r` cannot be separated (only ratios such as `C_f / m` are observable), so `m`, `l_f`, `l_r` must come from measurement. Steering ratio `i_s` needs no special sensor: it comes from the steering supplier's data or from turn plates / the wheel-alignment rig at end of line, and a static value is enough for L2 lane keeping, where steering angles are small.
 
 **Input (measured, uploaded):** a list of parameters.
 
@@ -147,7 +155,7 @@ From lateral data alone, `m` and `C_f`, `C_r` cannot be separated (only ratios s
 | --- | --- |
 | `m` | 1650 kg |
 | `l_f / l_r` | 1.2 m / 1.5 m |
-| Steering ratio | 15.5 |
+| `i_s` | 15.5 |
 
 **Output (estimated):** a list of parameters. `I_z` moves to the input table when it is measured.
 
@@ -155,7 +163,7 @@ From lateral data alone, `m` and `C_f`, `C_r` cannot be separated (only ratios s
 | --- | --- |
 | `I_z` | 2700 kg·m² |
 | `C_{f0} / C_{r0}` | 80 000 / 95 000 N/rad |
-| Understeer gradient | 2.1 °/g |
+| `K_us` | 2.1 °/g |
 
 ## (b) State parameter estimation (online)
 
@@ -167,7 +175,7 @@ From lateral data alone, `m` and `C_f`, `C_r` cannot be separated (only ratios s
 
 **Output:** the unmeasured values.
 
-| t (s) | β sideslip (°) | v_y (m/s) | bank (°) | grade (°) | yaw rate bias (°/s) | a_y bias (m/s²) |
+| t (s) | β sideslip (°) | v_y (m/s) | φ_b bank (°) | θ_g grade (°) | b_r yaw rate bias (°/s) | b_ay a_y bias (m/s²) |
 | --- | --- | --- | --- | --- | --- | --- |
 | 12.00 | 0.1 | 0.04 | 2.9 | 0.0 | 0.3 | 0.0 |
 
@@ -186,7 +194,7 @@ Online, with only the production sensors, `m` cannot be separated from `C_f`, `C
 
 **States from (b):**
 
-| t (s) | β (°) | v_y (m/s) | bank (°) | grade (°) | bias_r (°/s) | bias_ay (m/s²) |
+| t (s) | β (°) | v_y (m/s) | φ_b (°) | θ_g (°) | b_r (°/s) | b_ay (m/s²) |
 | --- | --- | --- | --- | --- | --- | --- |
 | 0 | 0.1 | 0.04 | 2.9 | 0.0 | 0.3 | 0.0 |
 | 20 | −0.4 | −0.17 | 2.9 | 0.0 | 0.3 | 0.0 |
@@ -221,20 +229,20 @@ Online, with only the production sensors, `m` cannot be separated from `C_f`, `C
 | 0.030 | 2.0 | 0.00 | 0.05 |
 | 0.060 | 2.0 | 0.40 | 0.30 |
 
-The 2.0 Nm command is present from 0.030 s, but the steering angle has not moved yet. That is the latency.
+The 2.0 Nm command is present from 0.030 s, but the steering angle has not moved yet. That is the latency `τ_d`.
 
 **Output:**
 
 | EPS parameter | Value |
 | --- | --- |
-| Column inertia | 0.04 kg·m² |
-| Coulomb friction | 0.3 Nm |
-| Torsion bar stiffness | 120 Nm/rad |
-| Actuator latency | 30 ms |
-| Bandwidth | 8 Hz |
-| Rate limit | 400 °/s |
+| Column inertia `J_c` | 0.04 kg·m² |
+| Coulomb friction `T_fric` | 0.3 Nm |
+| Torsion bar stiffness `k_tb` | 120 Nm/rad |
+| Actuator latency `τ_d` | 30 ms |
+| Bandwidth `f_bw` | 8 Hz |
+| Rate limit `δ_rate` | 400 °/s |
 
-A bandwidth of 8 Hz means the controller should not command oscillations faster than about 8 Hz.
+A bandwidth `f_bw` of 8 Hz means the controller should not command oscillations faster than about 8 Hz.
 
 ## (e) Driver
 
@@ -245,9 +253,9 @@ A bandwidth of 8 Hz means the controller should not command oscillations faster 
 
 | Arm parameter | Value |
 | --- | --- |
-| Stiffness | 3 Nm/rad |
-| Damping | 0.2 Nm·s/rad |
-| Reaction delay | 150 ms |
+| Stiffness `k_arm` | 3 Nm/rad |
+| Damping `B_arm` | 0.2 Nm·s/rad |
+| Reaction delay `τ_arm` | 150 ms |
 
 ### On-vehicle version (online)
 

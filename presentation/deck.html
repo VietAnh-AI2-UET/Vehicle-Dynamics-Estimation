@@ -275,8 +275,8 @@ tr:last-child td, td.nb { border-bottom: 0; }
         </div>
     </div>
     <aside class="notes" data-time="0:50">
-        <p>LKA/LCA is built on the single-track model, which needs m, Iz, lf, lr, Cf, Cr and steering ratio (PRD 1.1).</p>
-        <p>About half are not on the datasheet. Cf and Cr change with tyres, load and road surface; m changes with passengers. β, vy, bank, grade, sensor bias and T_driver are not measured by any sensor.</p>
+        <p>LKA/LCA is built on the single-track model, which needs m, Iz, lf, lr, Cf, Cr and i_s (PRD 1.1).</p>
+        <p>About half are not on the datasheet. Cf and Cr change with tyres, load and road surface; m changes with passengers. β, vy, φ_b, θ_g, sensor biases and T_driver are not measured by any sensor.</p>
         <p>The controller also acts through the EPS, and the driver's hands act on the same column, so both need models too. That is why (d) and (e) exist.</p>
     </aside>
 </section>
@@ -291,7 +291,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
                 <h3>Nominal</h3>
                 <div class="when">Offline, once</div>
                 <div class="tokens">
-                    <span class="token measured">m</span><span class="token">I<sub>z</sub></span><span class="token measured">l<sub>f</sub></span><span class="token measured">l<sub>r</sub></span><span class="token">C<sub>f0</sub></span><span class="token">C<sub>r0</sub></span><span class="token measured">steering ratio</span><span class="token">EPS parameters</span>
+                    <span class="token measured">m</span><span class="token">I<sub>z</sub></span><span class="token measured">l<sub>f</sub></span><span class="token measured">l<sub>r</sub></span><span class="token">C<sub>f0</sub></span><span class="token">C<sub>r0</sub></span><span class="token measured">i<sub>s</sub></span><span class="token">EPS parameters</span>
                 </div>
                 <div class="foot">Test track: ISO 4138, ISO 7401</div>
             </div>
@@ -307,12 +307,12 @@ tr:last-child td, td.nb { border-bottom: 0; }
                 <h3>State</h3>
                 <div class="when">Online, <span class="hi">10 ms</span></div>
                 <div class="tokens">
-                    <span class="token">β</span><span class="token">v<sub>y</sub></span><span class="token">bank</span><span class="token">grade</span><span class="token">r bias</span><span class="token">a<sub>x</sub>/a<sub>y</sub> bias</span><span class="token">T<sub>driver</sub></span>
+                    <span class="token">β</span><span class="token">v<sub>y</sub></span><span class="token">φ<sub>b</sub></span><span class="token">θ<sub>g</sub></span><span class="token">b<sub>r</sub></span><span class="token">b<sub>ax</sub></span><span class="token">b<sub>ay</sub></span><span class="token">T<sub>driver</sub></span>
                 </div>
                 <div class="foot">Motion state, changes continuously</div>
             </div>
         </div>
-        <div class="legend"><span class="token measured">dashed</span> Measured input, not estimated</div>
+        <div class="legend"><span class="token measured">dashed</span> Measured input, not estimated <span style="margin-left:40px">i<sub>s</sub> steering ratio · φ<sub>b</sub> bank · θ<sub>g</sub> grade · b sensor bias</span></div>
     </div>
     <aside class="notes" data-time="0:45">
         <p>Groups as in problem-definition.md. Nominal: properties of the vehicle as built. Slow: tyres, load, road surface, number of passengers. State: where the car is heading right now, updated about every 10 ms.</p>
@@ -382,7 +382,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
         <p>Same structure as PRD 4.1. Both data sources write one file format, so the rest of the system cannot tell them apart.</p>
         <p>Offline parts run once per vehicle variant and give the online loop its start values and EPS model. Online: remove bias, predict, correct, then the gate decides. Open means RLS with forgetting adapts Cf/m and Cr/m; closed means values are held.</p>
         <p>Default gate: a_y_corr &gt; 1 m/s² and v &gt; 8 m/s, configurable (FR-C1).</p>
-        <p>Open points: the PRD says EKF/UKF and the choice is part of the Week 1 survey (R5 prioritises EKF + RLS). The roll term in Predict is under question on the next question slides (status report A5).</p>
+        <p>Open points: the PRD says EKF/UKF and the choice is part of the Week 1 survey (R5 prioritises EKF + RLS). The roll term in Predict is under question on the question slides.</p>
     </aside>
 </section>
 
@@ -445,7 +445,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
                     <td class="ft">(b) State</td>
                     <td>Online log: t, δ, T<sub>sens</sub>, a<sub>x</sub>, a<sub>y</sub>, r, v, c<sub>0</sub>, c<sub>1</sub></td>
                     <td>Reference signals: beta_ref, vy_ref, bank_ref, grade_ref, r_ref, ax_ref, ay_ref</td>
-                    <td>β, v<sub>y</sub>, bank, grade, r bias, a<sub>x</sub>/a<sub>y</sub> bias</td>
+                    <td>β, v<sub>y</sub>, φ<sub>b</sub>, θ<sub>g</sub>, b<sub>r</sub>, b<sub>ax</sub>, b<sub>ay</sub></td>
                 </tr>
                 <tr>
                     <td class="ft">(c) Slow</td>
@@ -457,7 +457,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
                     <td class="ft">(d) EPS</td>
                     <td>Hands-off step, sine sweep, slow ramp logs: t, T<sub>req</sub>, δ, T<sub>sens</sub>, v</td>
                     <td>Reference parameters: eps_latency_ms, …</td>
-                    <td>Inertia, friction, torsion stiffness, latency, bandwidth, rate limit</td>
+                    <td>Inertia J<sub>c</sub>, friction T<sub>fric</sub>, torsion stiffness k<sub>tb</sub>, latency τ<sub>d</sub>, bandwidth f<sub>bw</sub>, rate limit δ<sub>rate</sub></td>
                 </tr>
                 <tr>
                     <td class="ft">(e) Driver</td>
@@ -472,9 +472,9 @@ tr:last-child td, td.nb { border-bottom: 0; }
     <aside class="notes" data-time="0:50">
         <p>PRD 4.4 and 1.3. Reference data is scoring only; the estimator never reads it.</p>
         <p>Measured parameters file: columns parameter, value, source. Required rows m, lf, lr, steering_ratio; an optional Iz row switches Iz from estimated to measured. A missing required row names the row and blocks Run (a) (AC-15). A missing required column blocks the run; an unknown _ref column warns (AC-14).</p>
-        <p>Reference signals are joined to the production log on t. Bias reference is r − r_ref, a_x − ax_ref, a_y − ay_ref. For (c), reference ratios are computed from the reference parameters.</p>
+        <p>Reference signals are joined to the production log on t. Bias references for b_r, b_ax, b_ay are r − r_ref, a_x − ax_ref, a_y − ay_ref. For (c), reference ratios are computed from the reference parameters.</p>
         <p>Closed-loop result columns: t, T_driver_model, T_EPS, lateral_offset.</p>
-        <p>Gap to raise: T_EPS is not in the online log, but (e) online needs it (status report A4; on the question slides). (c) also has no time-varying reference ratio yet (A1).</p>
+        <p>Gap to raise: T_EPS is not in the online log, but (e) online needs it (on the question slides). (c) also has no time-varying reference ratio yet.</p>
     </aside>
 </section>
 
@@ -486,9 +486,9 @@ tr:last-child td, td.nb { border-bottom: 0; }
         <div class="features">
             <div class="tiles">
                 <div class="card tile"><div class="name">(a) Nominal</div><div><div class="l1">Nominal table; a<sub>y</sub> vs δ with fit line</div><div class="l2">Pass: C<sub>f0</sub>, C<sub>r0</sub>, K<sub>us</sub> error <b>≤ 10%</b></div></div></div>
-                <div class="card tile"><div class="name">(b) State</div><div><div class="l1">β, v<sub>y</sub>, bank, grade, biases vs reference</div><div class="l2">Pass: β RMSE <b>≤ 0.3°</b>, bank error <b>≤ 0.5°</b></div></div></div>
+                <div class="card tile"><div class="name">(b) State</div><div><div class="l1">β, v<sub>y</sub>, φ<sub>b</sub>, θ<sub>g</sub>, biases vs reference</div><div class="l2">Pass: β RMSE <b>≤ 0.3°</b>, φ<sub>b</sub> error <b>≤ 0.5°</b></div></div></div>
                 <div class="card tile"><div class="name">(c) Slow</div><div><div class="l1">C<sub>f</sub>/m, C<sub>r</sub>/m with σ; gate regions shaded</div><div class="l2">Pass: error <b>≤ 10%</b>, convergence <b>≤ 10 s</b></div></div></div>
-                <div class="card tile"><div class="name">(d) EPS</div><div><div class="l1">Predicted steering angle vs log; parameter table</div><div class="l2">Pass: latency, bandwidth error <b>≤ 10%</b></div></div></div>
+                <div class="card tile"><div class="name">(d) EPS</div><div><div class="l1">Predicted steering angle vs log; parameter table</div><div class="l2">Pass: τ<sub>d</sub>, f<sub>bw</sub> error <b>≤ 10%</b></div></div></div>
                 <div class="card tile"><div class="name">(e) Driver</div><div><div class="l1">T<sub>driver</sub>, hands-on flag; closed-loop view</div><div class="l2">Pass: delay <b>≤ 200 ms</b>, false rate <b>&lt; 1%</b></div></div></div>
             </div>
             <div class="wire-wrap">
@@ -516,7 +516,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
     </div>
     <aside class="notes" data-time="0:50">
         <p>Layout from PRD 4.5.3 and ui/index.html: the sidebar changes with the tab, and the status row shows cycle, compute per cycle and validity. Dash is the proposed framework; decision by Wed 11 Nov.</p>
-        <p>More targets (PRD section 3): Iz ≤ 5% when estimated; r bias error ≤ 0.1 °/s; drift on long straight ≈ 0; predicted steering angle ≤ 5% of amplitude on the sine sweep; compute per cycle ≤ 1 ms on target hardware, to be fixed later.</p>
+        <p>More targets (PRD section 3): Iz ≤ 5% when estimated; b_r error ≤ 0.1 °/s; drift on long straight ≈ 0; predicted steering angle ≤ 5% of amplitude on the sine sweep; compute per cycle ≤ 1 ms on target hardware, to be fixed later.</p>
         <p>All thresholds are initial proposals, measured against reference data.</p>
         <p>Measured rows in tab (a) show "Measured, not scored".</p>
     </aside>
@@ -552,7 +552,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
 
             <div class="who">Member B</div>
             <div class="cell">Bias removal; EKF skeleton</div>
-            <div class="cell">Bank, grade, biases; gate; start RLS</div>
+            <div class="cell"><span>φ<sub>b</sub>, θ<sub>g</sub>, biases; gate; start RLS</span></div>
             <div class="cell"><span>Finish RLS; compare alternative; T<sub>driver</sub></span></div>
             <div class="cell">Full checklist; runtime; reference table</div>
         </div>
@@ -573,7 +573,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
         <div class="heads"><span>Risk</span><span></span><span>Mitigation</span></div>
         <div class="risks">
             <div class="risk">
-                <div class="card"><div class="lvl">Observability · <b>High</b></div><div class="lead">Bank, β and C<sub>f</sub> error cannot be separated</div></div>
+                <div class="card"><div class="lvl">Observability · <b>High</b></div><div class="lead">φ<sub>b</sub>, β and C<sub>f</sub> error cannot be separated</div></div>
                 <svg><use href="#ar"/></svg>
                 <div class="fix">Observability analysis; camera constraint; gated updates</div>
             </div>
@@ -606,21 +606,21 @@ tr:last-child td, td.nb { border-bottom: 0; }
             <thead><tr><th>Feature</th><th>Data field</th><th>Question</th><th>Answer</th></tr></thead>
             <tbody>
                 <tr><td class="ft" rowspan="2">(a) Nominal</td><td class="field">δ column, all logs</td><td>Is δ the steering-wheel angle?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
-                <tr><td class="field">Measured parameters file</td><td>Measured m, l<sub>f</sub>, l<sub>r</sub>, steering ratio acceptable?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
+                <tr><td class="field">Measured parameters file</td><td>Measured m, l<sub>f</sub>, l<sub>r</sub>, i<sub>s</sub> acceptable?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
                 <tr><td class="ft" rowspan="2">(b) State</td><td class="field">Roll, estimator model</td><td>Drop roll from estimator, keep in plant only?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
-                <tr><td class="field">Grade, a<sub>x</sub>/a<sub>y</sub> bias outputs</td><td>Set targets, or report only?</td><td class="ans"><span class="chip">pick one</span></td></tr>
+                <tr><td class="field">θ<sub>g</sub>, b<sub>ax</sub>, b<sub>ay</sub> outputs</td><td>Set targets, or report only?</td><td class="ans"><span class="chip">pick one</span></td></tr>
                 <tr><td class="ft nb" rowspan="2">(c) Slow</td><td class="field">C<sub>f</sub>/m, C<sub>r</sub>/m outputs</td><td>Ratios acceptable, since the brief says “adapt mass”?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
                 <tr><td class="field">Reference signals file</td><td>Add time-varying Cf_m_ref, Cr_m_ref, K_us_ref columns?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
             </tbody>
         </table>
     </div>
     <aside class="notes" data-time="0:55">
-        <p>(a) δ: status report A3. The example δ = 28° only makes sense as a steering-wheel angle; the two readings differ by the steering ratio, 15.5 times. Our recommendation: steering-wheel angle.</p>
-        <p>(a) measured inputs: Q6. The brief says the nominal set is identified from manoeuvres. A "no" changes tab (a) and the measured file after the CSV freeze.</p>
-        <p>(b) roll: A5. Estimator roll parameters have no source. Our recommendation: drop roll from the estimator, keep it in the plant, keep bank as a state. Member B confirms in the Week 1 observability analysis.</p>
-        <p>(b) targets: A10. Grade and the a_x/a_y biases are P0 outputs with no metric. Recommendation: propose targets for them; vy stays report only because it follows β.</p>
-        <p>(c) ratios: Q5. A "no" changes tab (c) and the slow adapter. Recommendation: accept ratios, because only ratios are observable from lateral data: +300 kg of passengers with Cf, Cr up by the same 18% gives identical a_y and r.</p>
-        <p>(c) reference columns: A1. Reference parameters hold one value each, but the Cf drift and load change scenarios change mid-run, so they cannot be scored today. Recommendation: add these columns; the simulator computes them by linearising Pacejka at the current load.</p>
+        <p>(a) δ: The example δ = 28° only makes sense as a steering-wheel angle; the two readings differ by the steering ratio i_s, 15.5 times. Our recommendation: steering-wheel angle.</p>
+        <p>(a) measured inputs: The brief says the nominal set is identified from manoeuvres. A "no" changes tab (a) and the measured file after the CSV freeze.</p>
+        <p>(b) roll: Estimator roll parameters have no source. Our recommendation: drop roll from the estimator, keep it in the plant, keep φ_b as a state. Member B confirms in the Week 1 observability analysis.</p>
+        <p>(b) targets: θ_g, b_ax and b_ay are P0 outputs with no metric. Recommendation: propose targets for them; vy stays report only because it follows β.</p>
+        <p>(c) ratios: A "no" changes tab (c) and the slow adapter. Recommendation: accept ratios, because only ratios are observable from lateral data: +300 kg of passengers with Cf, Cr up by the same 18% gives identical a_y and r.</p>
+        <p>(c) reference columns: Reference parameters hold one value each, but the Cf drift and load change scenarios change mid-run, so they cannot be scored today. Recommendation: add these columns; the simulator computes them by linearising Pacejka at the current load.</p>
     </aside>
 </section>
 
@@ -633,7 +633,7 @@ tr:last-child td, td.nb { border-bottom: 0; }
             <colgroup><col style="width:240px"><col style="width:430px"><col><col style="width:190px"></colgroup>
             <thead><tr><th>Feature</th><th>Data field</th><th>Question</th><th>Answer</th></tr></thead>
             <tbody>
-                <tr><td class="ft" rowspan="2">(d) EPS</td><td class="field">Friction, rate limit outputs</td><td>Target ≤ 10%, or a different target?</td><td class="ans"><span class="chip">pick one</span></td></tr>
+                <tr><td class="ft" rowspan="2">(d) EPS</td><td class="field">T<sub>fric</sub>, δ<sub>rate</sub> outputs</td><td>Target ≤ 10%, or a different target?</td><td class="ans"><span class="chip">pick one</span></td></tr>
                 <tr><td class="field">Reference parameters file</td><td>Is EPS bench reference data available?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
                 <tr><td class="ft" rowspan="2">(e) Driver</td><td class="field">T<sub>EPS</sub>, online log</td><td>Is T<sub>EPS</sub> available as an ECU signal?</td><td class="ans"><span class="chip">yes / no</span></td></tr>
                 <tr><td class="field">Hands-on threshold setting</td><td>You give the default, or we tune it?</td><td class="ans"><span class="chip">pick one</span></td></tr>
@@ -645,10 +645,10 @@ tr:last-child td, td.nb { border-bottom: 0; }
         <div class="callout qcall">CSV format freezes Tue 10 Nov. Answers needed before then.</div>
     </div>
     <aside class="notes" data-time="0:55">
-        <p>(d) targets: A11. AC-08 and the UI have friction ≤ 10%, but PRD section 3 does not, and rate limit is P0 with no target. Our proposal: friction and rate limit ≤ 10%; column inertia and torsion stiffness report only. Bench data: the PRD lists an EPS bench as a source of reference parameters, but we do not know if one is available.</p>
-        <p>(e) T_EPS: A4. It is not in the online log, and the online T_driver formula needs it: T_driver = T_sens − T_EPS − T_aligning. Recommendation: add it to the online log as an ECU signal.</p>
-        <p>(e) threshold: Q4. The PRD has no default, and the example 0.60 Nm → hands-on only shows the threshold is below 0.6 Nm. Our fallback: propose a value and tune it on the false-rate scenario.</p>
-        <p>General: Q1 thresholds; if unanswered by Mon 16 Nov we use PRD section 3 values and say so in the report. Q2 real logs; we plan for synthetic data. Q3 ECU budget; without an answer we measure on a laptop, report it, and do not conclude pass.</p>
+        <p>(d) targets: AC-08 and the UI have T_fric ≤ 10%, but PRD section 3 does not, and δ_rate is P0 with no target. Our proposal: T_fric and δ_rate ≤ 10%; J_c and k_tb report only. Bench data: the PRD lists an EPS bench as a source of reference parameters, but we do not know if one is available.</p>
+        <p>(e) T_EPS: It is not in the online log, and the online T_driver formula needs it: T_driver = T_sens − T_EPS − T_aligning. Recommendation: add it to the online log as an ECU signal.</p>
+        <p>(e) threshold: The PRD has no default, and the example 0.60 Nm → hands-on only shows the threshold is below 0.6 Nm. Our fallback: propose a value and tune it on the false-rate scenario.</p>
+        <p>General: Thresholds: if unanswered by Mon 16 Nov we use PRD section 3 values and say so in the report. Real logs: we plan for synthetic data. ECU budget: without an answer we measure on a laptop, report it, and do not conclude pass.</p>
         <p>Priority if time runs short: the measured-inputs and ratio questions on the previous slide affect the design most.</p>
     </aside>
 </section>

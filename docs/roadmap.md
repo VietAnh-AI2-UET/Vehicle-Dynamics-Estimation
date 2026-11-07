@@ -59,7 +59,7 @@ Type: **R** = research, **D** = development.
 | Type | Task | Refs | Done when |
 | --- | --- | --- | --- |
 | R | Study ISO 4138 and ISO 7401 procedures, and what the scenarios must produce | FR-A1, FR-A2 | 1-page note on scenario definitions |
-| R | Identifiability of the nominal set: lateral data alone gives only ratios such as `Cf/m`, so the chosen design takes `m`, `lf`, `lr` as measured inputs (scales, axle weighing). Steering ratio is measured too (supplier data, turn plates / alignment rig). Write down the reasons, and what `Iz` needs when not measured | FR-A3, FR-A5, R8, R14 | Written analysis, reviewed with the mentor |
+| R | Identifiability of the nominal set: lateral data alone gives only ratios such as `Cf/m`, so the chosen design takes `m`, `lf`, `lr` as measured inputs (scales, axle weighing). Steering ratio `i_s` is measured too (supplier data, turn plates / alignment rig). Write down the reasons, and what `Iz` needs when not measured | FR-A3, FR-A5, R8, R14 | Written analysis, reviewed with the mentor |
 | D | Set up repo, config files, fixed seeds, and test layout | NFR Reproducibility | Fresh clone runs one command |
 | D | Start M10 simulator script with config + seed: single-track + Pacejka + roll DoF + banked road, with sensor noise and bias | FR-S1, FR-S5, R3, R13 | Straight and circle scenarios write CSV with reference data |
 
@@ -68,7 +68,7 @@ Type: **R** = research, **D** = development.
 | Type | Task | Refs | Done when |
 | --- | --- | --- | --- |
 | R | Literature survey: sideslip and bank estimation, EKF vs UKF | R5 | Draft comparison table with at least 3 references |
-| R | Observability analysis: what can and cannot be separated among bank, `β`, `Cf` error. Include `m` vs `Cf` and the `Iz/m` assumption, which shape AC-07 | FR-B6, R1 | Written analysis with state vector proposal |
+| R | Observability analysis: what can and cannot be separated among `φ_b`, `β`, `Cf` error. Include `m` vs `Cf` and the `Iz/m` assumption, which shape AC-07 | FR-B6, R1 | Written analysis with state vector proposal |
 | D | M2 bias removal at standstill and straight driving | FR-B3 | Unit test recovers an injected bias |
 | D | M3 EKF skeleton: `β`, `vy` on the linear bicycle model at 10 ms | FR-B1 | Runs on CSV from A's simulator script |
 
@@ -89,7 +89,7 @@ Type: **R** = research, **D** = development.
 | --- | --- | --- | --- |
 | D | Finish M10: step-steer, sine sweep, EPS hands-off tests, lane change, long straight, mixed drive. Write all files of PRD section 4.4 | FR-S1, FR-S3, FR-S4, FR-S5 | All scenarios run from config + seed, and the same config and seed give identical files |
 | D | Fault injection in the simulator script, with injection time, covering every fault in FR-S2 | FR-S2 | Each fault shows up in the written reference data |
-| D | M1 nominal identification: `K_us` from circle, model fit from step and sweep, measured `m`, `lf`, `lr`, steering ratio input | FR-A1 to FR-A3, FR-A5 | AC-01 checked on at least 1 vehicle |
+| D | M1 nominal identification: `K_us` from circle, model fit from step and sweep, measured `m`, `lf`, `lr`, `i_s` input | FR-A1 to FR-A3, FR-A5 | AC-01 checked on at least 1 vehicle |
 | D | M12 Log Loader: column check, time join on `t`, 10 ms check | FR-U2, FR-A5, AC-14, AC-15 | A missing required column, or a missing required row in the measured file, blocks the run with an error naming it, and an unknown `_ref` column warns |
 | D | UI loads files written by the simulator script: sidebars, Run, tabs (a) and (b) | FR-U1, FR-U2, FR-U3 | Run draws real plots and error tables |
 
@@ -97,7 +97,7 @@ Type: **R** = research, **D** = development.
 
 | Type | Task | Refs | Done when |
 | --- | --- | --- | --- |
-| D | Extend M3 with bank, grade, and bias of `r`, `a_x`, `a_y` | FR-B2, FR-B3 | AC-03 and AC-04 pass |
+| D | Extend M3 with `φ_b`, `θ_g`, `b_r`, `b_ax`, `b_ay` | FR-B2, FR-B3 | AC-03 and AC-04 pass |
 | D | Tune against step-steer and lane change | FR-B1 | AC-02 passes |
 | D | M5 excitation gate and `a_y_corr`, `r_corr` | FR-C1, FR-C4 | Gate matches the examples in `understand-task.md` |
 | R | Survey RLS with forgetting, dual KF, MHE, and choose the alternative to compare | FR-C6 | Short note with selection reason |
@@ -137,7 +137,7 @@ Type: **R** = research, **D** = development.
 | Both | D | Run the full AC checklist and record pass or fail with plots | AC-01 to AC-12, AC-14, AC-15 | Results table in repo |
 | B | D | Profile the estimator, confirm 10 ms cycle, report compute time | AC-11, R5 | Runtime in report |
 | B | D | P1 if time allows: observer blend, camera cross-check, σ output | FR-B4, FR-B5, FR-C5 | Merged by Wed |
-| A | D | P1 if time allows: fit quality, steering ratio consistency check, plot and table export, threshold inputs | FR-A4, FR-A6, FR-U6, FR-U5 | Merged by Wed |
+| A | D | P1 if time allows: fit quality, `i_s` consistency check, plot and table export, threshold inputs | FR-A4, FR-A6, FR-U6, FR-U5 | Merged by Wed |
 | A | D | README for the UI and the simulator script, one-command run, clean-machine test | NFR Usability | Works from a fresh clone |
 | B | R | Finalise reference table and traceability of each technique | AC-13 | 3–5 references compared |
 | Both | R | Technical proposal, rejected alternative, risks, model recommendation for L2 | FR-R1, AC-13 | Reviewed by Wed |
@@ -168,7 +168,7 @@ Type: **R** = research, **D** = development.
 | --- | --- | --- |
 | Simulator script is late, and blocks everyone, since the UI has no data without it (A, R13) | No circle scenario by Thu 12 Nov | Drop roll DoF until Week 2. Keep the frozen CSV file formats |
 | `m`, `lf`, `lr` not identifiable from lateral data alone (R14) | None: already handled in the design | Not a fallback: they are measured inputs from scales and axle weighing, not scored (FR-A5) |
-| Bank, `β`, `Cf` cannot be separated (R1) | AC-03 failing by Wed 18 Nov | Add camera `c0`, `c1` as a constraint (moves FR-B5 up to P0) and tighter priors |
+| `φ_b`, `β`, `Cf` cannot be separated (R1) | AC-03 failing by Wed 18 Nov | Add camera `c0`, `c1` as a constraint (moves FR-B5 up to P0) and tighter priors |
 | `m` and `Cf` cannot be separated online (R16, R17) | None: already handled in the design | Not a fallback: (c) adapts `Cf/m`, `Cr/m` and does not estimate `m`. Mentor confirmation is in the questions due Mon 9 Nov |
 | Week 3 overloaded for A | EPS not passing by Wed 25 Nov | Reduce (d) to a 1-mass model with Coulomb friction, and simplify the driver to one-point preview |
 | Thresholds or logs unanswered (R9) | No reply by Mon 16 Nov | Use PRD Section 3 values and synthetic data, and state this in the report |
