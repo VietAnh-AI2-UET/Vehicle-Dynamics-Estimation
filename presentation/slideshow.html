@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vehicle Dynamics Estimation</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+/* ===========================================
+   THEME
+   Engineering-paper look: off-white sheet, faint grid,
+   ink-navy text, one teal accent, one signal orange.
+   Change these to restyle the whole deck.
+   =========================================== */
+:root {
+    --stage-bg: #1b2230;
+    --slide-bg: #f6f4ee;
+    --ink: #15202e;
+    --ink-soft: #4a5566;
+    --ink-faint: #8a93a1;
+    --rule: #d9d5ca;
+    --grid: rgba(21, 32, 46, 0.045);
+    --accent: #0f7c7a;
+    --accent-soft: #dcecea;
+    --signal: #e0602a;
+    --card: #ffffff;
+
+    --font-display: 'Archivo', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+
+    --pad-x: 120px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* ===========================================
+   FIXED 16:9 STAGE (viewport-base.css, full)
+   =========================================== */
+html,
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--stage-bg, #000);
+}
+.deck-viewport {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: var(--stage-bg, #000);
+}
+.deck-stage {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    transform-origin: 0 0;
+    background: var(--slide-bg, #fff);
+}
+.slide {
+    position: absolute;
+    inset: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    display: block;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    background: var(--slide-bg, #fff);
+}
+.slide.active,
+.slide.visible {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 1;
+}
+img, video, canvas, svg { max-width: 100%; max-height: 100%; }
+.deck-controls {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    z-index: 1000;
+}
+@media print {
+    html, body { width: 1920px; height: auto; overflow: visible; background: #fff; }
+    .deck-viewport { position: static; overflow: visible; background: #fff; }
+    .deck-stage { position: static; width: auto; height: auto; transform: none !important; background: none; }
+    .slide {
+        position: relative;
+        display: block !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        width: 1920px;
+        height: 1080px;
+        break-after: page;
+        page-break-after: always;
+    }
+    .slide:last-child { break-after: auto; page-break-after: auto; }
+    .deck-controls { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.2s !important;
+    }
+}
+
+/* ===========================================
+   SHARED SLIDE CHROME
+   No transitions or animations anywhere: slides switch instantly.
+   =========================================== */
+.slide {
+    font-family: var(--font-display);
+    color: var(--ink);
+    background-color: var(--slide-bg);
+    background-image:
+        linear-gradient(var(--grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 48px 48px;
+}
+
+/* Thin accent bar on the left edge of every content slide */
+.slide::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 14px;
+    background: var(--accent);
+}
+
+/* Section header: mono index + title + rule */
+.head {
+    position: absolute;
+    left: var(--pad-x);
+    right: var(--pad-x);
+    top: 96px;
+}
+.head .idx {
+    font-family: var(--font-mono);
+    font-size: 24px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+}
+.head h2 {
+    margin-top: 14px;
+    font-size: 84px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1;
+}
+.head::after {
+    content: '';
+    display: block;
+    margin-top: 36px;
+    height: 2px;
+    background: var(--ink);
+}
+
+/* Footer: deck name left, page number right */
+.foot {
+    position: absolute;
+    left: var(--pad-x);
+    right: var(--pad-x);
+    bottom: 52px;
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 20px;
+    color: var(--ink-faint);
+    letter-spacing: 0.06em;
+}
+
+.body {
+    position: absolute;
+    left: var(--pad-x);
+    right: var(--pad-x);
+    top: 330px;
+    bottom: 130px;
+}
+
+.mono { font-family: var(--font-mono); }
+
+/* ===========================================
+   SLIDE 1: TITLE
+   =========================================== */
+.title-slide { background-color: var(--ink); }
+.title-slide { background-image:
+    linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+}
+.title-slide::before { width: 14px; }
+.title-slide .tag {
+    position: absolute;
+    left: var(--pad-x);
+    top: 120px;
+    font-family: var(--font-mono);
+    font-size: 26px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #7fc8c4;
+}
+.title-slide h1 {
+    position: absolute;
+    left: var(--pad-x);
+    top: 250px;
+    font-size: 168px;
+    font-weight: 800;
+    line-height: 0.94;
+    letter-spacing: -0.035em;
+    color: #f6f4ee;
+}
+.title-slide h1 span { color: #7fc8c4; }
+.title-slide .sub {
+    position: absolute;
+    left: var(--pad-x);
+    top: 800px;
+    font-size: 36px;
+    color: #b7bfcb;
+    font-weight: 400;
+}
+.title-slide .foot { color: #6f7b8c; }
+
+/* Decorative vehicle top-view + velocity vectors on the right */
+.title-slide .glyph {
+    position: absolute;
+    right: 140px;
+    top: 200px;
+    width: 520px;
+    height: 640px;
+}
+
+/* ===========================================
+   SLIDE 2: PROBLEM STATEMENT (4-step chain)
+   =========================================== */
+.chain {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 56px;
+    height: 100%;
+    align-items: stretch;
+    padding-top: 30px;
+}
+.step {
+    position: relative;
+    background: var(--card);
+    border: 2px solid var(--ink);
+    padding: 44px 40px;
+    display: flex;
+    flex-direction: column;
+}
+.step .n {
+    font-family: var(--font-mono);
+    font-size: 22px;
+    color: var(--ink-faint);
+    letter-spacing: 0.1em;
+}
+.step .k {
+    margin-top: 28px;
+    font-size: 30px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--accent);
+}
+.step p {
+    margin-top: 22px;
+    font-size: 38px;
+    line-height: 1.25;
+    font-weight: 500;
+}
+/* Arrow between steps */
+.step:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    right: -46px;
+    top: 50%;
+    width: 36px; height: 36px;
+    border-top: 4px solid var(--ink);
+    border-right: 4px solid var(--ink);
+    transform: translateY(-50%) rotate(45deg);
+    transform-origin: center;
+}
+.step.no { border-color: var(--signal); }
+.step.no .k { color: var(--signal); }
+.step.goal { background: var(--ink); color: #f6f4ee; }
+.step.goal .k { color: #7fc8c4; }
+.step.goal .n { color: #8a93a1; }
+
+/* ===========================================
+   SLIDE 3: PARAMETER CATEGORIES
+   =========================================== */
+.params-top {
+    display: flex;
+    align-items: baseline;
+    gap: 28px;
+    margin-bottom: 44px;
+}
+.params-top .big {
+    font-size: 120px;
+    font-weight: 800;
+    line-height: 0.8;
+    color: var(--accent);
+    letter-spacing: -0.03em;
+}
+.params-top .lbl { font-size: 38px; font-weight: 500; color: var(--ink-soft); }
+.params-top .lbl b { color: var(--ink); font-weight: 700; }
+
+.cats {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 24px;
+    height: 430px;
+}
+.cat {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-top: 8px solid var(--accent);
+    padding: 34px 30px;
+    display: flex;
+    flex-direction: column;
+}
+.cat .tick {
+    font-family: var(--font-mono);
+    font-size: 20px;
+    color: var(--ink-faint);
+    letter-spacing: 0.08em;
+}
+.cat h3 {
+    margin-top: 14px;
+    font-size: 40px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+}
+.cat p {
+    margin-top: 18px;
+    font-size: 26px;
+    line-height: 1.38;
+    color: var(--ink-soft);
+}
+.cat .rate {
+    margin-top: auto;
+    font-family: var(--font-mono);
+    font-size: 19px;
+    color: var(--accent);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.cat:nth-child(2) { border-top-color: var(--signal); }
+.cat:nth-child(2) .rate { color: var(--signal); }
+
+/* ===========================================
+   SLIDE 4: SYSTEM PIPELINE (image)
+   Click the diagram to zoom it to full window.
+   =========================================== */
+.pipe-frame {
+    position: absolute;
+    left: 0; right: 0; top: 60px;
+    background: #fff;
+    border: 1px solid var(--rule);
+    box-shadow: 0 18px 50px rgba(21, 32, 46, 0.10);
+    padding: 36px;
+    cursor: zoom-in;
+}
+.pipe-frame img { display: block; width: 100%; height: auto; }
+.pipe-hint {
+    position: absolute;
+    left: 0; bottom: 0;
+    font-family: var(--font-mono);
+    font-size: 22px;
+    color: var(--ink-faint);
+}
+
+/* Full-window zoom overlay (outside the stage, no animation) */
+.zoom {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background: rgba(246, 244, 238, 0.98);
+    display: none;
+    overflow: auto;
+    cursor: zoom-out;
+}
+.zoom.open { display: block; }
+.zoom img { display: block; width: 180vw; max-width: none; max-height: none; margin: 4vh 2vw; }
+
+/* ===========================================
+   SLIDE 5: INPUT FIELD
+   =========================================== */
+.files {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 36px;
+}
+.file {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    padding: 30px 36px;
+}
+.file .icon {
+    flex: none;
+    width: 72px; height: 88px;
+    border: 3px solid var(--ink);
+    position: relative;
+    font-family: var(--font-mono);
+    font-size: 17px;
+    font-weight: 600;
+    display: flex; align-items: flex-end; justify-content: center;
+    padding-bottom: 10px;
+}
+.file .icon::before {
+    content: '';
+    position: absolute;
+    right: -3px; top: -3px;
+    width: 22px; height: 22px;
+    background: var(--slide-bg);
+    border-left: 3px solid var(--ink);
+    border-bottom: 3px solid var(--ink);
+}
+.file .name { font-family: var(--font-mono); font-size: 30px; font-weight: 600; }
+.file .desc { margin-top: 8px; font-size: 26px; color: var(--ink-soft); }
+.file.gt .icon { border-color: var(--accent); color: var(--accent); }
+.file.gt .icon::before { border-color: var(--accent); }
+
+.csv {
+    margin-top: 56px;
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--card);
+    font-size: 28px;
+}
+.csv th, .csv td {
+    border: 1px solid var(--rule);
+    padding: 22px 28px;
+    text-align: left;
+}
+.csv thead th {
+    background: var(--ink);
+    color: #f6f4ee;
+    font-weight: 600;
+    border-color: #2e3a4b;
+}
+.csv thead th.diag {
+    position: relative;
+    width: 220px;
+    height: 96px;
+    background: var(--ink)
+        linear-gradient(to top right, transparent calc(50% - 1px), #5d6b7e, transparent calc(50% + 1px));
+    font-family: var(--font-mono);
+    font-size: 20px;
+    font-weight: 500;
+}
+.diag .r { position: absolute; right: 18px; top: 12px; }
+.diag .l { position: absolute; left: 18px; bottom: 12px; }
+.csv td:first-child { font-family: var(--font-mono); font-weight: 600; color: var(--accent); }
+.csv td { color: var(--ink-faint); font-family: var(--font-mono); }
+.csv th.count { color: #7fc8c4; font-family: var(--font-mono); }
+
+/* ===========================================
+   SLIDE 6: ROADMAP (milestone timeline)
+   =========================================== */
+.timeline {
+    position: relative;
+    height: 100%;
+    top: 90px;
+}
+.timeline .axis {
+    position: absolute;
+    left: 0; right: 0;
+    top: 148px;
+    height: 4px;
+    background: var(--ink);
+}
+.ms {
+    position: absolute;
+    top: 0;
+    width: 300px;
+}
+.ms .date {
+    font-family: var(--font-mono);
+    font-size: 24px;
+    color: var(--ink-soft);
+    letter-spacing: 0.04em;
+}
+.ms .code {
+    margin-top: 6px;
+    font-size: 56px;
+    font-weight: 800;
+    color: var(--accent);
+}
+.ms .dot {
+    position: absolute;
+    left: 0; top: 136px;
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: var(--slide-bg);
+    border: 5px solid var(--ink);
+}
+.ms h4 {
+    margin-top: 110px;
+    font-size: 34px;
+    font-weight: 700;
+}
+.ms p {
+    margin-top: 14px;
+    font-size: 24px;
+    line-height: 1.4;
+    color: var(--ink-soft);
+}
+.ms.done .dot { background: var(--accent); border-color: var(--accent); }
+.ms.final .dot { background: var(--signal); border-color: var(--signal); }
+.ms.final .code { color: var(--signal); }
+
+/* ===========================================
+   SLIDE 7: OWNERSHIP (Member A vs Member B)
+   =========================================== */
+.owners {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 48px;
+}
+.owner {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-top: 8px solid var(--accent);
+    padding: 36px 44px;
+}
+.owner.b { border-top-color: var(--signal); }
+.owner .who {
+    display: flex;
+    align-items: baseline;
+    gap: 20px;
+}
+.owner .who b {
+    font-size: 54px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+.owner .who span { font-size: 28px; color: var(--ink-soft); }
+.owner dl {
+    margin-top: 28px;
+    display: grid;
+    grid-template-columns: 170px 1fr;
+    row-gap: 22px;
+    font-size: 25px;
+    line-height: 1.4;
+}
+.owner dt {
+    font-family: var(--font-mono);
+    font-size: 19px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    padding-top: 5px;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 10px; }
+.chip {
+    font-family: var(--font-mono);
+    font-size: 19px;
+    padding: 4px 12px;
+    background: var(--accent-soft);
+    color: var(--ink);
+}
+.owner.b .chip { background: #fbe4d9; }
+.shared {
+    margin-top: 32px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    font-size: 25px;
+    color: var(--ink-soft);
+}
+.shared .k {
+    font-family: var(--font-mono);
+    font-size: 19px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #f6f4ee;
+    background: var(--ink);
+    padding: 6px 14px;
+}
+
+/* ===========================================
+   SLIDES 8–9: PER-MEMBER WEEKLY PLAN
+   Five columns (Day 0 → Week 4), one task per row.
+   R = research, D = development.
+   =========================================== */
+.weeks {
+    display: grid;
+    grid-template-columns: 0.8fr 1fr 1fr 1fr 1fr;
+    gap: 20px;
+    height: 100%;
+}
+.wk {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    display: flex;
+    flex-direction: column;
+}
+.wk header {
+    padding: 18px 22px 16px;
+    border-bottom: 2px solid var(--ink);
+}
+.wk header .w {
+    font-size: 28px;
+    font-weight: 800;
+}
+.wk header .d {
+    margin-top: 2px;
+    font-family: var(--font-mono);
+    font-size: 18px;
+    color: var(--ink-faint);
+}
+.wk ul {
+    list-style: none;
+    padding: 14px 22px 0;
+}
+.wk li {
+    position: relative;
+    padding: 9px 0 9px 42px;
+    font-size: 22px;
+    line-height: 1.32;
+    border-bottom: 1px dashed var(--rule);
+}
+.wk li:last-child { border-bottom: none; }
+.wk li::before {
+    position: absolute;
+    left: 0; top: 11px;
+    width: 28px;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 600;
+    padding: 1px 0;
+}
+.wk li.r::before { content: 'R'; color: var(--accent); border: 1.5px solid var(--accent); }
+.wk li.d::before { content: 'D'; color: #f6f4ee; background: var(--ink); border: 1.5px solid var(--ink); }
+.wk .hand {
+    margin: auto 14px 14px;
+    padding: 10px 14px;
+    font-size: 19px;
+    line-height: 1.3;
+    color: var(--signal);
+    border: 1.5px solid var(--signal);
+    background: #fdf1eb;
+}
+.wk .hand b { font-family: var(--font-mono); font-weight: 600; }
+.wk.freeze header { border-bottom-color: var(--signal); }
+.legend-rd {
+    position: absolute;
+    right: 0; top: -58px;
+    display: flex;
+    gap: 28px;
+    font-family: var(--font-mono);
+    font-size: 19px;
+    color: var(--ink-soft);
+}
+.legend-rd span::before {
+    display: inline-block;
+    width: 26px;
+    margin-right: 10px;
+    text-align: center;
+    font-weight: 600;
+    font-size: 15px;
+}
+.legend-rd .r::before { content: 'R'; color: var(--accent); border: 1.5px solid var(--accent); }
+.legend-rd .d::before { content: 'D'; color: #f6f4ee; background: var(--ink); border: 1.5px solid var(--ink); }
+
+/* ===========================================
+   PRESENTER CHROME (outside the stage)
+   =========================================== */
+.progress {
+    position: fixed;
+    left: 0; bottom: 0;
+    height: 4px;
+    background: var(--accent);
+    z-index: 1000;
+}
+</style>
+</head>
+<body>
+<div class="deck-viewport">
+<main class="deck-stage" id="deckStage">
+
+    <!-- ===== 1. TITLE ===== -->
+    <section class="slide title-slide active">
+        <div class="tag">Lateral control · Estimation module</div>
+        <h1>Vehicle<br>Dynamics<br><span>Estimation</span></h1>
+        <div class="sub">Estimating the parameters a lateral controller needs but cannot measure</div>
+
+        <!-- Top-down car with velocity & slip-angle vectors -->
+        <svg class="glyph" viewBox="0 0 520 640" fill="none" aria-hidden="true">
+            <g stroke="#3a4759" stroke-width="2">
+                <line x1="260" y1="20" x2="260" y2="620" stroke-dasharray="6 10"/>
+            </g>
+            <g transform="rotate(-12 260 330)">
+                <rect x="170" y="150" width="180" height="360" rx="44" stroke="#f6f4ee" stroke-width="5"/>
+                <rect x="140" y="200" width="22" height="74" rx="6" fill="#f6f4ee"/>
+                <rect x="358" y="200" width="22" height="74" rx="6" fill="#f6f4ee"/>
+                <rect x="140" y="390" width="22" height="74" rx="6" fill="#f6f4ee"/>
+                <rect x="358" y="390" width="22" height="74" rx="6" fill="#f6f4ee"/>
+                <circle cx="260" cy="330" r="9" fill="#7fc8c4"/>
+                <line x1="260" y1="330" x2="260" y2="80" stroke="#6f7b8c" stroke-width="3" stroke-dasharray="8 8"/>
+            </g>
+            <line x1="260" y1="330" x2="380" y2="105" stroke="#e0602a" stroke-width="5"/>
+            <path d="M380 105 l-24 8 l14 14 z" fill="#e0602a"/>
+            <path d="M226 170 A 165 165 0 0 1 330 180" stroke="#7fc8c4" stroke-width="3"/>
+            <text x="300" y="150" fill="#7fc8c4" font-family="IBM Plex Mono" font-size="30">β</text>
+            <text x="392" y="100" fill="#e0602a" font-family="IBM Plex Mono" font-size="26">v</text>
+        </svg>
+
+        <div class="foot"><span>VDE</span><span>2026</span></div>
+    </section>
+
+    <!-- ===== 2. PROBLEM STATEMENT ===== -->
+    <section class="slide">
+        <div class="head"><div class="idx">01 — Context</div><h2>Problem statement</h2></div>
+        <div class="body">
+            <div class="chain">
+                <div class="step">
+                    <div class="n">01</div>
+                    <div class="k">Need</div>
+                    <p>The lateral control module needs parameters to make decisions</p>
+                </div>
+                <div class="step">
+                    <div class="n">02</div>
+                    <div class="k">Measured</div>
+                    <p>Some of them can be recorded by sensors on the ego car</p>
+                </div>
+                <div class="step no">
+                    <div class="n">03</div>
+                    <div class="k">Not measured</div>
+                    <p>…but some of them cannot</p>
+                </div>
+                <div class="step goal">
+                    <div class="n">04</div>
+                    <div class="k">Goal</div>
+                    <p>Build a system / module to compute and estimate them</p>
+                </div>
+            </div>
+        </div>
+        <div class="foot"><span>Vehicle Dynamics Estimation</span><span>02 / 09</span></div>
+    </section>
+
+    <!-- ===== 3. PARAMETERS TO ESTIMATE ===== -->
+    <section class="slide">
+        <div class="head"><div class="idx">02 — Scope</div><h2>What params do we have to estimate</h2></div>
+        <div class="body">
+            <div class="params-top">
+                <div class="big">35</div>
+                <div class="lbl">parameters, split into <b>5 categories</b></div>
+            </div>
+            <div class="cats">
+                <div class="cat">
+                    <div class="tick">A</div>
+                    <h3>Nominal</h3>
+                    <p>Characteristic quantities of the vehicle as manufactured</p>
+                    <div class="rate">Fixed</div>
+                </div>
+                <div class="cat">
+                    <div class="tick">B</div>
+                    <h3>State</h3>
+                    <p>Current motion state of the vehicle</p>
+                    <div class="rate">Changes every few ms</div>
+                </div>
+                <div class="cat">
+                    <div class="tick">C</div>
+                    <h3>Slow</h3>
+                    <p>Current physical condition of the vehicle</p>
+                    <div class="rate">Changes, but not in ms</div>
+                </div>
+                <div class="cat">
+                    <div class="tick">D</div>
+                    <h3>EPS</h3>
+                    <p>Electric power steering: how the column and motor respond to torque and commands</p>
+                    <div class="rate">Steering system</div>
+                </div>
+                <div class="cat">
+                    <div class="tick">E</div>
+                    <h3>Driver</h3>
+                    <p>How a human driver steers and reacts, plus the torque applied right now</p>
+                    <div class="rate">Human in the loop</div>
+                </div>
+            </div>
+        </div>
+        <div class="foot"><span>Vehicle Dynamics Estimation</span><span>03 / 09</span></div>
+    </section>
+
+    <!-- ===== 4. SYSTEM PIPELINE ===== -->
+    <section class="slide">
+        <div class="head"><div class="idx">03 — Architecture</div><h2>System pipeline</h2></div>
+        <div class="body">
+            <div class="pipe-frame" id="pipeFrame">
+                <img src="../docs/VDE-pipeline.png" alt="VDE system pipeline: data sources, log loader, offline identification, online estimator at 10 ms, L2 lateral controller">
+            </div>
+            <div class="pipe-hint">Click diagram to zoom</div>
+        </div>
+        <div class="foot"><span>Vehicle Dynamics Estimation</span><span>04 / 09</span></div>
+    </section>
+
+    <!-- ===== 5. INPUT FIELD ===== -->
+    <section class="slide">
+        <div class="head"><div class="idx">04 — Data</div><h2>Input field <span style="font-weight:500;color:var(--ink-faint)">(expected)</span></h2></div>
+        <div class="body">
+            <div class="files">
+                <div class="file">
+                    <div class="icon">CSV</div>
+                    <div>
+                        <div class="name">ego-sensors-log</div>
+                        <div class="desc">All ego-car sensor signals over time</div>
+                    </div>
+                </div>
+                <div class="file gt">
+                    <div class="icon">CSV</div>
+                    <div>
+                        <div class="name">gt-sensors-log</div>
+                        <div class="desc">All ground-truth signals over time</div>
+                    </div>
+                </div>
+            </div>
+            <table class="csv">
+                <thead>
+                    <tr>
+                        <th class="diag"><span class="r">Sensor</span><span class="l">t</span></th>
+                        <th>Vehicle speed</th>
+                        <th>Front left wheel speed</th>
+                        <th>…</th>
+                        <th class="count">×42</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td>10 ms</td><td>…</td><td>…</td><td>…</td><td>…</td></tr>
+                    <tr><td>20 ms</td><td>…</td><td>…</td><td>…</td><td>…</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="foot"><span>Vehicle Dynamics Estimation</span><span>05 / 09</span></div>
+    </section>
+
+    <!-- ===== 6. ROADMAP ===== -->
+    <section class="slide">
+        <div class="head"><div class="idx">05 — Plan</div><h2>Roadmap</h2></div>
+        <div class="body">
+            <div class="timeline">
+                <div class="axis"></div>
+                <div class="ms done" style="left:0">
+                    <div class="date">Fri 6 Nov</div><div class="code">M0</div><div class="dot"></div>
+                    <h4>UI mock</h4>
+                    <p>Screens and button behaviour agreed</p>
+                </div>
+                <div class="ms" style="left:350px">
+                    <div class="date">Fri 13 Nov</div><div class="code">M1</div><div class="dot"></div>
+                    <h4>Foundation</h4>
+                    <p>Simulator writes straight + circle scenarios; EKF skeleton runs on them</p>
+                </div>
+                <div class="ms" style="left:700px">
+                    <div class="date">Fri 20 Nov</div><div class="code">M2</div><div class="dot"></div>
+                    <h4>Core estimation</h4>
+                    <p>All scenarios and faults run; state estimation passes; nominal set produced</p>
+                </div>
+                <div class="ms" style="left:1050px">
+                    <div class="date">Fri 27 Nov</div><div class="code">M3</div><div class="dot"></div>
+                    <h4>P0 freeze</h4>
+                    <p>Features (a)–(e) work end to end in the UI</p>
+                </div>
+                <div class="ms final" style="left:1400px">
+                    <div class="date">Fri 4 Dec</div><div class="code">M4</div><div class="dot"></div>
+                    <h4>Delivery</h4>
+                    <p>All acceptance criteria checked and reported; presentation given</p>
+                </div>
+            </div>
+        </div>
+        <div class="foot"><span>Vehicle Dynamics Estimation</span><span>06 / 09</span></div>
+    </section>
+
+    <!-- ===== 7. OWNERSHIP ===== -->
+    <section class="slide">
+        <div class="head"><div class="idx">05 — Plan</div><h2>Who owns what</h2></div>
+        <div class="body">
+            <div class="owners">
+                <div class="owner">
+                    <div class="who"><b>Member A</b><span>Simulation, offline, UI</span></div>
+                    <dl>
+                        <dt>Focus</dt>
+                        <dd>Simulator script, offline identification, driver model, UI and log loading</dd>
+                        <dt>Modules</dt>
+                        <dd class="chips">
+                            <span class="chip">M1 Offline Identifier</span><span class="chip">M7 EPS Model</span>
+                            <span class="chip">M8 Driver Model</span><span class="chip">M10 Simulator</span>
+                            <span class="chip">M11 UI</span><span class="chip">M12 Log Loader</span>
+                        </dd>
+                        <dt>Features</dt>
+                        <dd>(a) Nominal · (d) EPS · (e) Driver, simulation side</dd>
+                    </dl>
+                </div>
+                <div class="owner b">
+                    <div class="who"><b>Member B</b><span>Online estimation</span></div>
+                    <dl>
+                        <dt>Focus</dt>
+                        <dd>Everything that runs online in the 10 ms estimator loop</dd>
+                        <dt>Modules</dt>
+                        <dd class="chips">
+                            <span class="chip">M2 Bias Removal</span><span class="chip">M3 State Estimator</span>
+                            <span class="chip">M4 Observer Blend</span><span class="chip">M5 Excitation Gate</span>
+                            <span class="chip">M6 Slow Param Adapter</span><span class="chip">M9 Driver Torque</span>
+                        </dd>
+                        <dt>Features</dt>
+                        <dd>(b) State · (c) Slow params · (e) Driver, online side</dd>
+                    </dl>
+                </div>
+            </div>
+            <div class="shared">
+                <span class="k">Shared</span>
+                CSV formats · mentor questions · technical proposal · model recommendation · presentation · cross code review
+            </div>
+        </div>
+        <div class="foot"><span>Vehicle Dynamics Estimation</span><span>07 / 09</span></div>
+    </section>
+
+    <!-- ===== 8. MEMBER A: WEEKLY PLAN ===== -->
+    <section class="slide">
+        <div class="head"><div class="idx">05 — Plan · Member A</div><h2>Member A: simulation, offline &amp; UI</h2></div>
+        <div class="body">
+            <div class="legend-rd"><span class="r">Research</span><span class="d">Development</span></div>
+            <div class="weeks">
+                <div class="wk">
+                    <header><div class="w">Day 0</div><div class="d">Fri 6 Nov · M0</div></header>
+                    <ul>
+                        <li class="d">Static UI mock: all 5 tabs, sidebars, Run flows clickable</li>
+                    </ul>
+                </div>
+                <div class="wk">
+                    <header><div class="w">Week 1</div><div class="d">9–13 Nov · M1</div></header>
+                    <ul>
+                        <li class="r">ISO 4138 / 7401 test procedures → scenario note</li>
+                        <li class="r">Nominal identifiability: which params must be measured</li>
+                        <li class="d">Repo, config files, fixed seeds, test layout</li>
+                        <li class="d">Start M10 simulator: straight + circle scenarios to CSV</li>
+                    </ul>
+                </div>
+                <div class="wk">
+                    <header><div class="w">Week 2</div><div class="d">16–20 Nov · M2</div></header>
+                    <ul>
+                        <li class="d">Finish M10: all scenarios, reproducible from config + seed</li>
+                        <li class="d">Fault injection in the simulator</li>
+                        <li class="d">M1 nominal identification (K<sub>us</sub>, model fit)</li>
+                        <li class="d">M12 Log Loader + UI tabs (a), (b)</li>
+                    </ul>
+                    <div class="hand"><b>→ B</b> fault files by Wed 18 Nov</div>
+                </div>
+                <div class="wk freeze">
+                    <header><div class="w">Week 3</div><div class="d">23–27 Nov · M3 freeze</div></header>
+                    <ul>
+                        <li class="r">Column, friction &amp; driver model choice</li>
+                        <li class="d">M7 EPS model + identification</li>
+                        <li class="d">M8 preview driver model</li>
+                        <li class="d">Closed loop in simulator; UI tabs (c), (d), (e)</li>
+                    </ul>
+                    <div class="hand"><b>→ B</b> T<sub>EPS</sub>, T<sub>aligning</sub> by Mon 23 Nov</div>
+                </div>
+                <div class="wk">
+                    <header><div class="w">Week 4</div><div class="d">30 Nov–4 Dec · M4</div></header>
+                    <ul>
+                        <li class="d">Run AC checklist with plots (with B)</li>
+                        <li class="d">P1 if time: fit quality, i<sub>s</sub> check, exports</li>
+                        <li class="d">README, one-command run, clean-machine test</li>
+                        <li class="d">Proposal, slides, rehearse, demo</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        <div class="foot"><span>Vehicle Dynamics Estimation</span><span>08 / 09</span></div>
+    </section>
+
+    <!-- ===== 9. MEMBER B: WEEKLY PLAN ===== -->
+    <section class="slide">
+        <div class="head"><div class="idx">05 — Plan · Member B</div><h2>Member B: online estimation</h2></div>
+        <div class="body">
+            <div class="legend-rd"><span class="r">Research</span><span class="d">Development</span></div>
+            <div class="weeks">
+                <div class="wk">
+                    <header><div class="w">Day 0</div><div class="d">Fri 6 Nov · M0</div></header>
+                    <ul>
+                        <li class="r">Read PRD, review the UI mock, list and agree gaps with A</li>
+                    </ul>
+                </div>
+                <div class="wk">
+                    <header><div class="w">Week 1</div><div class="d">9–13 Nov · M1</div></header>
+                    <ul>
+                        <li class="r">Survey sideslip &amp; bank estimation, EKF vs UKF</li>
+                        <li class="r">Observability: what can be separated among φ<sub>b</sub>, β, C<sub>f</sub></li>
+                        <li class="d">M2 bias removal at standstill / straight</li>
+                        <li class="d">M3 EKF skeleton: β, v<sub>y</sub> at 10 ms</li>
+                    </ul>
+                </div>
+                <div class="wk">
+                    <header><div class="w">Week 2</div><div class="d">16–20 Nov · M2</div></header>
+                    <ul>
+                        <li class="d">Extend M3: bank, grade, sensor biases</li>
+                        <li class="d">Tune on step-steer &amp; lane change</li>
+                        <li class="d">M5 excitation gate</li>
+                        <li class="r">RLS vs dual KF vs MHE → pick alternative</li>
+                        <li class="d">Start M6 RLS for C<sub>f</sub>/m, C<sub>r</sub>/m</li>
+                    </ul>
+                    <div class="hand"><b>← A</b> fault files by Wed 18 Nov</div>
+                </div>
+                <div class="wk freeze">
+                    <header><div class="w">Week 3</div><div class="d">23–27 Nov · M3 freeze</div></header>
+                    <ul>
+                        <li class="d">Finish M6: freeze when gate closed, bounds, reset</li>
+                        <li class="d">Implement alternative &amp; compare</li>
+                        <li class="d">M9 T<sub>driver</sub> + hands-on detection</li>
+                        <li class="d">Validity flag, fallback to nominal</li>
+                    </ul>
+                    <div class="hand"><b>← A</b> T<sub>EPS</sub>, T<sub>aligning</sub> by Mon 23 Nov</div>
+                </div>
+                <div class="wk">
+                    <header><div class="w">Week 4</div><div class="d">30 Nov–4 Dec · M4</div></header>
+                    <ul>
+                        <li class="d">Run AC checklist with plots (with A)</li>
+                        <li class="d">Profile estimator, confirm 10 ms cycle</li>
+                        <li class="d">P1 if time: observer blend, camera, σ</li>
+                        <li class="r">Final reference table; proposal, slides, demo</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        <div class="foot"><span>Vehicle Dynamics Estimation</span><span>09 / 09</span></div>
+    </section>
+
+</main>
+</div>
+
+<!-- Zoomed pipeline view (outside the scaled stage) -->
+<div class="zoom" id="zoom"><img src="../docs/VDE-pipeline.png" alt=""></div>
+<div class="progress" id="progress"></div>
+
+<script>
+/* ===========================================
+   SLIDE CONTROLLER
+   Instant slide switching (no transition effects).
+   Keys: → ↓ Space PgDn next · ← ↑ PgUp prev · Home/End · F fullscreen
+   =========================================== */
+class SlidePresentation {
+    constructor() {
+        this.slides = document.querySelectorAll('.slide');
+        this.stage = document.getElementById('deckStage');
+        this.progress = document.getElementById('progress');
+        this.zoom = document.getElementById('zoom');
+        this.current = 0;
+        this.setupStageScale();
+        this.setupKeyboardNav();
+        this.setupTouchNav();
+        this.setupZoom();
+        const fromHash = parseInt(location.hash.slice(1), 10);
+        this.show(Number.isFinite(fromHash) ? fromHash - 1 : 0);
+    }
+
+    setupStageScale() {
+        const scale = () => {
+            const f = Math.min(innerWidth / 1920, innerHeight / 1080);
+            const x = (innerWidth - 1920 * f) / 2;
+            const y = (innerHeight - 1080 * f) / 2;
+            this.stage.style.transform = `translate(${x}px, ${y}px) scale(${f})`;
+        };
+        scale();
+        addEventListener('resize', scale);
+    }
+
+    setupKeyboardNav() {
+        document.addEventListener('keydown', (e) => {
+            if (this.zoom.classList.contains('open')) {
+                if (e.key === 'Escape' || e.key === 'z') this.zoom.classList.remove('open');
+                return;
+            }
+            if (['ArrowRight', 'ArrowDown', ' ', 'PageDown'].includes(e.key)) { e.preventDefault(); this.show(this.current + 1); }
+            else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); this.show(this.current - 1); }
+            else if (e.key === 'Home') this.show(0);
+            else if (e.key === 'End') this.show(this.slides.length - 1);
+            else if (e.key === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+        });
+    }
+
+    setupTouchNav() {
+        let startX = null;
+        addEventListener('touchstart', (e) => { startX = e.touches[0].clientX; }, { passive: true });
+        addEventListener('touchend', (e) => {
+            if (startX === null || this.zoom.classList.contains('open')) return;
+            const dx = e.changedTouches[0].clientX - startX;
+            if (Math.abs(dx) > 50) this.show(this.current + (dx < 0 ? 1 : -1));
+            startX = null;
+        });
+    }
+
+    setupZoom() {
+        document.getElementById('pipeFrame').addEventListener('click', () => this.zoom.classList.add('open'));
+        this.zoom.addEventListener('click', () => this.zoom.classList.remove('open'));
+    }
+
+    show(i) {
+        this.current = Math.max(0, Math.min(i, this.slides.length - 1));
+        this.slides.forEach((s, n) => {
+            s.classList.toggle('active', n === this.current);
+            s.classList.toggle('visible', n === this.current);
+        });
+        this.progress.style.width = `${((this.current + 1) / this.slides.length) * 100}%`;
+        history.replaceState(null, '', `#${this.current + 1}`);
+    }
+}
+
+new SlidePresentation();
+</script>
+</body>
+</html>
