@@ -163,6 +163,22 @@ button:focus-visible {
 
 .group > .hint { margin-bottom: 8px; }
 
+/* One test = ego log + optional gt log */
+.pair {
+  margin-bottom: 10px;
+  padding: 8px 10px 2px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.pair-title {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .start-line {
   margin-bottom: 6px;
   color: var(--muted);
@@ -395,6 +411,19 @@ button.btn {
 
 .seg-wide { max-width: 420px; margin-bottom: 14px; }
 
+/* Missing-data notices (FR-U11, FR-U12): part of the product, always shown in the mock */
+.notice {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--amber);
+  border-radius: var(--radius);
+  font-size: 12.5px;
+}
+
+.notice b { color: var(--amber); font-weight: 600; }
+
 .file-card {
   margin-bottom: 12px;
   padding: 12px;
@@ -470,6 +499,7 @@ button.btn {
 .key.error::before { border-top-color: var(--fail); }
 .key.alt::before { border-top-color: var(--amber); }
 .key.alt2::before { border-top-color: #8fa8ff; }
+.key.base::before { border-top: 2px dashed var(--muted); }
 .key.band::before { height: 9px; background: rgba(43, 179, 168, 0.25); border: 0; }
 .key.gate::before { height: 9px; background: rgba(231, 182, 92, 0.25); border: 0; }
 
@@ -511,6 +541,7 @@ button.btn {
 
 .table-card {
   overflow-x: auto;
+  margin-bottom: 10px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -570,6 +601,18 @@ td:first-child { white-space: normal; min-width: 170px; }
 .dot.pass { background: var(--pass); }
 .dot.fail { background: var(--fail); }
 .dot.none { background: var(--muted); }
+.dot.approx { background: var(--amber); }
+
+.tier-hint {
+  margin: 4px 2px 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+/* Status after Run depends on the row's tier */
+.approx { --done: "Value only"; }
+.noref { --done: "Estimate only"; }
+.base { --done: "Not scored"; }
 .dot.measured { background: var(--teal); }
 
 /* ---------- Behaviour notes (off by default) ---------- */
@@ -615,7 +658,7 @@ td:first-child { white-space: normal; min-width: 170px; }
 #run-d-done:checked ~ .app #panel-d .chip::before,
 #run-o-done:checked ~ .app #panel-b .chip::before,
 #run-o-done:checked ~ .app #panel-c .chip::before,
-#run-o-done:checked ~ .app #sub-online .chip::before { content: "Pass / Fail / No reference"; }
+#run-o-done:checked ~ .app #sub-online .chip::before { content: var(--done, "Pass / Fail"); }
 
 #run-a-done:checked ~ .app #panel-a .plot-area::after,
 #run-d-done:checked ~ .app #panel-d .plot-area::after,
@@ -631,7 +674,7 @@ td:first-child { white-space: normal; min-width: 170px; }
 
 /* Closed-loop view follows its own file input, not Run online */
 #sub-closed:has(input:valid) .plot-area::after { content: "Result plot draws here"; }
-#sub-closed:has(input:valid) .chip::before { content: "Pass / Fail / No reference"; }
+#sub-closed:has(input:valid) .chip::before { content: "Pass / Fail"; }
 #e-closed:checked ~ .app #panel-e:has(#sub-closed input:valid) .export { opacity: 1; pointer-events: auto; }
 
 /* Measured rows in tab (a) show the uploaded value and are not scored */

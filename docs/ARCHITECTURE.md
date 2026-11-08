@@ -33,7 +33,6 @@ IDs come from PRD section 4.2. Only the M11 mock exists.
 | M9 Driver Torque Estimator | Estimate `T_driver` and hands-on state | (e) | Planned |
 
 - **Earlier M12 code:** a first version was removed and stays in git history: `git show 3ea7bde:vde/log_loader.py`, with tests in `tests/test_log_loader.py` at the same commit.
-- **UI mock age:** the mock predates PRD 0.6 and the real signal list, so its column hints use earlier names, and it expects one log instead of separate `ego` and `gt` logs.
 - **Naming clash:** roadmap milestones are also named M0–M4, and they are unrelated to modules M1–M4.
 
 ## Planned flow
