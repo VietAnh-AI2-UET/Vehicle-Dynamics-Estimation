@@ -15,61 +15,61 @@ Maps the test-vehicle signal list (`motion-signal-list.csv`) onto parts (a)–(e
 
 ### (a) Nominal parameters (offline, test track)
 
-| Parameter to estimate | Signals usable to estimate it | In ground truth? |
-| --- | --- | --- |
-| `m` (mass) | Front motor torque, Front motor speed, Front/Rear wheel angular speed, Friction brake torque all wheels, Longitudinal acceleration raw, Road slope | ❌ No |
-| `Iz` (yaw inertia) | Steering wheel angle, Yaw rate raw, Lateral acceleration raw, Vehicle speed (transient sections: step-steer, sine sweep) | ❌ No |
-| `lf`, `lr` (CoG position) | Not enough from signals: lateral data only gives a ratio, axle weighing is needed | ❌ No |
-| `Cf0`, `Cr0` (cornering stiffness) | Steering wheel angle, Yaw rate raw, Lateral acceleration raw, Vehicle speed (offline, gt: Ego lateral velocity could be added) | ❌ No |
-| `i_s` (steering ratio) | Steering wheel angle, Yaw rate raw, Vehicle speed (low-speed circle) | ❌ No |
-| `K_us` (understeer gradient) | Steering wheel angle, Lateral acceleration raw, Vehicle speed (ISO 4138 steady-state circle) | ❌ No (can only be cross-checked with gt: Ego lateral acceleration + gt: Steering robot angle) |
+| Parameter to estimate | Meaning | Signals usable to estimate it | In ground truth? |
+| --- | --- | --- | --- |
+| `m` (mass) | How heavy the car is | Front motor torque, Front motor speed, Front/Rear wheel angular speed, Friction brake torque all wheels, Longitudinal acceleration raw, Road slope | ❌ No |
+| `Iz` (yaw inertia) | How hard the car is to spin about its vertical axis | Steering wheel angle, Yaw rate raw, Lateral acceleration raw, Vehicle speed (transient sections: step-steer, sine sweep) | ❌ No |
+| `lf`, `lr` (CoG position) | Distance from the centre of gravity to the front / rear axle | Not enough from signals: lateral data only gives a ratio, axle weighing is needed | ❌ No |
+| `Cf0`, `Cr0` (cornering stiffness) | Tyre side grip per unit slip angle, as built | Steering wheel angle, Yaw rate raw, Lateral acceleration raw, Vehicle speed (offline, gt: Ego lateral velocity could be added) | ❌ No |
+| `i_s` (steering ratio) | Steering wheel angle ÷ road-wheel angle | Steering wheel angle, Yaw rate raw, Vehicle speed (low-speed circle) | ❌ No |
+| `K_us` (understeer gradient) | How much extra steering the car needs as cornering gets harder | Steering wheel angle, Lateral acceleration raw, Vehicle speed (ISO 4138 steady-state circle) | ❌ No (can only be cross-checked with gt: Ego lateral acceleration + gt: Steering robot angle) |
 
 ### (b) Online states
 
-| Parameter to estimate | Signals usable to estimate it | In ground truth? |
-| --- | --- | --- |
-| `vy` (lateral velocity) | Lateral acceleration raw, Yaw rate raw, Vehicle speed, 4 wheel speeds, Steering wheel angle | ✅ Yes: gt: Ego lateral velocity |
-| `β` (sideslip angle) | Same as `vy` | ✅ Yes, derived: atan(gt: Ego lateral velocity / gt: Ego forward velocity) |
-| `φ_b` (road bank) | Lateral acceleration raw, Yaw rate raw, Vehicle speed | 🟡 Approximate: gt: Ego roll includes both bank and body roll |
-| `θ_g` (road grade) | Longitudinal acceleration raw, 4 wheel speeds, Vehicle speed, Road slope | 🟡 Approximate: gt: Ego pitch includes both grade and body pitch (Road slope is only an ECU estimate) |
-| `b_r` (yaw-rate bias) | Yaw rate raw, Standstill, Vehicle speed, Steering wheel angle | ✅ Yes, derived: Yaw rate raw − gt: Ego yaw rate |
-| `b_ax` (`a_x` bias) | Longitudinal acceleration raw, Standstill, 4 wheel speeds | 🟡 Derived: Longitudinal acceleration raw − gt: Ego forward acceleration (need to know whether gt includes gravity) |
-| `b_ay` (`a_y` bias) | Lateral acceleration raw, Standstill, Yaw rate raw, Vehicle speed | 🟡 Derived: Lateral acceleration raw − gt: Ego lateral acceleration (same gravity caveat) |
+| Parameter to estimate | Meaning | Signals usable to estimate it | In ground truth? |
+| --- | --- | --- | --- |
+| `vy` (lateral velocity) | Sideways speed of the car | Lateral acceleration raw, Yaw rate raw, Vehicle speed, 4 wheel speeds, Steering wheel angle | ✅ Yes: gt: Ego lateral velocity |
+| `β` (sideslip angle) | Angle between where the car points and where it moves | Same as `vy` | ✅ Yes, derived: atan(gt: Ego lateral velocity / gt: Ego forward velocity) |
+| `φ_b` (road bank) | Sideways tilt of the road (not the car's own roll) | Lateral acceleration raw, Yaw rate raw, Vehicle speed | 🟡 Approximate: gt: Ego roll includes both bank and body roll |
+| `θ_g` (road grade) | Uphill / downhill slope of the road (not the car's own pitch) | Longitudinal acceleration raw, 4 wheel speeds, Vehicle speed, Road slope | 🟡 Approximate: gt: Ego pitch includes both grade and body pitch (Road slope is only an ECU estimate) |
+| `b_r` (yaw-rate bias) | Constant offset of the yaw-rate sensor | Yaw rate raw, Standstill, Vehicle speed, Steering wheel angle | ✅ Yes, derived: Yaw rate raw − gt: Ego yaw rate |
+| `b_ax` (`a_x` bias) | Constant offset of the forward acceleration sensor | Longitudinal acceleration raw, Standstill, 4 wheel speeds | 🟡 Derived: Longitudinal acceleration raw − gt: Ego forward acceleration (need to know whether gt includes gravity) |
+| `b_ay` (`a_y` bias) | Constant offset of the sideways acceleration sensor | Lateral acceleration raw, Standstill, Yaw rate raw, Vehicle speed | 🟡 Derived: Lateral acceleration raw − gt: Ego lateral acceleration (same gravity caveat) |
 
 ### (c) Slow parameter adaptation (online)
 
-| Parameter to estimate | Signals usable to estimate it | In ground truth? |
-| --- | --- | --- |
-| `Cf` (front cornering stiffness) | Steering wheel angle, Yaw rate raw, Lateral acceleration raw, Vehicle speed, plus the states from (b) | ❌ No |
-| `Cr` (rear cornering stiffness) | Same as `Cf` | ❌ No |
-| `m` (mass, changes with passengers) | Front motor torque, Front motor speed, wheel angular speeds, Friction brake torque all wheels, Master cylinder pressure, Longitudinal acceleration raw, Road slope | ❌ No |
-| `K_us` (understeer gradient) | Steering wheel angle, Lateral acceleration raw, Vehicle speed | ❌ No |
-| Excitation gate (is the data informative enough to update?) | Lateral acceleration raw, Yaw rate raw, Steering wheel angle, Steering wheel speed, Vehicle speed | ❌ No (not a quantity to measure) |
+| Parameter to estimate | Meaning | Signals usable to estimate it | In ground truth? |
+| --- | --- | --- | --- |
+| `Cf` (front cornering stiffness) | Current front tyre grip (wear, temperature, road) | Steering wheel angle, Yaw rate raw, Lateral acceleration raw, Vehicle speed, plus the states from (b) | ❌ No |
+| `Cr` (rear cornering stiffness) | Current rear tyre grip | Same as `Cf` | ❌ No |
+| `m` (mass, changes with passengers) | Current weight, including passengers and load | Front motor torque, Front motor speed, wheel angular speeds, Friction brake torque all wheels, Master cylinder pressure, Longitudinal acceleration raw, Road slope | ❌ No |
+| `K_us` (understeer gradient) | How much extra steering the car needs as cornering gets harder | Steering wheel angle, Lateral acceleration raw, Vehicle speed | ❌ No |
+| Excitation gate (is the data informative enough to update?) | On / off switch: is the driving rich enough to learn from? | Lateral acceleration raw, Yaw rate raw, Steering wheel angle, Steering wheel speed, Vehicle speed | ❌ No (not a quantity to measure) |
 
 ### (d) EPS model and identification
 
-| Parameter to estimate | Signals usable to estimate it | In ground truth? |
-| --- | --- | --- |
-| `J_c` (column inertia) | Steering wheel angle, Steering wheel speed, Steering torque, Steering motor torque | ❌ No |
-| `B_c` (column damping) | Steering wheel speed, Steering torque, Steering motor torque | ❌ No |
-| `T_fric` (Coulomb / Stribeck friction) | Steering wheel speed, Steering torque, Steering motor torque | ❌ No |
-| `k_tb` (torsion bar stiffness) | Steering torque, Steering wheel angle, Steering motor torque | ❌ No |
-| Assist map | Steering motor torque, Steering torque, Vehicle speed | ❌ No |
-| `T_aligning` (tyre aligning torque) | Steering torque, Steering motor torque, Lateral acceleration raw, Steering wheel angle, Vehicle speed | ❌ No |
-| `τ_d` (actuator latency) | Steering motor torque, Steering wheel angle (the controller's torque/angle request is missing) | ❌ No (gt: Steering robot command → robot angle only gives the robot's latency) |
-| `f_bw` (actuator bandwidth) | Steering motor torque, Steering wheel angle (sine sweep) | ❌ No |
-| `δ_rate` (rate limit) | Steering wheel speed, Steering motor torque | ❌ No |
+| Parameter to estimate | Meaning | Signals usable to estimate it | In ground truth? |
+| --- | --- | --- | --- |
+| `J_c` (column inertia) | How hard the steering column is to spin up | Steering wheel angle, Steering wheel speed, Steering torque, Steering motor torque | ❌ No |
+| `B_c` (column damping) | Resistance that grows with steering speed | Steering wheel speed, Steering torque, Steering motor torque | ❌ No |
+| `T_fric` (Coulomb / Stribeck friction) | Fixed torque needed to start the column moving | Steering wheel speed, Steering torque, Steering motor torque | ❌ No |
+| `k_tb` (torsion bar stiffness) | How stiff the twist bar between wheel and motor is | Steering torque, Steering wheel angle, Steering motor torque | ❌ No |
+| Assist map | How much help the motor adds for a given driver torque and speed | Steering motor torque, Steering torque, Vehicle speed | ❌ No |
+| `T_aligning` (tyre aligning torque) | Torque from the tyres that pushes the wheel back to centre | Steering torque, Steering motor torque, Lateral acceleration raw, Steering wheel angle, Vehicle speed | ❌ No |
+| `τ_d` (actuator latency) | Delay from command to first steering movement | Steering motor torque, Steering wheel angle (the controller's torque/angle request is missing) | ❌ No (gt: Steering robot command → robot angle only gives the robot's latency) |
+| `f_bw` (actuator bandwidth) | Fastest steering command the EPS can still follow, in Hz | Steering motor torque, Steering wheel angle (sine sweep) | ❌ No |
+| `δ_rate` (rate limit) | Fastest the steering angle can change, in °/s | Steering wheel speed, Steering motor torque | ❌ No |
 
 ### (e) Driver model and driver torque
 
-| Parameter to estimate | Signals usable to estimate it | In ground truth? |
-| --- | --- | --- |
-| `T_driver` (driver torque) | Steering torque, Steering motor torque, Steering wheel angle, Steering wheel speed, Lateral acceleration raw, Vehicle speed | ❌ No (Driver steering torque is in `ego`, but it is an ECU estimate, not ground truth) |
-| Hands-on / override state | Same as `T_driver` | ❌ No |
-| Preview time / distance (driver model) | gt: Ego X position, gt: Ego Y position, gt: Ego yaw, Steering wheel angle, Vehicle speed | ❌ No |
-| Steering gain (driver model) | Same as preview time | ❌ No |
-| `τ_arm` (reaction delay) | Steering wheel angle, Steering torque, gt: Ego Y position, gt: Ego yaw | ❌ No |
-| `k_arm`, `B_arm` (arm stiffness, arm damping) | Steering torque, Steering wheel angle, Steering wheel speed, Steering motor torque | ❌ No |
+| Parameter to estimate | Meaning | Signals usable to estimate it | In ground truth? |
+| --- | --- | --- | --- |
+| `T_driver` (driver torque) | Torque the driver puts on the steering wheel | Steering torque, Steering motor torque, Steering wheel angle, Steering wheel speed, Lateral acceleration raw, Vehicle speed | ❌ No (Driver steering torque is in `ego`, but it is an ECU estimate, not ground truth) |
+| Hands-on / override state | Is the driver holding / overriding the wheel? | Same as `T_driver` | ❌ No |
+| Preview time / distance (driver model) | How far ahead the driver looks | gt: Ego X position, gt: Ego Y position, gt: Ego yaw, Steering wheel angle, Vehicle speed | ❌ No |
+| Steering gain (driver model) | How strongly the driver steers for a given path error | Same as preview time | ❌ No |
+| `τ_arm` (reaction delay) | Driver's reaction delay | Steering wheel angle, Steering torque, gt: Ego Y position, gt: Ego yaw | ❌ No |
+| `k_arm`, `B_arm` (arm stiffness, arm damping) | How stiff / damped the driver's arms are on the wheel | Steering torque, Steering wheel angle, Steering wheel speed, Steering motor torque | ❌ No |
 
 ---
 
