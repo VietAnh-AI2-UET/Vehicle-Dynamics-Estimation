@@ -164,31 +164,46 @@ flowchart LR
         SIM["Simulator script M10<br/>scenario, faults, noise, seed"]
         VEH["Test vehicle<br/>+ reference instruments"]
     end
-    F["CSV files<br/>ego + gt columns"]
-    SIM --> F
-    VEH --> F
-    P["M12 Log Loader<br/>rename, convert, 100 Hz,<br/>split ego / gt"]
-    F --> P
+
+    FE["CSV signal log ego"]
+    FG["CSV signal log gt"]
+    DATA --> FE
+    DATA --> FG
+
+    PE["M12 Log Loader<br/>rename, convert, 100 Hz"]
+    PG["M12 Log Loader<br/>rename, convert, 100 Hz"]
+    FE --> PE
+    FG --> PG
+
     subgraph OFF[Offline - once per variant]
         A["(a) Nominal identification"]
         D["(d) EPS identification"]
     end
+
     subgraph ON[Online estimator - 10 ms]
-        B0["0. Bias removal"]
-        B1["1. Predict: bicycle + roll + EPS"]
-        B2["2. Correct: EKF/UKF"]
-        B3{"3. Excitation gate"}
-        B4["4. Adapt Cf/m, Cr/m (RLS forgetting)"]
-        B5["5. Freeze params"]
+        subgraph E[e - Sensor bias]
+            B0["0. Bias removal"]
+        end
+        subgraph BS[b - State params estimation]
+            B1["1. Predict: bicycle + roll + EPS"]
+            B2["2. Correct: EKF/UKF"]
+        end
+        subgraph CA[c - Slow params adaptation]
+            B3{"3. Excitation gate"}
+            B4["4. Adapt Cf/m, Cr/m (RLS forgetting)"]
+            B5["5. Freeze params"]
+        end
         B0 --> B1 --> B2 --> B3
         B3 -- yes --> B4
         B3 -- no --> B5
         B4 -.-> B1
         B5 -.-> B1
     end
-    P -->|ego only| A & D
-    P -->|ego only| B0
-    P -->|gt, refs| S["Scoring: tier, output error"]
+
+    PE --> OFF
+    PE --> B0
+    PG --> S["Scoring: tier, output error"]
+
     A -->|start values| B1
     D -->|EPS model| B1
     B2 --> C1["L2 lateral controller<br/>hands-on / override"]
