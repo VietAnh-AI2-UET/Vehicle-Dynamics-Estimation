@@ -62,6 +62,8 @@ Maps the test-vehicle signal list (`motion-signal-list.csv`) onto parts (a)–(e
 
 ### (e) Driver model and driver torque
 
+The PRD keeps the driver model (preview, steering gain, `τ_arm`, `k_arm`, `B_arm`) simulation only: its values come from the simulator config. The rows below list what could identify it from logs.
+
 | Parameter to estimate | Meaning | Signals usable to estimate it | In ground truth? |
 | --- | --- | --- | --- |
 | `T_driver` (driver torque) | Torque the driver puts on the steering wheel | Steering torque, Steering motor torque, Steering wheel angle, Steering wheel speed, Lateral acceleration raw, Vehicle speed | ❌ No (Driver steering torque is in `ego`, but it is an ECU estimate, not ground truth) |
@@ -194,7 +196,7 @@ Lateral distance to target, Lateral speed relative to target, Longitudinal dista
 | --- | --- | --- |
 | Direct, or simulator truth | `Reference` | Pass / Fail |
 | Approximate | `Approximate reference` | Value only |
-| None | `No reference` | No value |
+| None | `No reference` | Estimate only, reference left empty |
 
 ### Output-error validation
 

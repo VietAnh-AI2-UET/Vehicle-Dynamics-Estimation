@@ -1,6 +1,16 @@
 # PRD Changelog
 
-Changes to `VDE-PRD-ENG.md`, newest first. Current version: 0.6.
+Changes to `VDE-PRD-ENG.md`, newest first. Current version: 0.7.
+
+## Changes from 0.6
+- Inputs arrive as two files per test: an `ego` log and an optional `gt` log, joined on `t` by M12 (1.3, 4.4, use cases, sidebars, FR-S7, FR-U8, AC-14, AC-16). M12 no longer splits `ego` from `gt`.
+- Overall flow (4.1): two CSV files and two loaders; bias removal is step 0 with no feature letter; new (e) section (`T_driver`, hands-on) feeding the controller; Scoring receives estimates and `gt`-derived references.
+- `No reference` rows show the estimate with the reference left empty (Section 3, FR-U3).
+- (d) outputs aligned: `J_c`, `B_c`, `k_tb`, `T_fric`, `τ_d`, `f_bw`, `δ_rate` in UC-04, FR-D1 and tab (d). New metric row for `J_c`, `B_c`, `k_tb` (not set, No reference).
+- M2 sets initial biases; M3 tracks `b_r`, `b_ax`, `b_ay` as states. `T_driver` moved out of M3 (M9 computes it).
+- The (e) driver model (M8) is simulation only: its parameters come from the M10 config, not from logs.
+- Driver steering torque listed in 1.3 as an ECU baseline.
+- Decision kept: (c) adapts `Cf/m`, `Cr/m`. `signal-mapping.md` still lists `m` as physically estimable from longitudinal signals.
 
 ## Changes from 0.5
 - The real signal list arrived (`motion-signal-list.csv`). Names, units, rates and the derivation of every reference are in `signal-mapping.md`. No real log has arrived yet.
