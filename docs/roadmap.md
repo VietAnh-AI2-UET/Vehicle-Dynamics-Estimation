@@ -1,6 +1,6 @@
 # 4-Week Roadmap: Vehicle Dynamics Estimation
 
-**Period:** Fri 6 Nov 2026 to Fri 4 Dec 2026 | **Team:** 2 members | **Source:** [VDE-PRD-ENG.md](./VDE-PRD-ENG.md), [problem-definition.md](./problem-definition.md)
+**Period:** Fri 6 Nov 2026 to Fri 4 Dec 2026 | **Team:** 2 members | **Source:** [VDE-PRD-ENG.md](./VDE-PRD-ENG.md)
 
 IDs such as `FR-B1`, `AC-03`, `M10`, `R1` refer to PRD version 0.5.
 

@@ -33,5 +33,4 @@ The repo has no tests yet.
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Conventions and how to open a PR |
 | [docs/VDE-PRD-ENG.md](docs/VDE-PRD-ENG.md) | Requirements, metrics, risks, open questions |
 | [docs/signal-mapping.md](docs/signal-mapping.md) | Signal names, units, resampling, reference tiers |
-| [docs/problem-definition.md](docs/problem-definition.md) | Problem background and symbol definitions |
 | [docs/roadmap.md](docs/roadmap.md) | 4-week plan and module ownership |
