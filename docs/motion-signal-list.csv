@@ -1,0 +1,74 @@
+Motion,,,
+source,signal,unit,rate_hz
+ego,Vehicle speed,km/h,50
+ego,Front left wheel speed,km/h,50
+ego,Front right wheel speed,km/h,50
+ego,Rear left wheel speed,km/h,50
+ego,Rear right wheel speed,km/h,50
+ego,Front left wheel angular speed,rad/s,50
+ego,Front right wheel angular speed,rad/s,50
+ego,Rear left wheel angular speed,rad/s,50
+ego,Rear right wheel angular speed,rad/s,50
+ego,Front motor speed,rpm,100
+ego,Odometer,cm,50
+ego,Front left wheel rotation counter,count,50
+ego,Front right wheel rotation counter,count,50
+ego,Rear left wheel rotation counter,count,50
+ego,Rear right wheel rotation counter,count,50
+ego,Front left wheel direction,state,50
+ego,Front right wheel direction,state,50
+ego,Rear left wheel direction,state,50
+ego,Rear right wheel direction,state,50
+ego,Standstill,flag,50
+ego,"Longitudinal acceleration, raw",m/s2,100
+ego,"Longitudinal acceleration, filtered",m/s2,100
+ego,"Lateral acceleration, raw",m/s2,100
+ego,"Lateral acceleration, filtered",m/s2,100
+ego,"Yaw rate, raw",deg/s,100
+ego,"Yaw rate, filtered",deg/s,100
+ego,Road slope,%,50
+ego,Steering wheel angle,deg,100
+ego,Steering wheel speed,deg/s,100
+ego,Steering torque,Nm,100
+ego,Driver steering torque,Nm,50
+ego,Steering motor torque,Nm,50
+ego,Accelerator pedal position,%,100
+ego,Brake pedal position,%,50
+ego,Brake pedal travel,mm,50
+ego,Front motor torque,Nm,100
+ego,"Friction brake torque, all wheels",Nm,25
+ego,Master cylinder pressure,bar,50
+ego,"Front left wheel brake pressure, estimated",bar,50
+ego,"Front right wheel brake pressure, estimated",bar,50
+ego,"Rear left wheel brake pressure, estimated",bar,50
+ego,"Rear right wheel brake pressure, estimated",bar,50
+gt,Ego X position,m,100
+gt,Ego Y position,m,100
+gt,Ego speed,m/s,100
+gt,Ego forward velocity,m/s,100
+gt,Ego lateral velocity,m/s,100
+gt,Ego vertical velocity,m/s,100
+gt,Ego lateral speed relative to the line,m/s,100
+gt,Ego forward acceleration,m/s2,100
+gt,Ego lateral acceleration,m/s2,100
+gt,Ego vertical acceleration,m/s2,100
+gt,Ego roll,deg,100
+gt,Ego pitch,deg,100
+gt,Ego yaw,deg,100
+gt,Ego roll rate,deg/s,100
+gt,Ego yaw rate,deg/s,100
+gt,Steering robot command,deg,100
+gt,Steering robot angle,deg,100
+gt,Steering robot speed,deg/s,100
+gt,Steering robot acceleration,deg/s2,100
+gt,Target X position,m,100
+gt,Target Y position,m,100
+gt,Target speed,m/s,100
+gt,Target acceleration,m/s2,100
+gt,Target yaw,deg,100
+gt,Target yaw rate,deg/s,100
+gt,Longitudinal distance to target,m,100
+gt,Lateral distance to target,m,100
+gt,Longitudinal speed relative to target,m/s,100
+gt,Lateral speed relative to target,m/s,100
+gt,Time to collision,s,100
