@@ -5,11 +5,11 @@
 ## Workflow of the simulation script (M10)
 ```markdown
 INPUT (conditions we choose)              OUTPUT (what the simulator writes)
-circle.yaml ─────────────┐           ┌──► circle-gt.csv          19 cols, real gt format, no noise
-vehicle-true.csv ────────┼─► simulate.py ─► circle-ego.csv         42 cols, true + bias + bank/grade + noise
-circle-disturbance.csv ──┘           ├──► circle-sim-truth.csv   answers for scoring (simulator only)
-                                     ├──► vehicle-measured.csv   m, lf, lr, i_s → input of tab (a)
-                                     └──► vehicle-reference.csv  Cf0, Cr0, Iz, K_us → scoring of tab (a)
+circle.yaml ─────────────┐           		   ┌──► circle-gt.csv          19 cols, real gt format, no noise
+vehicle-true.csv ────────┼─► simulation-module ───► circle-ego.csv         42 cols, true + bias + bank/grade + noise
+circle-disturbance.csv ──┘         			   ├──► circle-sim-truth.csv   answers for scoring (simulator only)
+			                                   ├──► vehicle-measured.csv   m, lf, lr, i_s → input of tab (a)
+			                                   └──► vehicle-reference.csv  Cf0, Cr0, Iz, K_us → scoring of tab (a)
 ```
 
 Steps inside simulate.py:
