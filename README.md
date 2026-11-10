@@ -2,8 +2,6 @@
 
 Estimates vehicle quantities that no production sensor measures, such as sideslip `β`, road bank and grade, sensor biases, cornering-stiffness ratios and driver torque, for an L2/L2+ lateral control feature. The planned product is a simulator script plus a UI that loads its CSV files ([PRD](docs/VDE-PRD-ENG.md)).
 
-**Current state:** the repo holds documents, a static UI mock and a project presentation. No application code exists yet.
-
 ## Requirements
 
 A web browser. `requirements.txt` is empty because nothing needs installing yet.
