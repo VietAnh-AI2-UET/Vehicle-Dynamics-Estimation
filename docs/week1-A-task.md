@@ -1,0 +1,249 @@
+# What A do this week
+- Write a simulation script to generate ego signal data for straight and circle scenario
+- Develop a hollow backend, a backend without algorithm or AI, only organize folder structure, empty funcion / object for each module
+
+## Workflow of the simulation script (M10)
+```markdown
+INPUT (conditions we choose)              OUTPUT (what the simulator writes)
+circle.yaml ─────────────┐           ┌──► circle-gt.csv          19 cols, real gt format, no noise
+vehicle-true.csv ────────┼─► simulate.py ─► circle-ego.csv         42 cols, true + bias + bank/grade + noise
+circle-disturbance.csv ──┘           ├──► circle-sim-truth.csv   answers for scoring (simulator only)
+                                     ├──► vehicle-measured.csv   m, lf, lr, i_s → input of tab (a)
+                                     └──► vehicle-reference.csv  Cf0, Cr0, Iz, K_us → scoring of tab (a)
+```
+
+Steps inside simulate.py:
+1. Read the 3 inputs. Fix the random generator with `seed`.
+2. Every 10 ms, solve the physics (bicycle + Pacejka + roll + bank) with the driving input from
+   `circle.yaml`, the vehicle from `vehicle-true.csv` and the conditions active at that time in
+   `circle-disturbance.csv`. Result: the true state (v, r, a_x, a_y, vx, vy, β, roll, δ_sw, …).
+3. Write the true state through 3 views: gt (reference instrument), ego (production sensors),
+   sim-truth (answers). Split `vehicle-true.csv` into the measured and reference files.
+
+Key rule: we only choose conditions (driving input, vehicle, disturbances). Results such as
+`vy`, `β`, `K_us` are computed by the physics, never typed in.
+
+Same config + same seed → identical files (FR-S5).
+
+---
+
+## Input files
+
+### circle.yaml
+- How the car is driven, plus seed and sensor noise. Nothing about the vehicle or faults.
+
+```yaml
+seed: 42                       # same seed → identical files (FR-S5)
+dt: 0.01                       # 10 ms step
+duration_s: 60
+
+scenario:
+  type: circle                 # straight | circle (Week 1); others in Week 2
+  radius_m: 100                # ISO 4138 constant radius; a simple path controller steers to hold it
+  v_start_kmh: 20
+  v_end_kmh: 80                # speed ramps up slowly (quasi steady state)
+
+sensors:                       # noise only; biases are in circle-disturbance.csv
+  noise_std:
+    yaw_rate_degs: 0.05
+    ay: 0.05                   # m/s²
+    ax: 0.05                   # m/s²
+    speed_kmh: 0.1
+    swa_deg: 0.1
+  road_slope_error_pct: 0.5    # ECU Road slope estimate error
+
+outputs:
+  camera_c0c1: false           # FR-S7: write only when true
+  T_req: false
+```
+
+### vehicle-true.csv
+- The full true vehicle. The simulator needs all of it; estimators never read it.
+- `vehicle-measured.csv` and `vehicle-reference.csv` are cut out of this file.
+
+| parameter | value | unit |
+|---|---|---|
+| `m` | 1600 | kg |
+| `Iz` | 2800 | kg·m² |
+| `lf` | 1.2 | m |
+| `lr` | 1.6 | m |
+| `steering_ratio` | 15.0 | – |
+| `Cf` | 80000 | N/rad |
+| `Cr` | 90000 | N/rad |
+| `pacejka_B` | 10 | – |
+| `pacejka_C` | 1.9 | – |
+| `pacejka_D` | 1.0 | – |
+| `pacejka_E` | 0.97 | – |
+| `roll_stiffness` | 60000 | N·m/rad |
+| `h_cg` | 0.55 | m |
+| `track` | 1.6 | m |
+| `wheel_radius` | 0.33 | m |
+| `gear_ratio` | 9.0 | – |
+
+### circle-disturbance.csv
+- Conditions over time: road, sensor biases, parameter changes, driver hands.
+- One row per change point. Values hold until the next row.
+- Each row is also the answer for scoring: it is copied into `circle-sim-truth.csv`.
+
+| Column | Unit | Meaning | Part |
+|---|---|---|---|
+| `t` | s | time the change starts | – |
+| `bank_deg` | deg | road bank | (b) |
+| `grade_pct` | % | road grade | (b) |
+| `b_r_degs` | deg/s | yaw-rate sensor bias | (b) |
+| `b_ax` | m/s² | `a_x` sensor bias | (b) |
+| `b_ay` | m/s² | `a_y` sensor bias | (b) |
+| `Cf_scale` | – | multiplier on `Cf` (tyre wear, road) | (c) |
+| `Cr_scale` | – | multiplier on `Cr` | (c) |
+| `m_add_kg` | kg | added load (passengers, luggage) | (c) |
+| `T_hands_Nm` | Nm | driver hand torque injected on the column | (e), W3 |
+
+Example: yaw-rate bias from the start, road bank 2° from t = 30 s.
+
+```
+t,bank_deg,grade_pct,b_r_degs,b_ax,b_ay,Cf_scale,Cr_scale,m_add_kg,T_hands_Nm
+0.0,0.0,0.0,0.3,0.02,0.05,1.0,1.0,0,0
+30.0,2.0,0.0,0.3,0.02,0.05,1.0,1.0,0,0
+```
+
+---
+
+## Output files
+
+Common rules:
+- Time column is `t`, in seconds, on a 10 ms grid (100 Hz).
+- `ego` and `gt` column names are copied exactly from `data/motion-signal-list.csv`. Names that contain a comma (e.g. `"Yaw rate, raw"`) must be quoted in the CSV.
+- Signals with a real rate below 100 Hz (50 Hz, 25 Hz) are written on the 100 Hz grid and hold their last value between updates.
+- Not modelled yet → `NaN`. Physically zero (e.g. no braking) → `0`.
+- `ego` and `gt` look exactly like test-vehicle logs (FR-S4, FR-S7). Values only the simulator knows go in `circle-sim-truth.csv`, never as extra `ego` or `gt` columns.
+- The three time-series files are three views of the same true state. They are not a split of one list of signals.
+
+### circle-ego.csv
+- What the ECU sees: `t` + 42 signals, real names, units and rates.
+- True value + sensor bias (from the disturbance file) + gravity leak `g·sin(bank / grade)` + noise (from the yaml).
+- This is the only file the estimators read.
+
+| # | Column | Unit | Hz | How the simulator makes it | When |
+|---|---|---|---|---|---|
+| 1 | `Vehicle speed` | km/h | 50 | `v` + noise | W1 |
+| 2 | `Front left wheel speed` | km/h | 50 | `v − r·track/2` + noise | W1 |
+| 3 | `Front right wheel speed` | km/h | 50 | `v + r·track/2` + noise | W1 |
+| 4 | `Rear left wheel speed` | km/h | 50 | `v − r·track/2` + noise | W1 |
+| 5 | `Rear right wheel speed` | km/h | 50 | `v + r·track/2` + noise | W1 |
+| 6 | `Front left wheel angular speed` | rad/s | 50 | wheel speed / `wheel_radius` | W1 |
+| 7 | `Front right wheel angular speed` | rad/s | 50 | wheel speed / `wheel_radius` | W1 |
+| 8 | `Rear left wheel angular speed` | rad/s | 50 | wheel speed / `wheel_radius` | W1 |
+| 9 | `Rear right wheel angular speed` | rad/s | 50 | wheel speed / `wheel_radius` | W1 |
+| 10 | `Front motor speed` | rpm | 100 | front wheel angular speed × `gear_ratio` | W1 |
+| 11 | `Odometer` | cm | 50 | integral of `v` | W1 |
+| 12 | `Front left wheel rotation counter` | count | 50 | integral of wheel angle | W1 |
+| 13 | `Front right wheel rotation counter` | count | 50 | integral of wheel angle | W1 |
+| 14 | `Rear left wheel rotation counter` | count | 50 | integral of wheel angle | W1 |
+| 15 | `Rear right wheel rotation counter` | count | 50 | integral of wheel angle | W1 |
+| 16 | `Front left wheel direction` | state | 50 | constant "forward" | W1 |
+| 17 | `Front right wheel direction` | state | 50 | constant "forward" | W1 |
+| 18 | `Rear left wheel direction` | state | 50 | constant "forward" | W1 |
+| 19 | `Rear right wheel direction` | state | 50 | constant "forward" | W1 |
+| 20 | `Standstill` | flag | 50 | `v < 0.1 m/s` | W1 |
+| 21 | `Longitudinal acceleration, raw` | m/s² | 100 | true `a_x` + `g·sin(grade)` + `b_ax` + noise | W1 |
+| 22 | `Longitudinal acceleration, filtered` | m/s² | 100 | low-pass of #21 | W1 |
+| 23 | `Lateral acceleration, raw` | m/s² | 100 | true `a_y` + `g·sin(bank)` + `b_ay` + noise | W1 |
+| 24 | `Lateral acceleration, filtered` | m/s² | 100 | low-pass of #23 | W1 |
+| 25 | `Yaw rate, raw` | deg/s | 100 | true `r` + `b_r` + noise | W1 |
+| 26 | `Yaw rate, filtered` | deg/s | 100 | low-pass of #25 | W1 |
+| 27 | `Road slope` | % | 50 | true grade + `road_slope_error_pct` (ECU estimate) | W1 |
+| 28 | `Steering wheel angle` | deg | 100 | `δ_sw` + noise | W1 |
+| 29 | `Steering wheel speed` | deg/s | 100 | derivative of `δ_sw` | W1 |
+| 30 | `Steering torque` | Nm | 100 | torsion bar torque | W3 (W1: NaN) |
+| 31 | `Driver steering torque` | Nm | 50 | ECU estimate of driver torque | W3 (W1: NaN) |
+| 32 | `Steering motor torque` | Nm | 50 | `T_EPS` | W3 (W1: NaN) |
+| 33 | `Accelerator pedal position` | % | 100 | from the speed controller | W1 |
+| 34 | `Brake pedal position` | % | 50 | 0 (no braking in circle) | W1 |
+| 35 | `Brake pedal travel` | mm | 50 | 0 | W1 |
+| 36 | `Front motor torque` | Nm | 100 | from the longitudinal model | W1 |
+| 37 | `Friction brake torque, all wheels` | Nm | 25 | 0 | W1 |
+| 38 | `Master cylinder pressure` | bar | 50 | 0 | W1 |
+| 39 | `Front left wheel brake pressure, estimated` | bar | 50 | 0 | W1 |
+| 40 | `Front right wheel brake pressure, estimated` | bar | 50 | 0 | W1 |
+| 41 | `Rear left wheel brake pressure, estimated` | bar | 50 | 0 | W1 |
+| 42 | `Rear right wheel brake pressure, estimated` | bar | 50 | 0 | W1 |
+
+Week 1 priority: #1–5, #20, #21, #23, #25, #27, #28 (needed by (a) and (b)). The other columns only need the right shape.
+
+### circle-gt.csv
+- What the reference instrument measures: `t` + 19 ego-related gt signals, all at 100 Hz, no bias, no noise in the simulator.
+- A real gt log has 30 signals (19 ego + 11 `Target …`). Target signals describe another car (e.g. a lead vehicle for AEB/ACC tests); no part of this topic uses them, so they are omitted (or written as `NaN`).
+- Convention to agree with B (R21): gt accelerations exclude gravity.
+
+| # | Column | Unit | How the simulator makes it |
+|---|---|---|---|
+| 1 | `Ego X position` | m | integrated position |
+| 2 | `Ego Y position` | m | integrated position |
+| 3 | `Ego speed` | m/s | `√(vx² + vy²)` |
+| 4 | `Ego forward velocity` | m/s | `vx` |
+| 5 | `Ego lateral velocity` | m/s | `vy` |
+| 6 | `Ego vertical velocity` | m/s | 0 (no vertical DoF) |
+| 7 | `Ego lateral speed relative to the line` | m/s | `NaN` in circle (no lane); used in lane change |
+| 8 | `Ego forward acceleration` | m/s² | true `a_x` |
+| 9 | `Ego lateral acceleration` | m/s² | true `a_y` |
+| 10 | `Ego vertical acceleration` | m/s² | 0 |
+| 11 | `Ego roll` | deg | bank + body roll |
+| 12 | `Ego pitch` | deg | grade (+ body pitch if modelled) |
+| 13 | `Ego yaw` | deg | integral of `r` |
+| 14 | `Ego roll rate` | deg/s | derivative of roll |
+| 15 | `Ego yaw rate` | deg/s | true `r` |
+| 16 | `Steering robot command` | deg | steering wheel angle requested by the path controller |
+| 17 | `Steering robot angle` | deg | true `δ_sw`, no noise |
+| 18 | `Steering robot speed` | deg/s | derivative of #17 |
+| 19 | `Steering robot acceleration` | deg/s² | derivative of #18 |
+
+### circle-sim-truth.csv
+- The answers, simulator only: `t` + `_ref` columns, SI units (rad, rad/s, m/s, m/s²), 100 Hz.
+- Two sources:
+  - Copied from `circle-disturbance.csv` (what we injected): bank, grade, biases, `Cf/m`, `Cr/m`.
+  - Computed by the physics (what we could not type in): `vy`, `β`, `K_us`.
+- A column here replaces the one M12 would derive from gt, and counts as the `Reference` tier. Example: gt `Ego roll` = bank + body roll (approximate); `bank_ref` here is the road bank alone (exact).
+
+| # | Column | Unit | Meaning | Source | Part | When |
+|---|---|---|---|---|---|---|
+| 1 | `beta_ref` | rad | true sideslip angle at CoG | physics | (b) | W1 |
+| 2 | `vy_ref` | m/s | true lateral velocity at CoG | physics | (b) | W1 |
+| 3 | `bank_ref` | rad | road bank only (no body roll) | disturbance | (b) | W1 |
+| 4 | `grade_ref` | rad | road grade only (no body pitch) | disturbance | (b) | W1 |
+| 5 | `b_r_ref` | rad/s | injected yaw-rate bias | disturbance | (b) | W1 |
+| 6 | `b_ax_ref` | m/s² | injected `a_x` bias | disturbance | (b) | W1 |
+| 7 | `b_ay_ref` | m/s² | injected `a_y` bias | disturbance | (b) | W1 |
+| 8 | `Cf_m_ref` | N/rad/kg | true `Cf/m` at time t | disturbance + vehicle | (c) | W2 |
+| 9 | `Cr_m_ref` | N/rad/kg | true `Cr/m` at time t | disturbance + vehicle | (c) | W2 |
+| 10 | `K_us_ref` | rad/(m/s²) | true `K_us` at time t | physics | (c) | W2 |
+| 11 | `T_driver_ref` | Nm | true driver hand torque | disturbance / driver model | (e) | W3 |
+| 12 | `hands_on_ref` | 0/1 | driver holding the wheel | disturbance / driver model | (e) | W3 |
+
+Not here on purpose: the excitation gate. It is a decision made by the estimator (B), not a physical quantity, so it has no true value.
+
+Example row at t = 10 s (circle R = 100 m, 60 km/h, flat road, yaw-rate bias 0.3 deg/s):
+
+    t,beta_ref,vy_ref,bank_ref,grade_ref,b_r_ref,b_ax_ref,b_ay_ref
+    10.00,-0.0052,-0.087,0.0,0.0,0.00524,0.02,0.05
+
+Same instant in the other files: gt `Ego yaw rate` = 9.55 deg/s; ego `Yaw rate, raw` ≈ 9.85 deg/s (true + 0.3 bias + noise).
+
+### vehicle-measured.csv
+- Cut from `vehicle-true.csv`. Required input for tab (a): measured with workshop equipment, never estimated or scored.
+
+| parameter | value | source |
+|---|---|---|
+| `m` | 1600 | simulator |
+| `lf` | 1.2 | simulator |
+| `lr` | 1.6 | simulator |
+| `steering_ratio` | 15.0 | simulator |
+
+### vehicle-reference.csv
+- Cut from `vehicle-true.csv`. True values of the parameters tab (a) estimates, used for Error % and Pass/Fail. Simulator only.
+
+| parameter | value | source |
+|---|---|---|
+| `Cf0` | 80000 | simulator |
+| `Cr0` | 90000 | simulator |
+| `Iz` | 2800 | simulator |
+| `K_us` | 0.0038 | simulator (computed: `m/L · (lr/Cf − lf/Cr)`) |
