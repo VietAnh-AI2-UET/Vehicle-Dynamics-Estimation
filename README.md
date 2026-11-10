@@ -4,11 +4,13 @@ Estimates vehicle quantities that no production sensor measures, such as sidesli
 
 ## Requirements
 
-A web browser. `requirements.txt` is empty because nothing needs installing yet.
+A web browser for the UI mock and presentation. The simulator needs Python 3.10+ and the packages in `requirements.txt` (`numpy`, `pyyaml`).
 
 ## Installation
 
-None.
+```bash
+pip install -r requirements.txt
+```
 
 ## How to run
 
@@ -37,3 +39,4 @@ The repo has no tests yet.
 | [docs/week1-A-task.md](docs/week1-A-task.md) | Week 1 tasks for member A, simulator CSV formats |
 | [script/sim/README.md](script/sim/README.md) | How to run the simulator and make a new scenario |
 | [script/sim/ARCHITECTURE.md](script/sim/ARCHITECTURE.md) | Simulator layout and data flow |
+| [script/sim/FUNCTIONS.md](script/sim/FUNCTIONS.md) | Every simulator class and function, by file |

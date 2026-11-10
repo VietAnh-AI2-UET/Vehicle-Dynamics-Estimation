@@ -1,0 +1,120 @@
+# Simulator functions (M10)
+
+Skeleton of every class and function in `script/sim/`. Bodies are still `TODO`. Functions starting with `_` are private to their file.
+
+Units: everything inside the simulator is SI (rad, rad/s, m/s, m/s²). Only `config.py` sees the file units and only `writers.py` converts back to the real signal units.
+
+## Call order
+
+```
+__main__.main
+└── run.run
+    ├── config.load_inputs            → SimConfig, Vehicle, list[ChangePoint]
+    ├── run.simulate                  every dt:
+    │   ├── scenarios.driver_input    → DriverInput
+    │   ├── disturbance.conditions_at → Conditions
+    │   └── vehicle.step              → State   (uses tyre.lateral_force)
+    ├── sensors.make_ego              → ego table (SI, internal keys)
+    └── writers.write_all             → 5 csv files
+```
+
+## Classes
+
+| Class | File | What it holds |
+|---|---|---|
+| `ScenarioSettings` | `config.py` | Driving input: scenario type, radius, start and end speed |
+| `SensorSettings` | `config.py` | Noise std per signal, road slope estimate error |
+| `OutputSettings` | `config.py` | Optional outputs `camera_c0c1`, `T_req` |
+| `SimConfig` | `config.py` | Everything in `<scenario>.yaml`: name, seed, dt, duration + the 3 settings above |
+| `Vehicle` | `config.py` | The full true vehicle from `vehicle-true.csv` |
+| `ChangePoint` | `config.py` | One row of `<scenario>-disturbance.csv`, file units |
+| `Conditions` | `disturbance.py` | Conditions active at one instant, SI units |
+| `DriverInput` | `scenarios.py` | Steering wheel command and target speed |
+| `State` | `vehicle.py` | True vehicle state at one instant (position, velocities, accelerations, roll, steering, pedal, torque) |
+
+## Functions
+
+### `__main__.py`
+
+| Function | What it does |
+|---|---|
+| `parse_args(argv)` | Reads the command line: config path and optional output root |
+| `main(argv)` | Runs the simulator from the command line, returns the exit code |
+
+### `run.py`
+
+| Function | What it does |
+|---|---|
+| `run(config_path, out_root)` | Runs one scenario end to end: read, simulate, make ego, write. Returns the written paths |
+| `simulate(config, vehicle, change_points)` | The 10 ms loop. Returns the true state and active conditions at every step |
+
+### `config.py`
+
+| Function | What it does |
+|---|---|
+| `load_inputs(config_path)` | Reads the yaml and finds `vehicle-true.csv` and `<name>-disturbance.csv` next to it |
+| `load_config(path)` | Reads `<scenario>.yaml` into a `SimConfig` |
+| `load_vehicle(path)` | Reads `vehicle-true.csv` into a `Vehicle` |
+| `load_disturbance(path)` | Reads `<scenario>-disturbance.csv` into change points sorted by `t` |
+| `_require(data, keys, source)` | Raises one error that lists every missing field |
+
+### `disturbance.py`
+
+| Function | What it does |
+|---|---|
+| `conditions_at(change_points, t)` | Returns the conditions active at `t` (last change point with `point.t <= t`) |
+| `_to_si(point)` | Converts one change point from file units to SI |
+
+### `scenarios.py`
+
+| Function | What it does |
+|---|---|
+| `driver_input(config, vehicle, state)` | Picks the scenario from `config.scenario.type` and returns the driver input |
+| `_straight(config, state)` | Zero steering, ramped speed |
+| `_circle(config, vehicle, state)` | Path controller that steers to hold the radius, ramped speed |
+| `_target_speed(config, t)` | Linear speed ramp from `v_start_kmh` to `v_end_kmh`, in m/s |
+
+### `tyre.py`
+
+| Function | What it does |
+|---|---|
+| `lateral_force(alpha, normal_load, vehicle, scale)` | Pacejka magic formula: slip angle and load to lateral force |
+
+### `vehicle.py`
+
+| Function | What it does |
+|---|---|
+| `initial_state(config)` | State at t = 0: at the origin, moving at the start speed |
+| `step(state, driver, conditions, vehicle, dt)` | Solves bicycle + roll + bank one step forward |
+| `slip_angles(state, vehicle)` | Front and rear axle slip angles |
+| `axle_loads(state, vehicle, conditions)` | Front and rear normal loads, with added mass and grade |
+| `speed_control(state, driver, vehicle)` | Speed controller: returns accelerator pedal % and motor torque |
+| `understeer_gradient(vehicle)` | `K_us = m / L · (lr / Cf − lf / Cr)` |
+
+### `sensors.py`
+
+| Function | What it does |
+|---|---|
+| `make_ego(states, conditions, config, vehicle)` | Builds the whole ego table. Creates the seeded random generator |
+| `_wheel_signals(states, vehicle, dt)` | Ego #1–20: vehicle and wheel speeds, angular speeds, motor speed, odometer, counters, directions, standstill |
+| `_imu_signals(states, conditions, dt)` | Ego #21–26: raw and filtered `a_x`, `a_y`, yaw rate, with bias and gravity leak |
+| `_chassis_signals(states, conditions, dt)` | Ego #27–42: road slope, steering, pedals, motor torque, brakes (`NaN` / `0` where not modelled) |
+| `_add_noise(signals, config, rng)` | Adds Gaussian noise from the yaml to the noisy signals |
+| `_sample_and_hold(signal, dt, rate_hz)` | Updates a signal at 50 or 25 Hz and holds it on the 100 Hz grid |
+| `_low_pass(signal, dt, cutoff_hz)` | First-order low-pass for the "filtered" signals |
+| `_integrate(signal, dt)` | Cumulative integral (odometer, counters) |
+| `_derivative(signal, dt)` | Finite-difference derivative (steering speed) |
+
+### `writers.py`
+
+| Function / constant | What it does |
+|---|---|
+| `EGO_COLUMNS` | Internal ego key → real column name and unit factor (42 entries) |
+| `GT_COLUMNS` | Internal gt key → real column name and unit factor (19 entries) |
+| `write_all(out_dir, config, vehicle, states, conditions, ego)` | Builds every table and writes the 5 files |
+| `format_ego(ego, states)` | Renames ego signals to the real names and converts units, adds `t` |
+| `build_gt(states, conditions, dt)` | Builds the 19-column gt table, no noise |
+| `build_sim_truth(states, conditions)` | Builds the sim-truth table: `beta_ref`, `vy_ref`, `bank_ref`, `grade_ref`, `b_r_ref`, `b_ax_ref`, `b_ay_ref` |
+| `split_vehicle(vehicle)` | Cuts the true vehicle into measured (`m`, `lf`, `lr`, `steering_ratio`) and reference (`Cf0`, `Cr0`, `Iz`, `K_us`) |
+| `_write_table(table, path)` | Writes a time-series csv, quoting names that contain a comma |
+| `_write_parameters(params, path)` | Writes a `parameter,value,source` csv |
