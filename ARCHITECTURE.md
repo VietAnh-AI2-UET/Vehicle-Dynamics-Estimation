@@ -1,6 +1,6 @@
 # Architecture
 
-No application code exists yet. This page separates what exists from what the [PRD](VDE-PRD-ENG.md) specifies.
+No application code exists yet. This page separates what exists from what the [PRD](docs/VDE-PRD-ENG.md) specifies.
 
 ## Repository map
 
@@ -10,18 +10,19 @@ No application code exists yet. This page separates what exists from what the [P
 | `docs/signal-mapping.md` | Signal mapping and reference rules | Source of truth |
 | `docs/VDE-PRD-ENG.md` | Requirements, with history in `docs/VDE-PRD-changelog.md` | Draft v0.6 |
 | `docs/roadmap.md` | Plan from 6 Nov to 4 Dec 2026, and module owners | Reference |
+| `script/sim/` | M10 simulation module; layout and data flow in `script/sim/ARCHITECTURE.md` | Skeleton |
 | `ui/` | Static mock of the M11 UI (`index.html`, `styles.css`) | Mock |
 | `presentation/slideshow.html` | Project presentation | Standalone |
 
 ## Modules
 
-IDs come from PRD section 4.2. Only the M11 mock exists.
+IDs come from PRD section 4.2. Only the M11 mock and the M10 skeleton exist.
 
 | Module | Responsibility | Feature | Status |
 | --- | --- | --- | --- |
 | M11 UI | Load files, trigger runs, show results | All | Mock only, in `ui/` |
 | M12 Log Loader | Read and preprocess the `ego` and `gt` CSV logs, join them on `t` | All | Planned |
-| M10 Simulator Script | Plant model and test-log generator, outside the UI | All | Planned |
+| M10 Simulator Script | Plant model and test-log generator, outside the UI | All | Skeleton, in `script/sim/` |
 | M1 Offline Identifier | Find the nominal parameter set | (a) | Planned |
 | M2 Bias Removal | Step 0: initial `b_r`, `b_ax`, `b_ay`, then subtract them | Step 0 | Planned |
 | M3 State Estimator | Estimate `β`, `vy`, `φ_b`, `θ_g`; track `b_r`, `b_ax`, `b_ay` | (b) | Planned |

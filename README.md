@@ -29,7 +29,7 @@ The repo has no tests yet.
 
 | Document | Content |
 | --- | --- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Module map, planned flow, vocabulary |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Module map, planned flow, vocabulary |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Conventions and how to open a PR |
 | [docs/VDE-PRD-ENG.md](docs/VDE-PRD-ENG.md) | Requirements, metrics, risks, open questions |
 | [docs/signal-mapping.md](docs/signal-mapping.md) | Parameter meanings, signal names, units, resampling, reference tiers |
