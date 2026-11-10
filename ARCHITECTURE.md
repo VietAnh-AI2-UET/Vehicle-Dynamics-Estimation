@@ -1,7 +1,5 @@
 # Architecture
 
-No application code exists yet. This page separates what exists from what the [PRD](docs/VDE-PRD-ENG.md) specifies.
-
 ## Repository map
 
 | Path | Contains | Status |
@@ -73,14 +71,3 @@ flowchart LR
     SCORE --> UI
     M12E -->|ECU baselines, never scored| UI
 ```
-
-## Vocabulary
-
-| Term | Meaning |
-| --- | --- |
-| Features (a)–(e) | (a) nominal identification, (b) state estimation, (c) slow parameter adaptation, (d) EPS identification, (e) driver |
-| `ego` | Production sensor signals, available to estimators |
-| `gt` | Ground-truth signals from reference instruments, for scoring only |
-| `_ref` column | Scoring reference, derived from `gt` or supplied by a simulator truth file |
-| Tier | How far a reference can be trusted: `Reference` (pass / fail), `Approximate reference` (value only) or `No reference` (estimate shown, reference empty) |
-| Baseline | ECU estimate shown for comparison, never used as a reference |

@@ -1,16 +1,6 @@
 # `ui`
 
-Static mock of the M11 UI. Open `ui/index.html` in a browser; there is nothing to install or build.
-
-## Responsible for
-
-- Showing the agreed screens: tabs (a)–(e), the sidebars and the Run flows.
-- Showing button behaviour through CSS state only.
-
-## Not responsible for
-
-- Loading files, running estimators or showing real results. It has no JavaScript and no backend.
-- Being the production UI. `docs/roadmap.md` section 7 calls it a static reference for the real one.
+Static mock of the M11 UI. Open `ui/index.html` in a browser.
 
 ## Start reading
 
