@@ -69,7 +69,7 @@ flowchart LR
 2. `run.py` owns the loop and passes data between modules. It computes nothing itself.
 3. `config.py` is the only module that reads input files. It turns them into Python objects and fails on missing fields.
 4. Each 10 ms step:
-   - `scenarios.py` computes how the driver steers and how fast to go. For `circle` it reads the current position to steer back onto the 100 m radius, so it needs the state, not just t.
+   - `scenarios.py` computes how the driver steers and how fast to go.
    - `disturbance.py` looks up which conditions are active at t (held between change points) and converts them to SI.
    - `vehicle.py` solves the physics one step forward, asking `tyre.py` for the tyre forces.
 5. After the loop, `sensors.py` turns the list of true states into the 42 ego columns. All bias, gravity leak, noise and 50/25 Hz holding happen here.
