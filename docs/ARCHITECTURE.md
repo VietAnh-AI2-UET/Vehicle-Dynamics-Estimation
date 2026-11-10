@@ -6,7 +6,7 @@ No application code exists yet. This page separates what exists from what the [P
 
 | Path | Contains | Status |
 | --- | --- | --- |
-| `docs/data/motion-signal-list.csv` | Test-vehicle signal list | Source of truth |
+| `data/motion-signal-list.csv` | Test-vehicle signal list | Source of truth |
 | `docs/signal-mapping.md` | Signal mapping and reference rules | Source of truth |
 | `docs/VDE-PRD-ENG.md` | Requirements, with history in `docs/VDE-PRD-changelog.md` | Draft v0.6 |
 | `docs/roadmap.md` | Plan from 6 Nov to 4 Dec 2026, and module owners | Reference |
