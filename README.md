@@ -19,6 +19,8 @@ There is no application to run yet. What you can open today:
 | UI mock | Open `ui/index.html` in a browser. It is HTML and CSS only, with no backend or real data |
 | Presentation | Open `presentation/slideshow.html` in a browser |
 
+The simulator in `script/sim/` is an empty skeleton. Once implemented it will run with `python -m script.sim script/sim/configs/circle.yaml` and write its files to `data/sim/<scenario>/`.
+
 ## How to run tests
 
 The repo has no tests yet.
@@ -32,3 +34,6 @@ The repo has no tests yet.
 | [docs/VDE-PRD-ENG.md](docs/VDE-PRD-ENG.md) | Requirements, metrics, risks, open questions |
 | [docs/signal-mapping.md](docs/signal-mapping.md) | Parameter meanings, signal names, units, resampling, reference tiers |
 | [docs/roadmap.md](docs/roadmap.md) | 4-week plan and module ownership |
+| [docs/week1-A-task.md](docs/week1-A-task.md) | Week 1 tasks for member A, simulator CSV formats |
+| [script/sim/README.md](script/sim/README.md) | How to run the simulator and make a new scenario |
+| [script/sim/ARCHITECTURE.md](script/sim/ARCHITECTURE.md) | Simulator layout and data flow |

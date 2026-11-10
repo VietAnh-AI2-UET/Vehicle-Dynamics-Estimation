@@ -13,7 +13,7 @@ script/sim/
 ├── disturbance.py   # looks up conditions active at t (bank, biases, Cf_scale…), holds between rows, converts to SI
 ├── tyre.py          # computes lateral tyre force from slip angle (Pacejka)
 ├── vehicle.py       # solves the physics one 10 ms step forward → next true state
-├── sensors.py       # computes ego signals from true states: + bias, gravity leak, noise, 50/25 Hz hold
+├── sensors.py       # generate ego signals from true states: + bias, gravity leak, noise, 50/25 Hz hold
 ├── writers.py       # the only file writer: builds gt / sim-truth tables, renames, converts units, writes 5 files
 └── configs/         # one yaml + one disturbance csv per scenario, plus vehicle-true.csv
 ```
@@ -65,17 +65,17 @@ flowchart LR
     WR --> O5
 ```
 
-1. `__main__.py` reads the command line and calls `run.py`.
-2. `run.py` owns the loop and passes data between modules. It computes nothing itself.
-3. `config.py` is the only module that reads input files. It turns them into Python objects and fails on missing fields.
-4. Each 10 ms step:
-   - `scenarios.py` computes how the driver steers and how fast to go.
-   - `disturbance.py` looks up which conditions are active at t (held between change points) and converts them to SI.
-   - `vehicle.py` solves the physics one step forward, asking `tyre.py` for the tyre forces.
-5. After the loop, `sensors.py` turns the list of true states into the 42 ego columns. All bias, gravity leak, noise and 50/25 Hz holding happen here.
-6. `writers.py` builds the gt and sim-truth tables from the true states, renames and converts units, and writes the five files.
+1. **Start:** `__main__.py` reads the command line and calls `run.py`.
+2. **Read inputs:** `run.py` calls `config.py`, which reads `circle.yaml`, `vehicle-true.csv` and `circle-disturbance.csv`.
+3. **Loop, every 10 ms** (run by `run.py`):
+   - `scenarios.py`: compute steering and target speed at t
+   - `disturbance.py`: checking conditions active at t
+   - `vehicle.py`: calculate next true state, using `tyre.py` for tyre forces
+   - the new state feeds the next step; `run.py` keeps every state
+4. **After the loop:** `sensors.py` turns all true states into the ego table.
+5. **Write outputs:** `writers.py` writes the 5 files into `data/sim/circle/`.
 
-Only `config.py` reads files and only `writers.py` writes them. Every other module is pure computation, so each can be unit tested on its own.
+Only `config.py` reads files and only `writers.py` writes them.
 
 ## Rules
 
