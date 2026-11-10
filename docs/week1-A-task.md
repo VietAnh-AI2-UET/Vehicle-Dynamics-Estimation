@@ -173,7 +173,6 @@ Week 1 priority: #1–5, #20, #21, #23, #25, #27, #28 (needed by (a) and (b)). T
 ### circle-gt.csv
 - What the reference instrument measures: `t` + 19 ego-related gt signals, all at 100 Hz, no bias, no noise in the simulator.
 - A real gt log has 30 signals (19 ego + 11 `Target …`). Target signals describe another car (e.g. a lead vehicle for AEB/ACC tests); no part of this topic uses them, so they are omitted (or written as `NaN`).
-- Convention to agree with B (R21): gt accelerations exclude gravity.
 
 | # | Column | Unit | How the simulator makes it |
 |---|---|---|---|
@@ -247,3 +246,26 @@ Same instant in the other files: gt `Ego yaw rate` = 9.55 deg/s; ego `Yaw rate, 
 | `Cr0` | 90000 | simulator |
 | `Iz` | 2800 | simulator |
 | `K_us` | 0.0038 | simulator (computed: `m/L · (lr/Cf − lf/Cr)`) |
+
+### Small explaination
+- About Circle-gt.csv and circle-sim-truth.csv
+
+Think of weighing a person.
+
+| File | Analogy | In this project |
+|---|---|---|
+| `ego` | Home scale: cheap, slightly off → **61.5 kg** | Production sensors, with noise and bias |
+| `gt` | Hospital scale: accurate, but the person still wears clothes → **61.0 kg** | Reference instruments fitted for testing |
+| `sim-truth` | Body weight alone, without clothes → **60.0 kg** | The answer only the simulator knows |
+
+- **`gt` is accurate but sometimes mixed.** The hospital scale is not wrong; it just cannot separate the clothes from the body.
+- **`sim-truth` exists only when we create the person.** In a game we make a 60 kg character and add 1 kg of clothes, so we know every number. In real life nobody does.
+
+On a banked road:
+- `ego`: `Lateral acceleration, raw` is off (gravity leak from the bank + sensor bias).
+- `gt`: `Ego roll` = **2.3°**, accurate but bank + body roll together ("body + clothes").
+- `sim-truth`: `bank_ref` = **2.0°**, the road alone, known because we set it in the simulator.
+
+`sim-truth` is only needed where `gt` is mixed (bank, grade) or cannot measure at all (sensor biases, `Cf/m`, driver torque). Where `gt` is clean (e.g. yaw rate), `gt` is already the answer.
+
+In short: **`gt`** = the best real-world measurement; a test vehicle has it too. **`sim-truth`** = the answer key; only the simulator has it.
