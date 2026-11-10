@@ -7,37 +7,75 @@ The simulator is a standalone script, run outside the UI. It turns chosen condit
 ```
 script/sim/
 ├── __main__.py      # entry point: python -m script.sim <config>
-├── run.py           # wires the modules together
-├── config.py        # reads <scenario>.yaml, vehicle-true.csv, <scenario>-disturbance.csv; fails on missing fields
-├── scenarios.py     # driving input at time t: steering wheel angle, target speed
-├── disturbance.py   # conditions at time t: bank, grade, sensor biases, Cf/Cr scale, added mass, hand torque
-├── tyre.py          # Pacejka: slip angle → lateral force
-├── vehicle.py       # bicycle + roll + bank: true state every 10 ms
-├── sensors.py       # true state → 42 ego columns (bias, gravity leak, noise, 50/25 Hz hold)
-├── writers.py       # writes gt, ego, sim-truth, measured, reference files
+├── run.py           # main loop; passes data between modules, computes nothing
+├── config.py        # the only file reader: yaml + 2 csv → Python objects; fails on missing fields
+├── scenarios.py     # computes the driver's input at t (steering, target speed) from scenario settings + current state
+├── disturbance.py   # looks up conditions active at t (bank, biases, Cf_scale…), holds between rows, converts to SI
+├── tyre.py          # computes lateral tyre force from slip angle (Pacejka)
+├── vehicle.py       # solves the physics one 10 ms step forward → next true state
+├── sensors.py       # computes ego signals from true states: + bias, gravity leak, noise, 50/25 Hz hold
+├── writers.py       # the only file writer: builds gt / sim-truth tables, renames, converts units, writes 5 files
 └── configs/         # one yaml + one disturbance csv per scenario, plus vehicle-true.csv
 ```
 
 ## Data flow
 
-```
-config.py ──► scenarios.py ──► vehicle.py ◄── tyre.py
-              (steering,          │   ▲
-               speed)             │   └── disturbance.py (bank, Cf_scale… at t)
-                                  ▼
-                              true state
-                                  │
-              ┌───────────────────┼──────────────────┐
-              ▼                   ▼                  ▼
-         writers: gt      sensors.py → ego     writers: sim-truth
+```mermaid
+flowchart TD
+    CLI["python -m script.sim configs/circle.yaml"] --> MAIN["__main__.py<br/>read command line"]
+    MAIN --> RUN["run.py<br/>main loop, passes data"]
+
+    subgraph IN["configs/"]
+        Y["circle.yaml"]
+        V["vehicle-true.csv"]
+        D["circle-disturbance.csv"]
+    end
+    Y --> CFG
+    V --> CFG
+    D --> CFG
+    RUN --> CFG["config.py<br/>files → Python objects"]
+    CFG -->|settings, vehicle, change points| RUN
+
+    subgraph LOOP["Loop, every 10 ms"]
+        SC["scenarios.py<br/>t, state → δ_sw, v_target"]
+        DI["disturbance.py<br/>t → bank, biases, Cf_scale… in SI"]
+        VE["vehicle.py<br/>one physics step"]
+        TY["tyre.py<br/>slip angle → lateral force"]
+        SC --> VE
+        DI --> VE
+        VE <--> TY
+        VE -->|next true state| SC
+    end
+    RUN --> LOOP
+    LOOP -->|all true states| SE["sensors.py<br/>+ bias, gravity leak, noise, 50/25 Hz hold"]
+    SE -->|ego table| WR
+    LOOP -->|all true states| WR["writers.py<br/>build gt / sim-truth, rename, convert units"]
+
+    subgraph OUT["data/sim/circle/"]
+        O1["circle-ego.csv"]
+        O2["circle-gt.csv"]
+        O3["circle-sim-truth.csv"]
+        O4["vehicle-measured.csv"]
+        O5["vehicle-reference.csv"]
+    end
+    WR --> O1
+    WR --> O2
+    WR --> O3
+    WR --> O4
+    WR --> O5
 ```
 
-1. `config.py` loads the three inputs and checks them.
-2. `scenarios.py` says how the car is driven at time t.
-3. `disturbance.py` says which conditions are active at time t. Values hold between change points.
-4. `vehicle.py` uses `tyre.py` to step the physics and returns the true state.
-5. `sensors.py` turns the true state into ego signals. All bias and noise live here.
-6. `writers.py` writes the five output files with the real column names and units.
+1. `__main__.py` reads the command line and calls `run.py`.
+2. `run.py` owns the loop and passes data between modules. It computes nothing itself.
+3. `config.py` is the only module that reads input files. It turns them into Python objects and fails on missing fields.
+4. Each 10 ms step:
+   - `scenarios.py` computes how the driver steers and how fast to go. For `circle` it reads the current position to steer back onto the 100 m radius, so it needs the state, not just t.
+   - `disturbance.py` looks up which conditions are active at t (held between change points) and converts them to SI.
+   - `vehicle.py` solves the physics one step forward, asking `tyre.py` for the tyre forces.
+5. After the loop, `sensors.py` turns the list of true states into the 42 ego columns. All bias, gravity leak, noise and 50/25 Hz holding happen here.
+6. `writers.py` builds the gt and sim-truth tables from the true states, renames and converts units, and writes the five files.
+
+Only `config.py` reads files and only `writers.py` writes them. Every other module is pure computation, so each can be unit tested on its own.
 
 ## Rules
 
