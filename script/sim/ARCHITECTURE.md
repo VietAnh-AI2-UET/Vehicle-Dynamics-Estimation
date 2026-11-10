@@ -21,7 +21,7 @@ script/sim/
 ## Data flow
 
 ```mermaid
-flowchart TD
+flowchart LR
     CLI["python -m script.sim configs/circle.yaml"] --> MAIN["__main__.py<br/>read command line"]
     MAIN --> RUN["run.py<br/>main loop, passes data"]
 
@@ -37,17 +37,17 @@ flowchart TD
     CFG -->|settings, vehicle, change points| RUN
 
     subgraph LOOP["Loop, every 10 ms"]
-        SC["scenarios.py<br/>t, state → δ_sw, v_target"]
-        DI["disturbance.py<br/>t → bank, biases, Cf_scale… in SI"]
+        SC["scenarios.py"]
+        DI["disturbance.py"]
         VE["vehicle.py<br/>one physics step"]
-        TY["tyre.py<br/>slip angle → lateral force"]
+        TY["tyre.py"]
         SC --> VE
         DI --> VE
         VE <--> TY
         VE -->|next true state| SC
     end
     RUN --> LOOP
-    LOOP -->|all true states| SE["sensors.py<br/>+ bias, gravity leak, noise, 50/25 Hz hold"]
+    LOOP -->|all true states| SE["sensors.py"]
     SE -->|ego table| WR
     LOOP -->|all true states| WR["writers.py<br/>build gt / sim-truth, rename, convert units"]
 
