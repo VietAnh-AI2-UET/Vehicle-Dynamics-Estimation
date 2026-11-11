@@ -4,7 +4,7 @@ Estimates vehicle quantities that no production sensor measures, such as sidesli
 
 ## Requirements
 
-A web browser for the UI mock and presentation. The simulator needs Python 3.10+ and the packages in `requirements.txt` (`numpy`, `pyyaml`).
+A web browser for the UI mock and presentation. The scripts in `script/` need Python 3.10+ and the packages in `requirements.txt` (`numpy`, `pyyaml`, `scipy`).
 
 ## Installation
 
@@ -40,3 +40,6 @@ The repo has no tests yet.
 | [script/sim/README.md](script/sim/README.md) | How to run the simulator and make a new scenario |
 | [script/sim/ARCHITECTURE.md](script/sim/ARCHITECTURE.md) | Simulator layout and data flow |
 | [script/sim/FUNCTIONS.md](script/sim/FUNCTIONS.md) | Every simulator class and function, by file |
+| [script/estimators/nominal/README.md](script/estimators/nominal/README.md) | How to run nominal identification (a) |
+| [script/estimators/nominal/ARCHITECTURE.md](script/estimators/nominal/ARCHITECTURE.md) | Nominal identification layout and data flow |
+| [script/estimators/nominal/FUNCTIONS.md](script/estimators/nominal/FUNCTIONS.md) | Every nominal identification class and function, by file |

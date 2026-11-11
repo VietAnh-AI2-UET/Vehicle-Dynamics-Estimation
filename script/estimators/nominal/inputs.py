@@ -1,0 +1,112 @@
+"""Reads the cleaned ego logs and the measured parameters file.
+
+This is the only module that reads files. It fails loudly on a missing
+column or a missing measured row (FR-A5, AC-15).
+"""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+# Columns (a) reads from a cleaned ego log (M12 names, SI units, 100 Hz).
+REQUIRED_COLUMNS: tuple[str, ...] = ("t", "delta_sw", "a_y", "r", "v")
+
+# Rows that must be in the measured parameters file.
+REQUIRED_MEASURED: tuple[str, ...] = ("m", "lf", "lr", "steering_ratio")
+
+
+@dataclass
+class EgoLog:
+    """The columns (a) uses from one cleaned ego log, in SI units.
+
+    Attributes:
+        name: Manoeuvre name: ``"circle"``, ``"step"`` or ``"sweep"``.
+        t: Time in s.
+        delta_sw: Steering wheel angle in rad.
+        a_y: Lateral acceleration, raw, in m/s².
+        r: Yaw rate, raw, in rad/s.
+        v: Vehicle speed in m/s.
+    """
+
+    name: str
+    t: np.ndarray
+    delta_sw: np.ndarray
+    a_y: np.ndarray
+    r: np.ndarray
+    v: np.ndarray
+
+
+@dataclass
+class MeasuredParams:
+    """Parameters measured in the workshop. Held fixed, never estimated or scored.
+
+    Attributes:
+        m: Mass in kg.
+        lf: CoG to front axle in m.
+        lr: CoG to rear axle in m.
+        steering_ratio: Steering wheel angle / road wheel angle (``i_s``).
+        Iz: Yaw inertia in kg·m², or None when not measured (then estimated).
+    """
+
+    m: float
+    lf: float
+    lr: float
+    steering_ratio: float
+    Iz: float | None = None
+
+    @property
+    def wheelbase(self) -> float:
+        """Wheelbase ``L = lf + lr`` in m."""
+        # TODO: return lf + lr
+        return 0.0
+
+
+def load_measured(path: Path) -> MeasuredParams:
+    """Reads the measured parameters file (columns ``parameter``, ``value``, ``source``).
+
+    Args:
+        path: Path to the csv file, e.g. ``vehicle-measured.csv``.
+
+    Returns:
+        The measured parameters. ``Iz`` is set only if the file has an ``Iz`` row.
+
+    Raises:
+        ValueError: If a row of ``REQUIRED_MEASURED`` is missing, naming it.
+    """
+    # TODO: read rows into {parameter: value}, check REQUIRED_MEASURED, build object
+    rows: dict[str, float] = {}
+    return MeasuredParams(**rows)
+
+
+def load_log(path: Path | None, name: str) -> EgoLog | None:
+    """Reads one cleaned ego log, keeping only ``REQUIRED_COLUMNS``.
+
+    Args:
+        path: Path to the cleaned csv, or None when the log was not given.
+        name: Manoeuvre name stored in the result.
+
+    Returns:
+        The log, or None when ``path`` is None.
+
+    Raises:
+        ValueError: If a column of ``REQUIRED_COLUMNS`` is missing, naming it.
+    """
+    # TODO: return None if path is None; read csv, check columns, build EgoLog
+    log = None
+    return log
+
+
+def _check_present(found: list[str], required: tuple[str, ...], source: Path) -> None:
+    """Fails if any required name is missing.
+
+    Args:
+        found: Column names or parameter rows found in the file.
+        required: Names that must be present.
+        source: File path, used in the error message.
+
+    Raises:
+        ValueError: Listing every missing name and the file it is missing from.
+    """
+    # TODO: collect missing names and raise one ValueError naming all of them
+    return None
