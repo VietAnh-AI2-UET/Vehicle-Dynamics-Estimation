@@ -2,9 +2,12 @@
 
 from pathlib import Path
 
+from . import config as config_io
+from . import sensors, writers
 from .config import ChangePoint, SimConfig, Vehicle
-from .disturbance import Conditions
-from .vehicle import State
+from .disturbance import Conditions, conditions_at
+from .scenarios import driver_input
+from .vehicle import State, initial_state, step
 
 DEFAULT_OUT_ROOT = Path("data/sim")
 
@@ -19,9 +22,10 @@ def run(config_path: Path, out_root: Path = DEFAULT_OUT_ROOT) -> list[Path]:
     Returns:
         Paths of the written files.
     """
-    # TODO: config.load_inputs → simulate → sensors.make_ego → writers.write_all
-    written: list[Path] = []
-    return written
+    config, vehicle, change_points = config_io.load_inputs(Path(config_path))
+    states, conditions = simulate(config, vehicle, change_points)
+    ego = sensors.make_ego(states, conditions, config, vehicle)
+    return writers.write_all(Path(out_root) / config.name, config, vehicle, states, conditions, ego)
 
 
 def simulate(
@@ -40,7 +44,15 @@ def simulate(
     Returns:
         The true state and the active conditions at every step.
     """
-    # TODO: loop over steps, keep every state and its conditions
+    n_steps = int(round(config.duration_s / config.dt))
+    state = initial_state(config)
     states: list[State] = []
     conditions: list[Conditions] = []
+    for k in range(n_steps + 1):
+        state.t = k * config.dt  # exact grid, no float drift
+        active = conditions_at(change_points, state.t)
+        states.append(state)
+        conditions.append(active)
+        if k < n_steps:
+            state = step(state, driver_input(config, vehicle, state), active, vehicle, config.dt)
     return states, conditions
