@@ -2,7 +2,7 @@
 
 Offline estimator. It reads cleaned `ego` logs of standard manoeuvres plus the measured vehicle parameters, and returns the nominal parameter set with a fit report. It runs once per vehicle variant, not every 10 ms.
 
-Nominal Identification module only need `t`, `delta_sw`, `a_y`, `r`, `v` from EgoLog
+The module reads only 5 columns from each cleaned `ego` log: `t`, `delta_sw`, `a_y`, `r`, `v`
 
 ## Folder layout
 
