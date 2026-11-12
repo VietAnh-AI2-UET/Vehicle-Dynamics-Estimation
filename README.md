@@ -47,3 +47,7 @@ The repo has no tests yet.
 | [script/estimators/EPS/ARCHITECTURE.md](script/estimators/EPS/ARCHITECTURE.md) | EPS identification layout, data flow, model |
 | [script/estimators/EPS/FUNCTIONS.md](script/estimators/EPS/FUNCTIONS.md) | Every EPS identification class and function, by file |
 | [script/estimators/EPS/FILE-FORMATS.md](script/estimators/EPS/FILE-FORMATS.md) | EPS identification input and output files |
+| [script/log_loader/README.md](script/log_loader/README.md) | How to run the log loader (M12) |
+| [script/log_loader/ARCHITECTURE.md](script/log_loader/ARCHITECTURE.md) | Log loader layout and data flow |
+| [script/log_loader/FUNCTIONS.md](script/log_loader/FUNCTIONS.md) | Every log loader function, by file |
+| [script/log_loader/FILE-FORMATS.md](script/log_loader/FILE-FORMATS.md) | Raw input and cleaned output files |
