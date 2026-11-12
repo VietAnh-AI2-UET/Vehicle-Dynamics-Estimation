@@ -43,3 +43,7 @@ The repo has no tests yet.
 | [script/estimators/nominal/README.md](script/estimators/nominal/README.md) | How to run nominal identification (a) |
 | [script/estimators/nominal/ARCHITECTURE.md](script/estimators/nominal/ARCHITECTURE.md) | Nominal identification layout and data flow |
 | [script/estimators/nominal/FUNCTIONS.md](script/estimators/nominal/FUNCTIONS.md) | Every nominal identification class and function, by file |
+| [script/estimators/EPS/README.md](script/estimators/EPS/README.md) | How to run EPS identification (d) |
+| [script/estimators/EPS/ARCHITECTURE.md](script/estimators/EPS/ARCHITECTURE.md) | EPS identification layout, data flow, model |
+| [script/estimators/EPS/FUNCTIONS.md](script/estimators/EPS/FUNCTIONS.md) | Every EPS identification class and function, by file |
+| [script/estimators/EPS/FILE-FORMATS.md](script/estimators/EPS/FILE-FORMATS.md) | EPS identification input and output files |
