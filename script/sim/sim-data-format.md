@@ -1,8 +1,4 @@
-# What A do this week
-- Write a simulation script to generate ego signal data for straight and circle scenario
-- Develop a hollow backend, a backend without algorithm or AI, only organize folder structure, empty funcion / object for each module
-
-## Workflow of the simulation script (M10)
+# Workflow of the simulation script (M10)
 ```markdown
 INPUT (conditions we choose)              OUTPUT (what the simulator writes)
 circle.yaml ─────────────┐           		   ┌──► circle-gt.csv          19 cols, real gt format, no noise

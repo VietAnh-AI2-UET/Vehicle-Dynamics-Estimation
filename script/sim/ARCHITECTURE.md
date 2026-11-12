@@ -99,7 +99,7 @@ Only `config.py` reads files and only `writers.py` writes them.
 | `vehicle-measured.csv` | `m`, `lf`, `lr`, `steering_ratio` | Tab (a) input |
 | `vehicle-reference.csv` | `Cf0`, `Cr0`, `Iz`, `K_us` | Tab (a) scoring |
 
-Full column lists: see the CSV formats section in `docs/week1-A-task.md`.
+Full column lists: see the CSV formats section in [sim-data-format.md](sim-data-format.md).
 
 ## Roadmap
 
