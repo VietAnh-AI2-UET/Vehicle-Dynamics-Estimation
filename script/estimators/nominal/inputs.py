@@ -4,6 +4,7 @@ This is the only module that reads files. It fails loudly on a missing
 column or a missing measured row (FR-A5, AC-15).
 """
 
+import csv
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -58,8 +59,7 @@ class MeasuredParams:
     @property
     def wheelbase(self) -> float:
         """Wheelbase ``L = lf + lr`` in m."""
-        # TODO: return lf + lr
-        return 0.0
+        return self.lf + self.lr
 
 
 def load_measured(path: Path) -> MeasuredParams:
@@ -74,9 +74,27 @@ def load_measured(path: Path) -> MeasuredParams:
     Raises:
         ValueError: If a row of ``REQUIRED_MEASURED`` is missing, naming it.
     """
-    # TODO: read rows into {parameter: value}, check REQUIRED_MEASURED, build object
+    path = Path(path)
     rows: dict[str, float] = {}
-    return MeasuredParams(**rows)
+    with path.open(newline="") as f:
+        reader = csv.DictReader(f)
+        _check_present(list(reader.fieldnames or []), ("parameter", "value"), path)
+        for row in reader:
+            name = (row["parameter"] or "").strip()
+            if not name:
+                continue
+            try:
+                rows[name] = float(row["value"])
+            except (TypeError, ValueError):
+                raise ValueError(f"{path}: row '{name}' has a non-numeric value {row['value']!r}") from None
+    _check_present(list(rows), REQUIRED_MEASURED, path)
+    return MeasuredParams(
+        m=rows["m"],
+        lf=rows["lf"],
+        lr=rows["lr"],
+        steering_ratio=rows["steering_ratio"],
+        Iz=rows.get("Iz"),
+    )
 
 
 def load_log(path: Path | None, name: str) -> EgoLog | None:
@@ -92,9 +110,22 @@ def load_log(path: Path | None, name: str) -> EgoLog | None:
     Raises:
         ValueError: If a column of ``REQUIRED_COLUMNS`` is missing, naming it.
     """
-    # TODO: return None if path is None; read csv, check columns, build EgoLog
-    log = None
-    return log
+    if path is None:
+        return None
+    path = Path(path)
+    with path.open(newline="") as f:
+        reader = csv.reader(f)
+        header = [h.strip() for h in next(reader, [])]
+        _check_present(header, REQUIRED_COLUMNS, path)
+        index = [header.index(c) for c in REQUIRED_COLUMNS]
+        rows = [[row[i] for i in index] for row in reader if row]
+    if not rows:
+        raise ValueError(f"{path}: log has no data rows")
+    try:
+        data = np.array(rows, dtype=float)
+    except ValueError:
+        raise ValueError(f"{path}: log has a non-numeric value in {', '.join(REQUIRED_COLUMNS)}") from None
+    return EgoLog(name=name, **{c: data[:, k] for k, c in enumerate(REQUIRED_COLUMNS)})
 
 
 def _check_present(found: list[str], required: tuple[str, ...], source: Path) -> None:
@@ -108,5 +139,6 @@ def _check_present(found: list[str], required: tuple[str, ...], source: Path) ->
     Raises:
         ValueError: Listing every missing name and the file it is missing from.
     """
-    # TODO: collect missing names and raise one ValueError naming all of them
-    return None
+    missing = [name for name in required if name not in found]
+    if missing:
+        raise ValueError(f"{source}: missing required {', '.join(missing)}")

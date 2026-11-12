@@ -7,9 +7,13 @@ for the yaw-rate and ``a_y`` biases are fitted alongside the parameters.
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.optimize import least_squares
 
-from .bicycle import BicycleParams
+from .bicycle import BicycleParams, simulate
 from .inputs import EgoLog, MeasuredParams
+
+# Order of the entries of theta; "Iz" is only present when it is not measured.
+THETA_NAMES: tuple[str, ...] = ("Cf0", "Cr0", "b_r", "b_ay", "Iz")
 
 
 @dataclass
@@ -35,6 +39,8 @@ class TransientResult:
     offsets: dict[str, float]
 
 
+# Main computation function, it calculate Cf0, Cr0 (and Iz when not measured)
+# by least-squares fitting the bicycle model to step-steer / sine-sweep logs
 def fit_transient(logs: list[EgoLog], measured: MeasuredParams) -> TransientResult:
     """Fits the bicycle model to all given step-steer and sine-sweep logs together.
 
@@ -44,11 +50,37 @@ def fit_transient(logs: list[EgoLog], measured: MeasuredParams) -> TransientResu
 
     Returns:
         Fitted parameters, their uncertainty and the residuals.
+
+    Raises:
+        ValueError: If no log is given, or the fit does not converge.
     """
-    # TODO: scipy.optimize.least_squares(_residuals, _initial_guess(measured)); _uncertainty
+    if not logs:
+        raise ValueError("transient fit needs at least one step-steer or sine-sweep log")
+    x0 = _initial_guess(measured)
+    n = len(x0)
+    lower = np.array([1.0, 1.0, -np.inf, -np.inf, 1.0][:n])
+    # Offsets start at 0, so give them a physical scale instead of |x0|.
+    x_scale = np.array([x0[0], x0[1], 0.01, 0.1, x0[-1]][:n])
+    fit = least_squares(
+        _residuals, x0, args=(logs, measured), bounds=(lower, np.inf), x_scale=x_scale, method="trf"
+    )
+    if not fit.success:
+        raise ValueError(f"transient fit did not converge: {fit.message}")
+
+    params, offsets = _unpack(fit.x, measured)
+    std_all = _uncertainty(fit.jac, fit.fun)
+    std = {name: float(std_all[i]) for i, name in enumerate(THETA_NAMES[:n]) if not name.startswith("b_")}
+
+    err_r = np.concatenate([log.r - (simulate(params, log).r + offsets["b_r"]) for log in logs])
+    err_ay = np.concatenate([log.a_y - (simulate(params, log).a_y + offsets["b_ay"]) for log in logs])
     return TransientResult(
-        Cf0=0.0, Cr0=0.0, Iz=0.0, Iz_estimated=measured.Iz is None,
-        std={}, residual_rms={}, offsets={},
+        Cf0=params.Cf,
+        Cr0=params.Cr,
+        Iz=params.Iz,
+        Iz_estimated=measured.Iz is None,
+        std=std,
+        residual_rms={"r": float(np.sqrt(np.mean(err_r**2))), "a_y": float(np.sqrt(np.mean(err_ay**2)))},
+        offsets=offsets,
     )
 
 
@@ -63,8 +95,15 @@ def _residuals(theta: np.ndarray, logs: list[EgoLog], measured: MeasuredParams) 
     Returns:
         1-D residual vector (measured − (predicted + offset)), each signal scaled by its spread.
     """
-    # TODO: params, offsets = _unpack; bicycle.simulate per log; stack residuals
-    return np.zeros(0)
+    params, offsets = _unpack(theta, measured)
+    r_scale = max(float(np.std(np.concatenate([log.r for log in logs]))), 1e-6)
+    ay_scale = max(float(np.std(np.concatenate([log.a_y for log in logs]))), 1e-6)
+    parts = []
+    for log in logs:
+        pred = simulate(params, log)
+        parts.append((log.r - (pred.r + offsets["b_r"])) / r_scale)
+        parts.append((log.a_y - (pred.a_y + offsets["b_ay"])) / ay_scale)
+    return np.concatenate(parts)
 
 
 def _unpack(theta: np.ndarray, measured: MeasuredParams) -> tuple[BicycleParams, dict[str, float]]:
@@ -79,12 +118,12 @@ def _unpack(theta: np.ndarray, measured: MeasuredParams) -> tuple[BicycleParams,
     Returns:
         Bicycle parameters and the offsets ``{"b_r", "b_ay"}``.
     """
-    # TODO: build BicycleParams from measured + theta
+    Iz = float(theta[4]) if measured.Iz is None else measured.Iz
     params = BicycleParams(
-        m=measured.m, Iz=measured.Iz or 0.0, lf=measured.lf, lr=measured.lr,
-        Cf=0.0, Cr=0.0, steering_ratio=measured.steering_ratio,
+        m=measured.m, Iz=Iz, lf=measured.lf, lr=measured.lr,
+        Cf=float(theta[0]), Cr=float(theta[1]), steering_ratio=measured.steering_ratio,
     )
-    return params, {}
+    return params, {"b_r": float(theta[2]), "b_ay": float(theta[3])}
 
 
 def _initial_guess(measured: MeasuredParams) -> np.ndarray:
@@ -96,8 +135,10 @@ def _initial_guess(measured: MeasuredParams) -> np.ndarray:
     Returns:
         Initial ``theta``.
     """
-    # TODO: Cf, Cr ≈ 50·m N/rad, offsets 0, Iz ≈ m·lf·lr if not measured
-    return np.zeros(0)
+    theta = [50.0 * measured.m, 50.0 * measured.m, 0.0, 0.0]
+    if measured.Iz is None:
+        theta.append(measured.m * measured.lf * measured.lr)
+    return np.array(theta)
 
 
 def _uncertainty(jacobian: np.ndarray, residuals: np.ndarray) -> np.ndarray:
@@ -110,5 +151,8 @@ def _uncertainty(jacobian: np.ndarray, residuals: np.ndarray) -> np.ndarray:
     Returns:
         Standard deviation per entry of ``theta``.
     """
-    # TODO: sqrt(diag(inv(JᵀJ)) · residual variance)
-    return np.zeros(0)
+    n_res, n_par = jacobian.shape
+    dof = max(n_res - n_par, 1)
+    variance = float(residuals @ residuals) / dof
+    cov = np.linalg.pinv(jacobian.T @ jacobian) * variance
+    return np.sqrt(np.clip(np.diag(cov), 0.0, None))

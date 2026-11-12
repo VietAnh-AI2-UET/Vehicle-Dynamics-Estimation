@@ -6,10 +6,11 @@ Passes data between modules and computes nothing itself.
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .bicycle import BicycleParams, Prediction
-from .circle import CircleResult
+from . import inputs, writers
+from .bicycle import BicycleParams, Prediction, simulate, understeer_gradient
+from .circle import CircleResult, fit_circle
 from .inputs import EgoLog, MeasuredParams
-from .transient import TransientResult
+from .transient import TransientResult, fit_transient
 
 DEFAULT_OUT_DIR = Path("data/nominal")
 
@@ -71,9 +72,14 @@ def run(
     Returns:
         Paths of the written files.
     """
-    # TODO: inputs.load_measured / load_log → identify → writers.write_all
-    written: list[Path] = []
-    return written
+    measured = inputs.load_measured(measured_path)
+    result = identify(
+        measured,
+        circle=inputs.load_log(circle_path, "circle"),
+        step=inputs.load_log(step_path, "step"),
+        sweep=inputs.load_log(sweep_path, "sweep"),
+    )
+    return writers.write_all(out_dir, result)
 
 
 def identify(
@@ -96,8 +102,20 @@ def identify(
     Raises:
         ValueError: If no manoeuvre log is given.
     """
-    # TODO: fit_circle if circle; fit_transient if step or sweep; _build_nominal_set; _predict_all
-    return NominalResult(measured=measured, nominal=NominalSet())
+    logs = [log for log in (circle, step, sweep) if log is not None]
+    if not logs:
+        raise ValueError("no manoeuvre log given: need at least one of circle, step, sweep")
+    circle_fit = fit_circle(circle, measured) if circle is not None else None
+    transient_logs = [log for log in (step, sweep) if log is not None]
+    transient_fit = fit_transient(transient_logs, measured) if transient_logs else None
+    nominal = _build_nominal_set(measured, circle_fit, transient_fit)
+    return NominalResult(
+        measured=measured,
+        nominal=nominal,
+        circle=circle_fit,
+        transient=transient_fit,
+        predictions=_predict_all(_to_bicycle_params(measured, nominal), logs),
+    )
 
 
 def _build_nominal_set(
@@ -116,8 +134,23 @@ def _build_nominal_set(
     Returns:
         The nominal set, with None for values no fit could give.
     """
-    # TODO: choose values as described above
-    return NominalSet()
+    nominal = NominalSet()
+    if transient is not None:
+        nominal.Cf0, nominal.Cr0 = transient.Cf0, transient.Cr0
+    if circle is not None:
+        nominal.K_us = circle.K_us
+    elif transient is not None:
+        nominal.K_us = understeer_gradient(
+            BicycleParams(
+                m=measured.m, Iz=transient.Iz, lf=measured.lf, lr=measured.lr,
+                Cf=transient.Cf0, Cr=transient.Cr0, steering_ratio=measured.steering_ratio,
+            )
+        )
+    if measured.Iz is not None:
+        nominal.Iz, nominal.Iz_measured = measured.Iz, True
+    elif transient is not None:
+        nominal.Iz = transient.Iz
+    return nominal
 
 
 def _to_bicycle_params(measured: MeasuredParams, nominal: NominalSet) -> BicycleParams | None:
@@ -130,8 +163,12 @@ def _to_bicycle_params(measured: MeasuredParams, nominal: NominalSet) -> Bicycle
     Returns:
         The parameters, or None when ``Cf0``, ``Cr0`` or ``Iz`` is missing.
     """
-    # TODO: return None if any needed value is None
-    return None
+    if nominal.Cf0 is None or nominal.Cr0 is None or nominal.Iz is None:
+        return None
+    return BicycleParams(
+        m=measured.m, Iz=nominal.Iz, lf=measured.lf, lr=measured.lr,
+        Cf=nominal.Cf0, Cr=nominal.Cr0, steering_ratio=measured.steering_ratio,
+    )
 
 
 def _predict_all(params: BicycleParams | None, logs: list[EgoLog]) -> dict[str, Prediction]:
@@ -144,5 +181,6 @@ def _predict_all(params: BicycleParams | None, logs: list[EgoLog]) -> dict[str, 
     Returns:
         Prediction per log, keyed by manoeuvre name.
     """
-    # TODO: {log.name: bicycle.simulate(params, log) for log in logs}
-    return {}
+    if params is None:
+        return {}
+    return {log.name: simulate(params, log) for log in logs}

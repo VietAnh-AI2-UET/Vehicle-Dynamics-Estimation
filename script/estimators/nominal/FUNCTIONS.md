@@ -1,6 +1,6 @@
 # Nominal identification functions (a), M1
 
-This is the skeleton of every class and function in `script/estimators/nominal/`. Bodies are still `TODO`. Names starting with `_` are private to their file.
+Every class and function in `script/estimators/nominal/`. Names starting with `_` are private to their file. Tests: `tests/test_nominal.py` (synthetic logs, known truth).
 
 Units are SI everywhere (rad, rad/s, m/s, m/s², N/rad, kg·m²). The input logs are already SI, because M12 cleaned them.
 
@@ -40,6 +40,11 @@ __main__.main
 | `REQUIRED_COLUMNS` | `inputs.py` | `t`, `delta_sw`, `a_y`, `r`, `v`, which every log must have |
 | `REQUIRED_MEASURED` | `inputs.py` | `m`, `lf`, `lr`, `steering_ratio`, which the measured file must have |
 | `RATIO_TOLERANCE` | `circle.py` | FR-A6 warning threshold (fraction) |
+| `SMOOTH_WINDOW_S`, `MAX_DELTA_SW_RATE`, `MAX_V_RATE`, `MAX_R_RATE`, `MIN_SPEED` | `circle.py` | Steady-state detection: smoothing window and the largest rates still counted as steady |
+| `MIN_SAMPLES` | `circle.py` | Fewest steady-state samples a circle fit accepts |
+| `LOW_SPEED_FRACTION` | `circle.py` | FR-A6 uses this lowest-speed fraction of the steady samples |
+| `V_MIN` | `bicycle.py` | Speed floor for the slip angles (m/s) |
+| `THETA_NAMES` | `transient.py` | Order of the unknowns: `Cf0`, `Cr0`, `b_r`, `b_ay`, then `Iz` when not measured |
 | `DEFAULT_OUT_DIR` | `run.py` | `data/nominal` |
 
 ## Functions
@@ -87,6 +92,7 @@ __main__.main
 | `derivatives(vy, r, delta, v, params)` | `vy_dot`, `r_dot` of the linear bicycle model |
 | `lateral_acceleration(vy, r, delta, v, params)` | `a_y = (Fyf + Fyr) / m` |
 | `understeer_gradient(params)` | `K_us = m / L · (lr / Cf − lf / Cr)` |
+| `_axle_forces(vy, r, delta, v, params)` | Slip angles → linear axle forces `Fyf`, `Fyr` |
 
 ### `transient.py`
 
