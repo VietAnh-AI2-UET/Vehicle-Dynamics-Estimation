@@ -14,18 +14,111 @@ pip install -r requirements.txt
 
 ## How to run
 
-There is no application to run yet. What you can open today:
+The Member B baseline runs from the command line. The UI and presentation
+remain browser documents:
 
 | What | How |
 | --- | --- |
 | UI mock | Open `ui/index.html` in a browser. It is HTML and CSS only, with no backend or real data |
 | Presentation | Open `presentation/slideshow.html` in a browser |
 
-The simulator in `script/sim/` is an empty skeleton. Once implemented it will run with `python -m script.sim script/sim/configs/circle.yaml` and write its files to `data/sim/<scenario>/`.
+The simulator supports straight and circle scenarios:
+
+```bash
+python -m script.sim script/sim/configs/circle.yaml
+```
+
+It writes its files to `data/sim/<scenario>/`. EPS identification and the
+general M12 log loader still contain unimplemented functions.
+
+## Member B baseline
+
+For the tested Python 3.10 baseline and test environment:
+
+```bash
+python -m pip install -r requirements-baseline.txt
+```
+
+From the repository root, run:
+
+```bash
+python -m benchmarks.member_b_baseline demo --output data/member-b-baseline
+```
+
+Choose a new output directory for each run. Existing directories are never
+overwritten. The command generates data, runs the existing M2/M3 → M5/M6
+baseline, checks deliberate failures, and writes:
+
+| Output | Contents |
+| --- | --- |
+| `summary.json` | Configuration, counts, checks, parameter sources and pending work |
+| `integrated.csv` | Flat-road simulation with declared accelerometer calibration; actual M6 updates and exact freeze on skips |
+| `forced-failure.csv` | A one-tick numerical exception in the real M3 prediction at 11 s, after adaptation; M3 latches failure and selected parameters revert to nominal |
+| `missing-steering.csv` | Missing steering at 11 s; invalid state output and nominal selection until the existing estimator requalifies |
+| `member-a-replay.csv` | Replay of an eight-second Member A simulator export through the MB-1 adapter |
+| `m9-synthetic.json` | Separate declared synthetic torque examples: 0.60 N·m hands-on, hands-off, opposite direction and invalid inputs |
+| `member-a-inputs/` | Reusable ego/parameter inputs, manifest and settings; simulator scoring sidecars remain separate |
+
+The same command in another fresh directory produces byte-identical files.
+Replay just the generated Member A example with:
+
+```bash
+python -m benchmarks.member_b_baseline replay --ego data/member-b-baseline/member-a-inputs/straight-ego.csv --measured data/member-b-baseline/member-a-inputs/vehicle-measured.csv --nominal data/member-b-baseline/member-a-inputs/nominal-set.csv --manifest data/member-b-baseline/member-a-inputs/manifest.json --settings data/member-b-baseline/member-a-inputs/settings.json --output data/member-b-replay
+```
+
+Replay reads ego, measured parameters, a complete nominal set/declared
+override, manifest and settings. It does not read GT, simulator truth,
+vehicle-reference or the true-vehicle file. The example's nominal override
+comes from existing experimental settings; it is not an identification
+accuracy result. Circle-only nominal output lacks some required parameters
+and fails import explicitly. General real-vehicle logs require another
+validated input contract; the adapter does not implement M12 resampling.
+
+Each CSV row records validity, gate reason, adaptive ratios and selected
+ratios. Invalid state values are empty, never filled with zero. `parameter_source`
+distinguishes these cases:
+
+| Source | Meaning |
+| --- | --- |
+| `nominal_fallback` | Current M3 state is unqualified/invalid, or a parameter/protocol failure occurred; selected ratios are nominal and `state_valid=false` |
+| `nominal_initial` | M3 is qualified, with no accepted parameter update yet |
+| `adapted_updated` | Current M6 update is accepted under the gate |
+| `adapted_held` | M3 remains qualified and previously accepted parameters are held; ordinary gate closure does not select fallback |
+
+Selection does not reset RLS theta/covariance or feed parameters into M3.
+Qualified predict-only M3 can retain parameters while its existing validity
+flags remain true. Numerical failure requires an explicit estimator reset;
+the demo does not add autonomous recovery. Missing/unqualified information
+and numerical failure have distinct diagnostic reasons. This is parameter
+selection for a prototype, not a controller safety qualification.
+
+The integrated fixture has an explicit flat-bank/known-accelerometer-bias
+calibration. Raw Member A replay has no FR-C4 correction: M5 stays closed and
+M6 freezes. This is an expected prerequisite result. Bank, grade and
+accelerometer-bias estimation, convergence/accuracy acceptance and target-ECU
+timing remain open. M9 remains synthetic with experimental thresholds and
+unknown override; simulator torque/hands-on integration is pending.
+
+Successful commands exit 0 and write `summary.json` with `status=completed`.
+Invalid replay inputs exit 2, report the error, and write `error.json` rather
+than a success summary. A failed run can contain an incomplete trace; use
+the status file/exit code to decide whether it completed.
 
 ## How to run tests
 
-The repo has no tests yet.
+```bash
+python -m pip install -r requirements-baseline.txt
+python -m pytest -q -p no:cacheprovider -rs
+```
+
+The focused baseline checks are:
+
+```bash
+python -m pytest -q -p no:cacheprovider -rs tests/test_parameter_selection.py tests/test_member_b_baseline.py tests/test_member_a_adapter.py tests/test_driver_torque.py
+```
+
+Historical or external-data tests may skip when their inputs are unavailable;
+report skips separately from passing checks.
 
 ## Documentation
 
