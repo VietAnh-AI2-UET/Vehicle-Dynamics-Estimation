@@ -36,7 +36,7 @@ The repo has no tests yet.
 | [docs/VDE-PRD-ENG.md](docs/VDE-PRD-ENG.md) | Requirements, metrics, risks, open questions |
 | [docs/signal-mapping.md](docs/signal-mapping.md) | Parameter meanings, signal names, units, resampling, reference tiers |
 | [docs/roadmap.md](docs/roadmap.md) | 4-week plan and module ownership |
-| [script/sim/sim-data-format.md](script/sim/sim-data-format.md) | Simulator workflow and CSV formats |
+| [script/sim/FILE-FORMATS.md](script/sim/FILE-FORMATS.md) | Layout of every simulator input and output file |
 | [script/sim/README.md](script/sim/README.md) | How to run the simulator and make a new scenario |
 | [script/sim/ARCHITECTURE.md](script/sim/ARCHITECTURE.md) | Simulator layout and data flow |
 | [script/sim/FUNCTIONS.md](script/sim/FUNCTIONS.md) | Every simulator class and function, by file |
