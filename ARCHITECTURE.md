@@ -11,17 +11,18 @@
 | `script/sim/` | M10 simulation module; layout and data flow in `script/sim/ARCHITECTURE.md` | Skeleton |
 | `script/estimators/nominal/` | M1 nominal identification (a); layout and data flow in `script/estimators/nominal/ARCHITECTURE.md` | Skeleton |
 | `script/estimators/EPS/` | M7 EPS identification (d); layout and data flow in `script/estimators/EPS/ARCHITECTURE.md` | Skeleton |
+| `script/log_loader/` | M12 Log Loader; layout and data flow in `script/log_loader/ARCHITECTURE.md` | Skeleton |
 | `ui/` | Static mock of the M11 UI (`index.html`, `styles.css`) | Mock |
 | `presentation/slideshow.html` | Project presentation | Standalone |
 
 ## Modules
 
-IDs come from PRD section 4.2. Only the M11 mock and the M10, M1 and M7 skeletons exist.
+IDs come from PRD section 4.2. Only the M11 mock and the M10, M1, M7 and M12 skeletons exist.
 
 | Module | Responsibility | Feature | Status |
 | --- | --- | --- | --- |
 | M11 UI | Load files, trigger runs, show results | All | Mock only, in `ui/` |
-| M12 Log Loader | Read and preprocess the `ego` and `gt` CSV logs, join them on `t` | All | Planned |
+| M12 Log Loader | Read and preprocess the `ego` and `gt` CSV logs, join them on `t` | All | Skeleton, in `script/log_loader/` |
 | M10 Simulator Script | Plant model and test-log generator, outside the UI | All | Skeleton, in `script/sim/` |
 | M1 Offline Identifier | Find the nominal parameter set | (a) | Skeleton, in `script/estimators/nominal/` |
 | M2 Bias Removal | Step 0: initial `b_r`, `b_ax`, `b_ay`, then subtract them | Step 0 | Planned |
