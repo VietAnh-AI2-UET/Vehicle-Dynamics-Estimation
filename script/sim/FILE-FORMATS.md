@@ -38,6 +38,7 @@ scenario:
   radius_m: 100                # ISO 4138 constant radius; a simple path controller steers to hold it
   v_start_kmh: 20
   v_end_kmh: 80                # speed ramps up slowly (quasi steady state)
+  standstill_s: 0              # optional: seconds at rest before the ramp
 
 sensors:                       # noise only; biases are in circle-disturbance.csv
   noise_std:
@@ -49,13 +50,14 @@ sensors:                       # noise only; biases are in circle-disturbance.cs
   road_slope_error_pct: 0.5    # ECU Road slope estimate error
 
 outputs:
-  camera_c0c1: false           # FR-S7: write only when true
+  camera_c0c1: false           # FR-S7: write only when true (not modelled yet: true is an error)
   T_req: false
 ```
 
 ### vehicle-true.csv
 - The full true vehicle. The simulator needs all of it; estimators never read it.
 - `vehicle-measured.csv` and `vehicle-reference.csv` are cut out of this file.
+- No `pacejka_B`: the simulator sets `B` per axle so the tyre curve's slope at zero slip equals `Cf` / `Cr` exactly. `Cf`, `Cr` stay the true values tab (a) is scored against; C, D, E shape the nonlinear range.
 
 | parameter | value | unit |
 |---|---|---|
@@ -66,7 +68,6 @@ outputs:
 | `steering_ratio` | 15.0 | – |
 | `Cf` | 80000 | N/rad |
 | `Cr` | 90000 | N/rad |
-| `pacejka_B` | 10 | – |
 | `pacejka_C` | 1.9 | – |
 | `pacejka_D` | 1.0 | – |
 | `pacejka_E` | 0.97 | – |

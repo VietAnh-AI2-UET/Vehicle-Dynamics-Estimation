@@ -1,1 +1,16 @@
-# True vehicle parameters. TODO
+parameter,value,unit
+m,1600,kg
+Iz,2800,kg·m²
+lf,1.2,m
+lr,1.6,m
+steering_ratio,15.0,-
+Cf,80000,N/rad
+Cr,90000,N/rad
+pacejka_C,1.9,-
+pacejka_D,1.0,-
+pacejka_E,0.97,-
+roll_stiffness,60000,N·m/rad
+h_cg,0.55,m
+track,1.6,m
+wheel_radius,0.33,m
+gear_ratio,9.0,-

@@ -1,7 +1,10 @@
 """Entry point: ``python -m script.sim <config>``."""
 
 import argparse
+import sys
 from pathlib import Path
+
+from . import run
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -13,9 +16,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     Returns:
         Parsed arguments: ``config`` (path to the yaml) and ``out`` (output root).
     """
-    # TODO: positional config path, optional --out (default data/sim)
-    args = argparse.Namespace(config=Path(), out=Path("data/sim"))
-    return args
+    parser = argparse.ArgumentParser(prog="python -m script.sim", description="Simulator (M10).")
+    parser.add_argument("config", type=Path, help="scenario yaml, e.g. script/sim/configs/circle.yaml")
+    parser.add_argument("--out", type=Path, default=run.DEFAULT_OUT_ROOT, help="output root (default data/sim)")
+    return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -27,7 +31,14 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         Exit code, 0 on success.
     """
-    # TODO: args = parse_args(argv); run.run(args.config, args.out); print written files
+    args = parse_args(argv)
+    try:
+        written = run.run(args.config, args.out)
+    except (ValueError, OSError) as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 1
+    for path in written:
+        print(path)
     return 0
 
 

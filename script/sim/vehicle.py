@@ -1,13 +1,36 @@
-"""Bicycle + roll + bank model: solves the true state one step forward."""
+"""Bicycle + roll + bank model: solves the true state one step forward.
 
-from dataclasses import dataclass
+Axes: x forward, y left, z up. Positive ``r`` turns left. Positive bank tilts
+the car to its right side, so gravity pulls it to the right and the
+accelerometer reads ``+g·sin(bank)``. Positive grade is uphill.
+
+Body roll is a side output: it does not feed back into the lateral dynamics.
+"""
+
+import math
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from .config import SimConfig, Vehicle
 from .disturbance import Conditions
+from .tyre import lateral_force
 
 if TYPE_CHECKING:
     from .scenarios import DriverInput
+
+G = 9.81
+
+# Below this speed the tyre model is ill-defined; lateral motion follows the kinematic model.
+V_LOW = 1.0  # m/s
+# Steering robot: first-order lag from command to angle.
+STEER_ROBOT_TAU = 0.05  # s
+# Speed controller gain: requested acceleration per unit speed error.
+SPEED_GAIN = 2.0  # 1/s
+# Front motor torque limit, both drive and regen.
+MAX_MOTOR_TORQUE = 300.0  # Nm
+# Roll inertia about the roll axis as a fraction of m·(track/2)², and roll damping ratio.
+ROLL_INERTIA_FACTOR = 0.5
+ROLL_DAMPING_RATIO = 0.5
 
 
 @dataclass
@@ -52,18 +75,23 @@ class State:
 def initial_state(config: SimConfig) -> State:
     """State at t = 0: at the origin, moving at ``v_start_kmh``.
 
+    With ``standstill_s > 0`` the car starts at rest instead.
+
     Args:
         config: Scenario config.
 
     Returns:
         The initial true state.
     """
-    # TODO: set vx from v_start_kmh, everything else 0
-    return State()
+    vx = 0.0 if config.scenario.standstill_s > 0 else config.scenario.v_start_kmh / 3.6
+    return State(vx=vx)
 
 
 def step(state: State, driver: "DriverInput", conditions: Conditions, vehicle: Vehicle, dt: float) -> State:
     """Solves the physics one step forward.
+
+    Steering and motor torque are held over the step; the rigid-body states
+    are integrated with RK4.
 
     Args:
         state: Current true state.
@@ -75,8 +103,83 @@ def step(state: State, driver: "DriverInput", conditions: Conditions, vehicle: V
     Returns:
         The true state at ``t + dt``.
     """
-    # TODO: slip angles → tyre forces → derivatives → integrate (bicycle + roll + bank)
-    return State()
+    pedal, torque = speed_control(state, driver, vehicle)
+    delta_sw = state.delta_sw + (driver.delta_sw_cmd - state.delta_sw) * (1.0 - math.exp(-dt / STEER_ROBOT_TAU))
+    loads = axle_loads(state, vehicle, conditions)
+
+    def deriv(s: State) -> tuple[list[float], float, float]:
+        return _derivatives(s, delta_sw, torque, loads, vehicle, conditions)
+
+    s0 = replace(state, delta_sw=delta_sw, motor_torque=torque, accel_pedal=pedal)
+    keys = ("x", "y", "yaw", "vx", "vy", "r", "roll", "roll_rate")
+
+    def shifted(k: list[float], h: float) -> State:
+        return replace(s0, **{name: getattr(s0, name) + h * dk for name, dk in zip(keys, k)})
+
+    k1, _, _ = deriv(s0)
+    k2, _, _ = deriv(shifted(k1, 0.5 * dt))
+    k3, _, _ = deriv(shifted(k2, 0.5 * dt))
+    k4, _, _ = deriv(shifted(k3, dt))
+    k = [(a + 2 * b + 2 * c + d) / 6.0 for a, b, c, d in zip(k1, k2, k3, k4)]
+    new = shifted(k, dt)
+    new = replace(new, t=state.t + dt, vx=max(new.vx, 0.0), delta_sw_cmd=driver.delta_sw_cmd)
+
+    if new.vx < V_LOW:
+        # Kinematic bicycle at walking speed: no tyre slip.
+        delta = delta_sw / vehicle.steering_ratio
+        r_kin = new.vx * math.tan(delta) / (vehicle.lf + vehicle.lr)
+        new = replace(new, r=r_kin, vy=vehicle.lr * r_kin)
+
+    _, ax, ay = deriv(new)
+    return replace(new, ax=ax, ay=ay)
+
+
+def _derivatives(
+    s: State, delta_sw: float, torque: float, loads: tuple[float, float], vehicle: Vehicle, cond: Conditions
+) -> tuple[list[float], float, float]:
+    """Time derivatives of the rigid-body states, plus the CoG accelerations.
+
+    Args:
+        s: State to evaluate at.
+        delta_sw: Steering wheel angle held over the step, rad.
+        torque: Front motor torque held over the step, Nm.
+        loads: ``(Fz_f, Fz_r)`` held over the step, N.
+        vehicle: True vehicle.
+        cond: Active conditions.
+
+    Returns:
+        Derivatives of ``x, y, yaw, vx, vy, r, roll, roll_rate``, then the
+        kinematic ``ax`` and ``ay`` (without gravity) in m/s².
+    """
+    m = vehicle.m + cond.m_add
+    delta = delta_sw / vehicle.steering_ratio
+    alpha_f, alpha_r = slip_angles(replace(s, delta_sw=delta_sw), vehicle)
+    Fyf = lateral_force(alpha_f, loads[0], vehicle.Cf, vehicle, cond.Cf_scale)
+    Fyr = lateral_force(alpha_r, loads[1], vehicle.Cr, vehicle, cond.Cr_scale)
+    Fxf = torque * vehicle.gear_ratio / vehicle.wheel_radius
+
+    Fx = Fxf * math.cos(delta) - Fyf * math.sin(delta)
+    Fy = Fxf * math.sin(delta) + Fyf * math.cos(delta) + Fyr
+    Mz = vehicle.lf * (Fxf * math.sin(delta) + Fyf * math.cos(delta)) - vehicle.lr * Fyr
+
+    ax = Fx / m  # kinematic acceleration of the CoG in body axes
+    ay = Fy / m
+    vx_dot = ax + s.vy * s.r - G * math.sin(cond.grade)
+    vy_dot = ay - s.vx * s.r - G * math.sin(cond.bank)
+    r_dot = Mz / vehicle.Iz
+    ax_cog = vx_dot - s.vy * s.r
+    ay_cog = vy_dot + s.vx * s.r
+
+    Ixx = ROLL_INERTIA_FACTOR * m * (vehicle.track / 2) ** 2
+    c_roll = 2 * ROLL_DAMPING_RATIO * math.sqrt(vehicle.roll_stiffness * Ixx)
+    roll_acc = (
+        m * ay_cog * vehicle.h_cg + m * G * vehicle.h_cg * math.sin(s.roll)
+        - vehicle.roll_stiffness * s.roll - c_roll * s.roll_rate
+    ) / Ixx
+
+    x_dot = s.vx * math.cos(s.yaw) - s.vy * math.sin(s.yaw)
+    y_dot = s.vx * math.sin(s.yaw) + s.vy * math.cos(s.yaw)
+    return [x_dot, y_dot, s.r, vx_dot, vy_dot, r_dot, s.roll_rate, roll_acc], ax_cog, ay_cog
 
 
 def slip_angles(state: State, vehicle: Vehicle) -> tuple[float, float]:
@@ -89,8 +192,11 @@ def slip_angles(state: State, vehicle: Vehicle) -> tuple[float, float]:
     Returns:
         ``(alpha_f, alpha_r)`` in rad.
     """
-    # TODO: alpha_f = delta - (vy + lf·r) / vx, alpha_r = -(vy - lr·r) / vx
-    return 0.0, 0.0
+    vx = max(state.vx, V_LOW)
+    delta = state.delta_sw / vehicle.steering_ratio
+    alpha_f = delta - math.atan((state.vy + vehicle.lf * state.r) / vx)
+    alpha_r = -math.atan((state.vy - vehicle.lr * state.r) / vx)
+    return alpha_f, alpha_r
 
 
 def axle_loads(state: State, vehicle: Vehicle, conditions: Conditions) -> tuple[float, float]:
@@ -104,8 +210,11 @@ def axle_loads(state: State, vehicle: Vehicle, conditions: Conditions) -> tuple[
     Returns:
         ``(Fz_f, Fz_r)`` in N.
     """
-    # TODO: static split by lf/lr + longitudinal load transfer
-    return 0.0, 0.0
+    m = vehicle.m + conditions.m_add
+    L = vehicle.lf + vehicle.lr
+    weight = m * G * math.cos(conditions.grade) * math.cos(conditions.bank)
+    transfer = m * vehicle.h_cg * (state.ax + G * math.sin(conditions.grade)) / L
+    return weight * vehicle.lr / L - transfer, weight * vehicle.lf / L + transfer
 
 
 def speed_control(state: State, driver: "DriverInput", vehicle: Vehicle) -> tuple[float, float]:
@@ -119,8 +228,13 @@ def speed_control(state: State, driver: "DriverInput", vehicle: Vehicle) -> tupl
     Returns:
         ``(accel_pedal_pct, motor_torque_Nm)``.
     """
-    # TODO: P controller on speed error → motor torque, pedal % from torque
-    return 0.0, 0.0
+    if driver.v_target <= 0.0 and state.vx < V_LOW:
+        return 0.0, 0.0  # parked: no creep, no reverse
+    accel = SPEED_GAIN * (driver.v_target - state.vx)
+    torque = vehicle.m * accel * vehicle.wheel_radius / vehicle.gear_ratio
+    torque = min(max(torque, -MAX_MOTOR_TORQUE), MAX_MOTOR_TORQUE)
+    pedal = 100.0 * max(torque, 0.0) / MAX_MOTOR_TORQUE
+    return pedal, torque
 
 
 def understeer_gradient(vehicle: Vehicle) -> float:
@@ -132,5 +246,5 @@ def understeer_gradient(vehicle: Vehicle) -> float:
     Returns:
         ``K_us`` in rad/(m/s²).
     """
-    # TODO: compute from m, lf, lr, Cf, Cr
-    return 0.0
+    L = vehicle.lf + vehicle.lr
+    return vehicle.m / L * (vehicle.lr / vehicle.Cf - vehicle.lf / vehicle.Cr)

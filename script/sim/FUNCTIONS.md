@@ -1,6 +1,6 @@
 # Simulator functions (M10)
 
-Skeleton of every class and function in `script/sim/`. Bodies are still `TODO`. Functions starting with `_` are private to their file.
+Every class and function in `script/sim/`. Functions starting with `_` are private to their file. Tests: `tests/test_sim.py`.
 
 Units: everything inside the simulator is SI (rad, rad/s, m/s, m/s²). Only `config.py` sees the file units and only `writers.py` converts back to the real signal units.
 
@@ -18,15 +18,27 @@ __main__.main
     └── writers.write_all             → 5 csv files
 ```
 
+## Constants
+
+| Constant | File | Meaning |
+|---|---|---|
+| `SCENARIO_TYPES`, `NOISE_KEYS` | `config.py` | Accepted scenario types; required `sensors.noise_std` keys |
+| `V_LOW` | `vehicle.py` | Below this speed (m/s) lateral motion is kinematic, no tyre slip |
+| `STEER_ROBOT_TAU` | `vehicle.py` | Steering robot lag from command to angle (s) |
+| `SPEED_GAIN`, `MAX_MOTOR_TORQUE` | `vehicle.py` | Speed controller gain (1/s) and torque limit (Nm) |
+| `ROLL_INERTIA_FACTOR`, `ROLL_DAMPING_RATIO` | `vehicle.py` | Roll inertia as a fraction of `m·(track/2)²`; roll damping ratio |
+| `K_RADIUS`, `K_COURSE` | `scenarios.py` | Circle path controller gains |
+| `FILTER_CUTOFF_HZ`, `STANDSTILL_SPEED`, `RATE_HZ` | `sensors.py` | Filtered-signal cut-off, standstill threshold, per-signal rate |
+
 ## Classes
 
 | Class | File | What it holds |
 |---|---|---|
-| `ScenarioSettings` | `config.py` | Driving input: scenario type, radius, start and end speed |
+| `ScenarioSettings` | `config.py` | Driving input: scenario type, radius, start and end speed, optional `standstill_s` |
 | `SensorSettings` | `config.py` | Noise std per signal, road slope estimate error |
 | `OutputSettings` | `config.py` | Optional outputs `camera_c0c1`, `T_req` |
 | `SimConfig` | `config.py` | Everything in `<scenario>.yaml`: name, seed, dt, duration + the 3 settings above |
-| `Vehicle` | `config.py` | The full true vehicle from `vehicle-true.csv` |
+| `Vehicle` | `config.py` | The full true vehicle from `vehicle-true.csv` (no `pacejka_B`: see `tyre.lateral_force`) |
 | `ChangePoint` | `config.py` | One row of `<scenario>-disturbance.csv`, file units |
 | `Conditions` | `disturbance.py` | Conditions active at one instant, SI units |
 | `DriverInput` | `scenarios.py` | Steering wheel command and target speed |
@@ -72,20 +84,21 @@ __main__.main
 | `driver_input(config, vehicle, state)` | Picks the scenario from `config.scenario.type` and returns the driver input |
 | `_straight(config, state)` | Zero steering, ramped speed |
 | `_circle(config, vehicle, state)` | Path controller that steers to hold the radius, ramped speed |
-| `_target_speed(config, t)` | Linear speed ramp from `v_start_kmh` to `v_end_kmh`, in m/s |
+| `_target_speed(config, t)` | 0 for `standstill_s`, then a linear ramp from `v_start_kmh` to `v_end_kmh`, in m/s |
 
 ### `tyre.py`
 
 | Function | What it does |
 |---|---|
-| `lateral_force(alpha, normal_load, vehicle, scale)` | Pacejka magic formula: slip angle and load to lateral force |
+| `lateral_force(alpha, normal_load, cornering_stiffness, vehicle, scale)` | Pacejka magic formula. `B = C_α / (C·D·Fz)`, so the slope at zero slip is exactly `scale · C_α` and `Cf`, `Cr` are the true values |
 
 ### `vehicle.py`
 
 | Function | What it does |
 |---|---|
 | `initial_state(config)` | State at t = 0: at the origin, moving at the start speed |
-| `step(state, driver, conditions, vehicle, dt)` | Solves bicycle + roll + bank one step forward |
+| `step(state, driver, conditions, vehicle, dt)` | Solves bicycle + roll + bank one step forward (RK4); kinematic model below `V_LOW` |
+| `_derivatives(s, delta_sw, torque, loads, vehicle, cond)` | Rigid-body derivatives and kinematic `ax`, `ay` |
 | `slip_angles(state, vehicle)` | Front and rear axle slip angles |
 | `axle_loads(state, vehicle, conditions)` | Front and rear normal loads, with added mass and grade |
 | `speed_control(state, driver, vehicle)` | Speed controller: returns accelerator pedal % and motor torque |
@@ -96,10 +109,11 @@ __main__.main
 | Function | What it does |
 |---|---|
 | `make_ego(states, conditions, config, vehicle)` | Builds the whole ego table. Creates the seeded random generator |
-| `_wheel_signals(states, vehicle, dt)` | Ego #1–20: vehicle and wheel speeds, angular speeds, motor speed, odometer, counters, directions, standstill |
-| `_imu_signals(states, conditions, dt)` | Ego #21–26: raw and filtered `a_x`, `a_y`, yaw rate, with bias and gravity leak |
+| `_wheel_signals(states, vehicle, dt)` | Ego #1–5, #11–20: vehicle and wheel speeds, odometer, counters, directions, standstill |
+| `_imu_signals(states, conditions, dt)` | Ego #21, #23, #25: raw `a_x`, `a_y`, yaw rate, with bias and gravity leak |
 | `_chassis_signals(states, conditions, dt)` | Ego #27–42: road slope, steering, pedals, motor torque, brakes (`NaN` / `0` where not modelled) |
 | `_add_noise(signals, config, rng)` | Adds Gaussian noise from the yaml to the noisy signals |
+| `_derived_signals(ego, vehicle, dt)` | Ego #6–10, #22, #24, #26: wheel angular speeds, motor speed, filtered IMU, made from the noisy signals |
 | `_sample_and_hold(signal, dt, rate_hz)` | Updates a signal at 50 or 25 Hz and holds it on the 100 Hz grid |
 | `_low_pass(signal, dt, cutoff_hz)` | First-order low-pass for the "filtered" signals |
 | `_integrate(signal, dt)` | Cumulative integral (odometer, counters) |
