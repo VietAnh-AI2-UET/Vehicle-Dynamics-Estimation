@@ -53,6 +53,9 @@ class Prediction:
 def simulate(params: ColumnParams, log: EpsLog, input_signal: str) -> Prediction:
     """Runs the column on the log's input torque, starting from the first measured angle.
 
+    Semi-implicit Euler on the log's own time steps. Friction may stop the
+    column but never reverse it within one step.
+
     Args:
         params: Column parameters.
         log: Log that supplies ``t``, the input torque and ``T_sens``.
@@ -61,8 +64,22 @@ def simulate(params: ColumnParams, log: EpsLog, input_signal: str) -> Prediction
     Returns:
         Predicted ``delta_sw`` at every sample of the log.
     """
-    # TODO: delay the input by tau_d, integrate derivatives() step by step
-    raise NotImplementedError
+    T_in = np.interp(log.t - params.tau_d, log.t, getattr(log, input_signal))
+    n = len(log.t)
+    out = np.empty(n)
+    delta, omega = float(log.delta_sw[0]), float(log.delta_sw_dot[0])
+    for k in range(n):
+        out[k] = delta
+        if k == n - 1:
+            break
+        dt = float(log.t[k + 1] - log.t[k])
+        _, omega_dot = derivatives(delta, omega, float(T_in[k]), float(log.T_sens[k]), params)
+        new_omega = omega + dt * omega_dot
+        if omega * new_omega < 0.0:  # friction stops the column, it does not push it back
+            new_omega = 0.0
+        omega = new_omega
+        delta += dt * omega
+    return Prediction(name=log.name, t=log.t, delta_sw=out)
 
 
 def derivatives(
@@ -80,8 +97,8 @@ def derivatives(
     Returns:
         ``(delta_dot, delta_ddot)`` in rad/s and rad/s².
     """
-    # TODO: the equation in the module docstring
-    raise NotImplementedError
+    T_net = T_in + T_sens - params.B_c * delta_dot - params.k_tb * delta
+    return delta_dot, (T_net + friction(delta_dot, T_net, params)) / params.J_c
 
 
 def friction(delta_dot: float, T_net: float, params: ColumnParams) -> float:
@@ -95,5 +112,8 @@ def friction(delta_dot: float, T_net: float, params: ColumnParams) -> float:
     Returns:
         Friction torque in Nm, opposing motion.
     """
-    # TODO: slide → T_fric · sign(δ̇); stuck below STICK_SPEED → cancel T_net up to T_fric
-    raise NotImplementedError
+    if abs(delta_dot) > STICK_SPEED:
+        return -params.T_fric * np.sign(delta_dot)
+    if abs(T_net) <= params.T_fric:
+        return -T_net  # stuck: friction cancels everything else
+    return -params.T_fric * np.sign(T_net)

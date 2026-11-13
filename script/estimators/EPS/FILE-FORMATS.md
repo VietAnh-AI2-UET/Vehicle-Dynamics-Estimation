@@ -23,7 +23,7 @@ One per manoeuvre (`step`, `sweep`, `ramp`). Already cleaned by M12: short names
 | `v` | m/s | Yes |
 | `T_req` | Nm | No. Used as input only when every log has it |
 
-Missing required column → run stops with an error naming it.
+Missing required column, or an empty / NaN cell in one → run stops with an error naming it. The fit can't run through gaps.
 
 ## Output: `eps-parameters.csv`
 
@@ -56,10 +56,15 @@ A row is left out when no log could give it (e.g. `f_bw` without a sweep).
 
 ```
 parameter,value,std,residual_rms,note
-tau_d,0.03,0.002,0.004,input T_EPS: motor torque to angle only
+J_c,0.04,0.0001,,"column fit, input T_EPS"
+tau_d,0.03,0.0001,,"column fit, input T_EPS: motor torque to angle only"
+f_bw,1.4,,,"sine sweep, input T_EPS"
+delta_rate,8.1,,,max |delta_sw_dot| over all logs
+residual_sweep,,,0.013,delta_sw residual on sweep log
 ```
 
-- `std`, `residual_rms`: empty when not applicable.
+- One row per parameter, then one `residual_<log>` row per log (angle RMS, rad).
+- `std`: column parameters only. Empty otherwise.
 - `note`: input signal used; the no-`T_req` warning for `tau_d` (FR-U12).
 
 ## Output: `<name>-predicted.csv`

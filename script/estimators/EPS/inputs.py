@@ -1,5 +1,6 @@
 """Reads the cleaned ego logs. The only module that reads files."""
 
+import csv
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,10 +49,32 @@ def load_log(path: Path | None, name: str) -> EpsLog | None:
         The log, or None when ``path`` is None.
 
     Raises:
-        ValueError: If a column of ``REQUIRED_COLUMNS`` is missing, naming it.
+        ValueError: If a column of ``REQUIRED_COLUMNS`` is missing, has no rows,
+            or holds an empty / NaN value (the fit cannot run through gaps).
     """
-    # TODO: read csv, check REQUIRED_COLUMNS, keep T_req if present
-    raise NotImplementedError
+    if path is None:
+        return None
+    path = Path(path)
+    with path.open(newline="") as f:
+        rows = list(csv.reader(f))
+    if len(rows) < 2:
+        raise ValueError(f"{path}: log has no data rows")
+    header = [h.strip() for h in rows[0]]
+    missing = [c for c in REQUIRED_COLUMNS if c not in header]
+    if missing:
+        raise ValueError(f"{path}: missing required {', '.join(missing)}")
+
+    wanted = list(REQUIRED_COLUMNS) + [c for c in OPTIONAL_COLUMNS if c in header]
+    data = {}
+    for c in wanted:
+        i = header.index(c)
+        try:
+            data[c] = np.array([float(r[i]) if r[i].strip() else np.nan for r in rows[1:] if r])
+        except ValueError:
+            raise ValueError(f"{path}: column {c} has a non-numeric value") from None
+        if np.isnan(data[c]).any():
+            raise ValueError(f"{path}: column {c} has empty or NaN values")
+    return EpsLog(name=name, **data)
 
 
 def input_signal(logs: list[EpsLog]) -> str:
@@ -63,5 +86,4 @@ def input_signal(logs: list[EpsLog]) -> str:
     Returns:
         ``"T_req"`` if every log has it, else ``"T_EPS"``.
     """
-    # TODO: T_req only when all logs carry it
-    raise NotImplementedError
+    return "T_req" if all(log.T_req is not None for log in logs) else "T_EPS"

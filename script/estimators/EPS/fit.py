@@ -3,8 +3,9 @@
 from dataclasses import dataclass, field
 
 import numpy as np
+from scipy.optimize import least_squares
 
-from .column import ColumnParams
+from .column import ColumnParams, simulate
 from .inputs import EpsLog
 
 # Order of the unknowns in the least-squares vector.
@@ -36,8 +37,23 @@ def fit_column(logs: list[EpsLog], input_signal: str) -> ColumnFit:
     Returns:
         Fitted parameters, std and residuals.
     """
-    # TODO: scipy least_squares over _residuals, start from _initial_guess
-    raise NotImplementedError
+    x0 = _initial_guess()
+    lower = [1e-4, 0.0, 0.0, 0.0, 0.0]
+    upper = [1.0, 10.0, 100.0, 20.0, 0.3]
+    sol = least_squares(_residuals, x0, bounds=(lower, upper), x_scale=x0, args=(logs, input_signal))
+
+    # Parameter std from the Jacobian: cov = s² · (JᵀJ)⁻¹
+    dof = max(len(sol.fun) - len(x0), 1)
+    cov = np.linalg.pinv(sol.jac.T @ sol.jac) * (sol.fun @ sol.fun) / dof
+    params = ColumnParams(*sol.x)
+    return ColumnFit(
+        params=params,
+        std={name: float(np.sqrt(max(cov[i, i], 0.0))) for i, name in enumerate(THETA_NAMES)},
+        residual_rms={
+            log.name: float(np.sqrt(np.mean((simulate(params, log, input_signal).delta_sw - log.delta_sw) ** 2)))
+            for log in logs
+        },
+    )
 
 
 def _residuals(theta: np.ndarray, logs: list[EpsLog], input_signal: str) -> np.ndarray:
@@ -51,8 +67,8 @@ def _residuals(theta: np.ndarray, logs: list[EpsLog], input_signal: str) -> np.n
     Returns:
         Predicted minus measured ``delta_sw``, all logs end to end.
     """
-    # TODO: simulate each log, subtract measured angle, concatenate
-    raise NotImplementedError
+    params = ColumnParams(*theta)
+    return np.concatenate([simulate(params, log, input_signal).delta_sw - log.delta_sw for log in logs])
 
 
 def _initial_guess() -> np.ndarray:
@@ -61,5 +77,4 @@ def _initial_guess() -> np.ndarray:
     Returns:
         Unknowns in ``THETA_NAMES`` order.
     """
-    # TODO: typical J_c, B_c, k_tb, T_fric, tau_d
-    raise NotImplementedError
+    return np.array([0.05, 0.5, 2.0, 1.0, 0.02])

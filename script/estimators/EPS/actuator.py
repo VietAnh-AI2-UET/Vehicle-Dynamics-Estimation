@@ -5,10 +5,16 @@
 
 from dataclasses import dataclass
 
+import numpy as np
+from scipy.signal import coherence, csd, welch
+
 from .inputs import EpsLog
 
 # Bandwidth = frequency where angle/torque gain falls this far below its low-frequency value.
 BANDWIDTH_DROP_DB = -3.0
+
+# Frequency bins with coherence below this are noise and skipped.
+MIN_COHERENCE = 0.8
 
 
 @dataclass
@@ -35,22 +41,39 @@ def measure_limits(sweep: EpsLog | None, logs: list[EpsLog], input_signal: str) 
     Returns:
         The limits, ``f_bw`` None when there is no sweep.
     """
-    # TODO: bandwidth(sweep) if sweep, rate_limit(logs)
-    raise NotImplementedError
+    return ActuatorLimits(
+        f_bw=bandwidth(sweep, input_signal) if sweep is not None else None,
+        delta_rate=rate_limit(logs),
+    )
 
 
-def bandwidth(sweep: EpsLog, input_signal: str) -> float:
+def bandwidth(sweep: EpsLog, input_signal: str) -> float | None:
     """Frequency where the angle stops following the input torque.
+
+    Gain ``|H| = |CSD(u, y)| / PSD(u)`` on the coherent bins only. The reference
+    is the gain at the lowest coherent bin.
 
     Args:
         sweep: Sine-sweep log.
         input_signal: ``"T_req"`` or ``"T_EPS"``.
 
     Returns:
-        ``f_bw`` in Hz.
+        ``f_bw`` in Hz, or None if the gain never drops ``BANDWIDTH_DROP_DB``
+        inside the swept range.
     """
-    # TODO: angle/torque frequency response, first crossing of BANDWIDTH_DROP_DB
-    raise NotImplementedError
+    u, y = getattr(sweep, input_signal), sweep.delta_sw
+    fs = 1.0 / float(np.median(np.diff(sweep.t)))
+    nperseg = min(len(u), 1024)
+    f, P_uu = welch(u, fs=fs, nperseg=nperseg)
+    _, P_uy = csd(u, y, fs=fs, nperseg=nperseg)
+    _, coh = coherence(u, y, fs=fs, nperseg=nperseg)
+
+    ok = (f > 0) & (coh >= MIN_COHERENCE)
+    if not ok.any():
+        return None
+    f, gain_db = f[ok], 20 * np.log10(np.abs(P_uy[ok]) / P_uu[ok])
+    below = np.nonzero(gain_db < gain_db[0] + BANDWIDTH_DROP_DB)[0]
+    return float(f[below[0]]) if below.size else None
 
 
 def rate_limit(logs: list[EpsLog]) -> float:
@@ -62,5 +85,4 @@ def rate_limit(logs: list[EpsLog]) -> float:
     Returns:
         ``delta_rate`` in rad/s.
     """
-    # TODO: max |delta_sw_dot| over all logs
-    raise NotImplementedError
+    return float(max(np.max(np.abs(log.delta_sw_dot)) for log in logs))
