@@ -12,7 +12,7 @@ from benchmarks.m6_integrated_simulation import (
     CorrectedYawDerivative, DerivativeResult, aligned_observation, calibrated_ay,
     run_integrated, simulated_stream,
 )
-from test_excitation_gate_temporal import sample
+from tests.test_excitation_gate_temporal import sample
 from vde.bias_feedback import CorrectionMode as C
 from vde.bias_removal import Signal
 from vde.excitation_richness import LateralVelocity
