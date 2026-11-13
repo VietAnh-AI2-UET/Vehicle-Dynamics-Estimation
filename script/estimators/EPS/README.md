@@ -37,6 +37,10 @@ Today's logs are robot-driven, so no `T_req`.
 - No assist map, no aligning torque (FR-D4, FR-D5 are P1).
 - `gt` logs are never read. Scoring uses them afterwards.
 
-## Status
+## Tests
 
-Skeleton. `__main__.py` and `run.py` are wired; every other body is `TODO`.
+```bash
+pytest tests/test_eps.py
+```
+
+A 1 ms synthetic column with known parameters. The fit recovers all five within 10 %, plus `f_bw` (AC-08).

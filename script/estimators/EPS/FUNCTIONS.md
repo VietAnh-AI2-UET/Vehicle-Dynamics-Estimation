@@ -1,6 +1,6 @@
 # EPS identification functions (d), M7
 
-Every class and function in `script/estimators/EPS/`. `_name` = private to its file. SI units everywhere.
+Every class and function in `script/estimators/EPS/`. `_name` = private to its file. SI units everywhere. Tests: `tests/test_eps.py`.
 
 ## Call order
 
@@ -36,6 +36,7 @@ __main__.main
 | `STICK_SPEED` | `column.py` | Below this speed friction sticks |
 | `THETA_NAMES` | `fit.py` | Order of the unknowns |
 | `BANDWIDTH_DROP_DB` | `actuator.py` | Gain drop that defines `f_bw` (−3 dB) |
+| `MIN_COHERENCE` | `actuator.py` | Frequency bins below this coherence are skipped |
 | `DEFAULT_OUT_DIR` | `run.py` | `data/eps` |
 
 ## Functions
@@ -82,7 +83,7 @@ __main__.main
 | Function | Does |
 |---|---|
 | `measure_limits(sweep, logs, input_signal)` | Calls the two below |
-| `bandwidth(sweep, input_signal)` | `f_bw`: first −3 dB crossing of angle / torque |
+| `bandwidth(sweep, input_signal)` | `f_bw`: first −3 dB crossing of angle / torque on coherent bins; None if no crossing |
 | `rate_limit(logs)` | `δ_rate`: max \|`delta_sw_dot`\| |
 
 ### `writers.py`
@@ -93,3 +94,4 @@ __main__.main
 | `write_parameters(result, path)` | `eps-parameters.csv` |
 | `write_fit_report(result, path)` | `fit-report.csv` |
 | `write_prediction(prediction, path)` | `<name>-predicted.csv` |
+| `_write_csv(header, rows, path)` | Header + rows to csv |
