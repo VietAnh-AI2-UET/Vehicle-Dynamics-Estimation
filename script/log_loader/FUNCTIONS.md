@@ -1,6 +1,6 @@
 # Log Loader functions, M12
 
-Every class and function in `script/log_loader/`. `_name` = private to its file.
+Every class and function in `script/log_loader/`. `_name` = private to its file. Tests: `tests/test_log_loader.py`.
 
 ## Call order
 
@@ -31,13 +31,14 @@ __main__.main
 
 | Constant | File | Meaning |
 |---|---|---|
-| `SIGNALS`, `BY_CSV_NAME` | `signals.py` | The signal table, and the same keyed by CSV name |
+| `SIGNALS`, `BY_CSV_NAME`, `BY_NAME` | `signals.py` | The signal table, keyed by CSV name and by code name |
 | `OUT_OF_SCOPE` | `signals.py` | `Target …` signals, dropped |
 | `OPTIONAL_EGO` | `signals.py` | `c0`, `c1`, `T_req`, kept if present |
 | `SCALE_TO_SI`, `PERCENT_ANGLE` | `signals.py` | Unit conversions |
 | `HOLD_UNITS`, `UNWRAP` | `signals.py` | Resampling exceptions |
 | `REQUIRED_EGO` | `signals.py` | ego columns each feature (a)–(e) needs |
 | `DT_S`, `MAX_GAP_S` | `resample.py` | 0.01 s grid; gaps above 0.2 s stay NaN |
+| `HOLD_REFS` | `resample.py` | Truth flags that hold (`hands_on_ref`) |
 | `MIN_VX_FOR_BETA`, `REF_TIERS`, `TRUTH_ONLY` | `refs.py` | `beta_ref` speed floor; tier per ref; truth-only refs |
 | `DEFAULT_OUT_DIR` | `run.py` | `data/clean` |
 
@@ -62,8 +63,8 @@ __main__.main
 
 | Function | Does |
 |---|---|
-| `read_csv(path)` | Wide csv → `Table`, empty cell → NaN |
-| `check_required(ego, features)` | Error naming every missing column per feature |
+| `read_csv(path)` | Wide csv → `Table`, empty cell → NaN, non-numeric cell → error naming the column |
+| `check_required(ego, features)` | Error naming every missing (or all-NaN) column per feature |
 
 ### `convert.py`
 
@@ -85,7 +86,8 @@ __main__.main
 
 | Function | Does |
 |---|---|
-| `from_gt(ego, gt)` | `_ref` columns per signal-mapping section 3 |
+| `from_gt(ego, gt)` | `_ref` columns per signal-mapping section 3 (`_RECIPES`, one line each); skips a ref whose source is missing |
+| `_beta(gt)` | `atan(gt_vy / gt_vx)`, NaN below `MIN_VX_FOR_BETA` |
 | `apply_truth(refs, tiers, truth)` | Truth replaces refs, tier `Reference`; warns on unknown columns |
 
 ### `writers.py`

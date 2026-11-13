@@ -125,3 +125,4 @@ REQUIRED_EGO: dict[str, set[str]] = {
 }
 
 BY_CSV_NAME: dict[str, Signal] = {s.csv_name: s for s in SIGNALS}
+BY_NAME: dict[str, Signal] = {s.name: s for s in SIGNALS}

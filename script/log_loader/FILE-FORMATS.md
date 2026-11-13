@@ -16,6 +16,8 @@ Only the ego input is required. gt outputs appear only with a gt input; refs onl
 - Column names exactly as in `data/motion-signal-list.csv`. Names with a comma are quoted.
 - Vehicle units (km/h, deg, %, …). Mixed rates 25/50/100 Hz: slow signals held or empty between samples.
 - Unknown columns are ignored. `Target …` columns are dropped. `c0`, `c1`, `T_req` are kept (ego).
+- Every cell is a number, `NaN` or empty. Anything else stops the run, naming the column.
+- With `--for`, a required column that is missing or all NaN stops the run.
 - The simulator writes exactly this (`script/sim/FILE-FORMATS.md`).
 
 ## Input: simulator truth csv

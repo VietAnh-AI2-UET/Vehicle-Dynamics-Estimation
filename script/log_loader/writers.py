@@ -1,7 +1,10 @@
 """Writes the cleaned files. The only module that writes files."""
 
+import csv
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+import numpy as np
 
 from .reader import Table
 
@@ -20,8 +23,19 @@ def write_all(out_dir: Path, name: str, log: "Log") -> list[Path]:
     Returns:
         Paths of the written files.
     """
-    # TODO: mkdir, write_table for each part, write_tiers
-    raise NotImplementedError
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written = [out_dir / f"{name}-ego.csv"]
+    write_table(log.ego, written[-1])
+    if log.gt is not None:
+        written.append(out_dir / f"{name}-gt.csv")
+        write_table(log.gt, written[-1])
+    if len(log.refs) > 1:  # more than just t
+        written.append(out_dir / f"{name}-refs.csv")
+        write_table(log.refs, written[-1])
+        written.append(out_dir / f"{name}-ref-tiers.csv")
+        write_tiers(log.tiers, written[-1])
+    return written
 
 
 def write_table(table: Table, path: Path) -> None:
@@ -31,8 +45,13 @@ def write_table(table: Table, path: Path) -> None:
         table: Column name → values.
         path: Output file.
     """
-    # TODO: header, rows
-    raise NotImplementedError
+    names = ["t"] + [n for n in table if n != "t"]
+    columns = [table[n] for n in names]
+    with Path(path).open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(names)
+        for k in range(len(table["t"])):
+            writer.writerow(["" if np.isnan(c[k]) else f"{c[k]:.10g}" for c in columns])
 
 
 def write_tiers(tiers: dict[str, str], path: Path) -> None:
@@ -42,5 +61,7 @@ def write_tiers(tiers: dict[str, str], path: Path) -> None:
         tiers: Tier per ref column.
         path: Output file.
     """
-    # TODO: one row per ref column
-    raise NotImplementedError
+    with Path(path).open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["column", "tier"])
+        writer.writerows(tiers.items())
