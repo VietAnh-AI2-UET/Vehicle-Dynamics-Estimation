@@ -4,7 +4,7 @@ Estimates vehicle quantities that no production sensor measures, such as sidesli
 
 ## Requirements
 
-A web browser for the UI mock and presentation. The scripts in `script/` need Python 3.10+ and the packages in `requirements.txt` (`numpy`, `pyyaml`, `scipy`, `dash`).
+A web browser for the UI mock and presentation. The scripts in `script/` need Python 3.10+ and the packages in `requirements.txt` (`numpy`, `pyyaml`, `scipy`, `dash`, `plotly`; `matplotlib` only for benchmark plots).
 
 ## Installation
 

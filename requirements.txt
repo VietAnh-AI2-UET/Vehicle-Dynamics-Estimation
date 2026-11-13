@@ -2,3 +2,6 @@ numpy==1.26.4
 pyyaml
 scipy
 dash
+plotly
+# Only for benchmarks/m6_*.py --plot-output
+matplotlib
