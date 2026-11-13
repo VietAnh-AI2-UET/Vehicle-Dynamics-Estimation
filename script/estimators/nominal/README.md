@@ -53,4 +53,27 @@ steering_ratio,15.0,simulator
 - Sensor biases are not removed before (a). Each fit has its own constant offset terms instead.
 - `gt` logs and reference parameters are not read here. They are only used by scoring.
 
+## How each parameter being estimated
+### K_us: Understeer
+`K_us` (rad/(m/s²)) comes from one of two places, picked by `_build_nominal_set` in `run.py`:
+
+**1. From the circle log (preferred): `fit_circle` in `circle.py`**
+
+In steady cornering the bicycle model gives `δ = L / R + K_us · a_y`. On a constant-radius circle `L / R` is fixed, so `K_us` is the slope of `δ` against `a_y`:
+
+1. Keep the steady-state samples only (`_steady_state_mask`): after a 1 s moving average, the rates of `δ_sw`, `v` and `r` must be below their limits, and `v > 2 m/s`. At least 20 samples are needed.
+2. Convert to road wheel angle: `δ = δ_sw / steering_ratio`.
+3. Mirror a right-hand circle (median `r < 0`) by flipping the sign of `δ` and `a_y`, so `K_us > 0` always means understeer.
+4. Fit a least-squares line `δ = K_us · a_y + intercept` (`_fit_line`). The slope is `K_us`, and its std comes from the fit covariance. The intercept holds `L / R` plus any constant `a_y` bias, which is why no bias removal is needed first. The fit needs `a_y` to span at least 0.5 m/s².
+
+**2. From the cornering stiffnesses (fallback): `understeer_gradient` in `bicycle.py`**
+
+With no circle log but a transient fit, `K_us` is derived from `Cf0`, `Cr0` and the measured `m`, `lf`, `lr`:
+
+```
+K_us = m / L · (lr / Cf0 − lf / Cr0),   L = lf + lr
+```
+
+When both are available, the circle value is used, and the formula value is written next to it in the report as a cross-check (`writers.py`).
+
 See `ARCHITECTURE.md` for the module layout and data flow.
