@@ -132,3 +132,39 @@ def _fmt(value: float | None, spec: str = ".4g") -> str:
     if value is None or np.isnan(value):
         return "—"
     return format(value, spec)
+
+
+def metric_row(name: str, value: float | None, target_text: str, target: float | None,
+               tier: str | None) -> dict:
+    """A row for an error metric (RMSE, final error), not a parameter.
+
+    Only ``Reference`` rows get Pass / Fail (FR-U3).
+
+    Args:
+        name: e.g. ``"β RMSE (°)"``.
+        value: The error, or None when there is no reference.
+        target_text: Shown in the Target column.
+        target: Pass threshold, or None.
+        tier: Tier of the reference column, or None when there is none.
+
+    Returns:
+        A row with the same columns as ``row``.
+    """
+    tier = tier or "No reference"
+    status = ""
+    if tier == "Reference" and value is not None and target is not None:
+        status = "Pass" if value <= target else "Fail"
+    return {"Parameter": name, "Reference": "—" if tier == "No reference" else "yes", "Estimate": _fmt(value),
+            "Error %": "—", "Target": target_text, "Tier": tier, "Status": status}
+
+
+def not_estimated_row(name: str) -> dict:
+    """A PRD output the online pipeline does not estimate yet."""
+    return {"Parameter": name, "Reference": "—", "Estimate": "Not estimated", "Error %": "—",
+            "Target": "—", "Tier": "—", "Status": ""}
+
+
+def info_row(name: str, text: str) -> dict:
+    """A count or share shown as text, never scored."""
+    return {"Parameter": name, "Reference": "—", "Estimate": text, "Error %": "—",
+            "Target": "—", "Tier": "Info", "Status": ""}

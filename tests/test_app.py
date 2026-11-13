@@ -9,9 +9,9 @@ import numpy as np
 import pytest
 
 import tests.test_eps as eps_plant
-from script.app import layout, tables, uploads
+from script.app import layout, online, tables, uploads
 from script.app.__main__ import create_app
-from script.app.callbacks import _states, run_a, run_d
+from script.app.callbacks import _states, run_a, run_d, start_line
 from script.sim.run import run as run_sim
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,6 +98,54 @@ def test_run_d_without_logs_is_an_error():
     assert "no EPS log" in run_d({"step": (None, None)}, None).error
 
 
+# ---------- run_online ----------
+
+NOMINAL = {"Cf0": 80000.0, "Cr0": 90000.0, "Iz": 2800.0}  # same values as the circle sim's reference file
+
+
+def _run_online(circle, **kw):
+    args = dict(ego=_upload(circle / "circle-ego.csv"), gt=_upload(circle / "circle-gt.csv"),
+                truth=_upload(circle / "circle-sim-truth.csv"), reference=_upload(circle / "vehicle-reference.csv"),
+                measured=_upload(circle / "vehicle-measured.csv"), nominal=None, nominal_from_a=NOMINAL,
+                thresholds=online.Thresholds())
+    return online.run_online(**(args | kw))
+
+
+def test_run_online_on_simulator_circle(circle):
+    out = _run_online(circle)
+    assert out.error == ""
+    assert [len(out.tabs[t].figures) for t in "bce"] == [4, 4, 3]
+    b = {r["Parameter"]: r for r in out.tabs["b"].rows}
+    assert b["β RMSE (°)"]["Tier"] == "Reference" and b["β RMSE (°)"]["Status"] == "Pass"
+    assert b["φ_b"]["Estimate"] == "Not estimated"  # Member B has no bank estimate yet
+    # Raw logs carry no FR-C4 a_y correction: the gate stays closed, nothing adapted, nothing scored.
+    c = out.tabs["c"]
+    assert "No RLS update" in c.notice and all(r["Status"] == "" for r in c.rows)
+    # The simulator writes NaN torques: hands-on unknown, never off.
+    assert "No T_driver" in out.tabs["e"].notice
+
+
+def test_run_online_needs_start_values(circle):
+    assert "start values" in _run_online(circle, nominal_from_a=None).error
+
+
+def test_run_online_override_wins(circle, tmp_path):
+    override = tmp_path / "nominal.csv"
+    override.write_text("parameter,value\nCf0,80000\nCr0,90000\nIz,2800\n")
+    out = _run_online(circle, nominal=_upload(override), nominal_from_a=None)
+    assert out.error == "" and "override" in out.tabs["c"].notice
+    assert "override (nominal.csv)" in start_line(NOMINAL, "nominal.csv")
+
+
+def test_run_online_rejects_non_simulator_ego(circle):
+    err = _run_online(circle, ego=_upload(circle / "circle-gt.csv")).error
+    assert "raw simulator ego export" in err and "/tmp" not in err
+
+
+def test_run_online_bad_hysteresis_is_an_error(circle):
+    assert "threshold" in _run_online(circle, thresholds=online.Thresholds(hands_on=0.5, hysteresis=0.6)).error
+
+
 # ---------- tables ----------
 
 def test_row_rules():
@@ -159,3 +207,32 @@ def test_page_and_run_callback_over_http(circle):
     response = resp.get_json()["response"]
     assert response["a-error"]["children"] in ("", None)
     assert "K_us" in json.dumps(response["a-table"]["children"])
+
+
+def test_run_online_over_http(circle):
+    app = create_app()
+    client = app.server.test_client()
+    keys = [layout.upload_id("o", k, "file") for k, _, _ in layout.O_FILES] + ["o-nominal-file"]
+    files = {"o-ego-file": circle / "circle-ego.csv", "o-measured-file": circle / "vehicle-measured.csv"}
+    values = {k: _upload(files[k]) if k in files else (None, None) for k in keys}
+    state = [
+        {"id": s.component_id, "property": s.component_property,
+         "value": values[s.component_id["index"]][0 if s.component_property == "contents" else 1]}
+        for s in _states(keys)
+    ]
+    state += [{"id": "a-nominal", "property": "data", "value": NOMINAL}]
+    state += [{"id": tid, "property": "value", "value": v} for tid, _, v in layout.O_THRESHOLDS]
+    output = next(k for k in app.callback_map if "b-plot-0.figure" in k)
+    body = {
+        "output": output,
+        "outputs": [{"id": o.split(".")[0], "property": o.split(".")[1]} for o in output.strip(".").split("...")],
+        "inputs": [{"id": "o-run", "property": "n_clicks", "value": 1}],
+        "state": state,
+        "changedPropIds": ["o-run.n_clicks"],
+    }
+    resp = client.post("/_dash-update-component", data=json.dumps(body), content_type="application/json")
+    assert resp.status_code == 200
+    response = resp.get_json()["response"]
+    assert response["b-error"]["children"] in ("", None)
+    assert "β RMSE" in json.dumps(response["b-table"]["children"], ensure_ascii=False)
+    assert "No T_driver" in response["e-notice"]["children"]

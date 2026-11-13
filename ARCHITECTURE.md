@@ -12,7 +12,7 @@
 | `script/estimators/nominal/` | M1 nominal identification (a); layout and data flow in `script/estimators/nominal/ARCHITECTURE.md` | Skeleton |
 | `script/estimators/EPS/` | M7 EPS identification (d); layout and data flow in `script/estimators/EPS/ARCHITECTURE.md` | Implemented, synthetic tests only |
 | `script/log_loader/` | M12 Log Loader; layout and data flow in `script/log_loader/ARCHITECTURE.md` | Implemented |
-| `script/app/` | M11 UI (Dash); layout and data flow in `script/app/ARCHITECTURE.md` | Tabs (a), (d) linked |
+| `script/app/` | M11 UI (Dash); layout and data flow in `script/app/ARCHITECTURE.md` | All tabs linked |
 | `ui/` | Static mock of the M11 UI (`index.html`, `styles.css`); visual reference for `script/app/` | Mock |
 | `presentation/slideshow.html` | Project presentation | Standalone |
 
@@ -22,7 +22,7 @@ IDs come from PRD section 4.2. Only M10, M1, M7, M12 and M11 (tabs (a), (d)) exi
 
 | Module | Responsibility | Feature | Status |
 | --- | --- | --- | --- |
-| M11 UI | Load files, trigger runs, show results | All | Tabs (a), (d) linked, in `script/app/`; mock in `ui/` |
+| M11 UI | Load files, trigger runs, show results | All | All tabs linked, in `script/app/`; mock in `ui/` |
 | M12 Log Loader | Read and preprocess the `ego` and `gt` CSV logs, join them on `t` | All | Implemented, in `script/log_loader/` |
 | M10 Simulator Script | Plant model and test-log generator, outside the UI | All | Skeleton, in `script/sim/` |
 | M1 Offline Identifier | Find the nominal parameter set | (a) | Skeleton, in `script/estimators/nominal/` |
