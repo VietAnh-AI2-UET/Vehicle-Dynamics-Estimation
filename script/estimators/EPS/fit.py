@@ -27,6 +27,7 @@ class ColumnFit:
     residual_rms: dict[str, float] = field(default_factory=dict)
 
 
+# Main computation function, it calculates J_c, B_c, k_tb, T_fric and tau_d, five of the (d) params
 def fit_column(logs: list[EpsLog], input_signal: str) -> ColumnFit:
     """Finds the column parameters that make ``column.simulate`` reproduce the measured angle.
 

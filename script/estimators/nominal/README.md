@@ -47,10 +47,68 @@ steering_ratio,15.0,simulator
 - An optional `Iz` row makes `Iz` measured: it is held fixed and not estimated.
 - Measured values are never estimated or scored.
 
-## Assumptions
+## Where each parameter is computed
+| params | location | main computation function |
+|---|---|---|
+| `Cf0` (front cornering stiffness) | `transient.py` | `fit_transient` |
+| `Cr0` (rear cornering stiffness) | `transient.py` | `fit_transient` |
+| `K_us` (understeer gradient) | `circle.py` (fallback: `bicycle.py`) | `fit_circle` (fallback: `understeer_gradient`) |
+| `Iz` (yaw inertia) | `transient.py` (only when not in the measured file) | `fit_transient` |
 
-- Manoeuvres are driven on a flat track: no bank, no grade.
-- Sensor biases are not removed before (a). Each fit has its own constant offset terms instead.
-- `gt` logs and reference parameters are not read here. They are only used by scoring.
+`_build_nominal_set` in `run.py` picks which result each value comes from.
+
+## How each parameter being estimated
+
+Notation: $\delta = \delta_{sw} / i_s$ is the road wheel angle, $L = l_f + l_r$ is the wheelbase, and $m, l_f, l_r, i_s$ are measured.
+
+### `K_us`: understeer gradient
+
+In steady cornering on a circle of radius $R$:
+
+```math
+\delta = \frac{L}{R} + K_{us}\, a_y
+```
+
+On a circle $L/R$ is constant, so $K_{us}$ is the slope of $\delta$ against $a_y$. A sensor bias $b$ in $a_y$ only shifts the intercept, since $\delta = (L/R - K_{us} b) + K_{us}\, a_y^{\text{meas}}$. Over the steady-state samples $i$ (where $\delta_{sw}$, $v$ and $r$ are nearly constant and $v > 2$ m/s):
+
+```math
+(\hat K_{us}, \hat c) = \arg\min_{K_{us},\, c} \sum_i \left( \delta_i - K_{us}\, a_{y,i} - c \right)^2
+```
+
+- A right-hand circle ($r < 0$) has both $\delta$ and $a_y$ multiplied by $-1$ first, so $K_{us} > 0$ always means understeer.
+- $\sigma_{K_{us}}$ comes from the least-squares covariance.
+
+With no circle log, $K_{us}$ comes from the transient fit below instead:
+
+```math
+K_{us} = \frac{m}{L} \left( \frac{l_r}{C_{f0}} - \frac{l_f}{C_{r0}} \right)
+```
+
+When both logs are given, the circle value is used and this formula is the cross-check.
+
+### `Cf0`, `Cr0`, `Iz`: transient fit
+
+Linear bicycle model, with lateral velocity $v_y$ and yaw rate $r$ as states:
+
+```math
+\begin{aligned}
+\alpha_f &= \delta - \frac{v_y + l_f r}{v}, & F_{yf} &= C_f\, \alpha_f \\
+\alpha_r &= -\frac{v_y - l_r r}{v}, & F_{yr} &= C_r\, \alpha_r \\
+\dot v_y &= \frac{F_{yf} + F_{yr}}{m} - v\, r, & \dot r &= \frac{l_f F_{yf} - l_r F_{yr}}{I_z} \\
+a_y &= \frac{F_{yf} + F_{yr}}{m}
+\end{aligned}
+```
+
+With $\theta = [C_{f0},\ C_{r0},\ b_r,\ b_{ay},\ I_z]$ ($I_z$ left out when measured), let $\hat r_k(\theta)$ and $\hat a_{y,k}(\theta)$ be the model driven by the measured $\delta_{sw}$ and $v$ of every step-steer and sine-sweep log, starting from $v_y = 0$ and the first measured $r$. Then:
+
+```math
+\hat\theta = \arg\min_{\theta} \sum_k \left[ \left( \frac{r_k - \hat r_k - b_r}{\sigma_r} \right)^2 + \left( \frac{a_{y,k} - \hat a_{y,k} - b_{ay}}{\sigma_{a_y}} \right)^2 \right]
+```
+
+- $\sigma_r$ and $\sigma_{a_y}$ are the spreads of the measured signals, so both count equally.
+- $b_r$ and $b_{ay}$ absorb constant sensor biases. They go into the fit report, not the nominal set.
+- Uncertainty: $\mathrm{Cov}(\hat\theta) \approx s^2 (J^\top J)^{-1}$, with $J$ the Jacobian of the residuals and $s^2 = \lVert e \rVert^2 / (N - p)$.
+
+What each parameter does: $C_{f0}$ and $C_{r0}$ set the steady-state $r$ and $a_y$ gain and the yaw damping. $I_z$ sets how fast $r$ responds to a steer input.
 
 See `ARCHITECTURE.md` for the module layout and data flow.

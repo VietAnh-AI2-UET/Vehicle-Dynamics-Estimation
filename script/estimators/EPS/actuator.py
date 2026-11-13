@@ -47,6 +47,7 @@ def measure_limits(sweep: EpsLog | None, logs: list[EpsLog], input_signal: str) 
     )
 
 
+# Main computation function, it calculates f_bw, one of the (d) params
 def bandwidth(sweep: EpsLog, input_signal: str) -> float | None:
     """Frequency where the angle stops following the input torque.
 
@@ -76,6 +77,7 @@ def bandwidth(sweep: EpsLog, input_signal: str) -> float | None:
     return float(f[below[0]]) if below.size else None
 
 
+# Main computation function, it calculates delta_rate, one of the (d) params
 def rate_limit(logs: list[EpsLog]) -> float:
     """Fastest steering wheel speed in any log.
 
