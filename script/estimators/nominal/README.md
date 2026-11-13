@@ -47,14 +47,18 @@ steering_ratio,15.0,simulator
 - An optional `Iz` row makes `Iz` measured: it is held fixed and not estimated.
 - Measured values are never estimated or scored.
 
-## Assumptions
+## Where each parameter is computed
+| params | location | main computation function |
+|---|---|---|
+| `Cf0` (front cornering stiffness) | `transient.py` | `fit_transient` |
+| `Cr0` (rear cornering stiffness) | `transient.py` | `fit_transient` |
+| `K_us` (understeer gradient) | `circle.py` (fallback: `bicycle.py`) | `fit_circle` (fallback: `understeer_gradient`) |
+| `Iz` (yaw inertia) | `transient.py` (only when not in the measured file) | `fit_transient` |
 
-- Manoeuvres are driven on a flat track: no bank, no grade.
-- Sensor biases are not removed before (a). Each fit has its own constant offset terms instead.
-- `gt` logs and reference parameters are not read here. They are only used by scoring.
+`_build_nominal_set` in `run.py` picks which result each value comes from.
 
 ## How each parameter being estimated
-### K_us: Understeer
+### `K_us`: Understeer
 `K_us` (rad/(m/s²)) comes from one of two places, picked by `_build_nominal_set` in `run.py`:
 
 **1. From the circle log (preferred): `fit_circle` in `circle.py`**
@@ -75,5 +79,32 @@ K_us = m / L · (lr / Cf0 − lf / Cr0),   L = lf + lr
 ```
 
 When both are available, the circle value is used, and the formula value is written next to it in the report as a cross-check (`writers.py`).
+
+### `Cf0`, `Cr0`, `Iz`: transient fit
+
+All three are fitted together by `fit_transient` in `transient.py`, on every step-steer and sine-sweep log at once. `Iz` is only fitted when the measured file has no `Iz` row. Otherwise it is held at the measured value.
+
+The model is the linear bicycle model in `bicycle.py`, with `m`, `lf`, `lr`, `steering_ratio` held at their measured values:
+
+```
+α_f = δ − (v_y + lf · r) / v        F_yf = Cf · α_f
+α_r = −(v_y − lr · r) / v           F_yr = Cr · α_r
+v̇_y = (F_yf + F_yr) / m − v · r
+ṙ   = (lf · F_yf − lr · F_yr) / Iz
+a_y = (F_yf + F_yr) / m
+```
+
+`δ = δ_sw / steering_ratio`, and `v` is clamped to at least 1 m/s.
+
+1. `simulate` runs the model on each log's measured `δ_sw` and `v` with RK4. It starts from `v_y = 0` and the first measured `r`.
+2. `_residuals` stacks `measured − (predicted + offset)` for `r` and `a_y` over all logs. Each signal is divided by its own std, so `r` and `a_y` weigh the same. Two constant offsets, `b_r` and `b_ay`, are fitted with the parameters to absorb sensor bias. They go into `fit-report.csv` but not into the nominal set.
+3. `scipy.optimize.least_squares` (`trf`) finds `[Cf0, Cr0, b_r, b_ay]` (`+ Iz`). It starts from `Cf0 = Cr0 = 50 · m`, offsets `0`, `Iz = m · lf · lr`. The lower bound is 1 for the stiffnesses and `Iz`. If the fit does not converge, the run stops with an error.
+4. Each std comes from the Jacobian, `cov = s² · (JᵀJ)⁻¹`. The residual RMS is reported for `r` and `a_y`, in their own units.
+
+What each parameter does in the model:
+
+- **`Cf0`**: front axle lateral force per rad of front slip angle, in N/rad.
+- **`Cr0`**: the same for the rear axle. Together with `Cf0`, it sets the steady-state `r` and `a_y` gain and the yaw damping.
+- **`Iz`**: resists yaw acceleration, so it mostly sets how fast `r` responds to a steer input. The step-steer and sine sweep pin it down.
 
 See `ARCHITECTURE.md` for the module layout and data flow.

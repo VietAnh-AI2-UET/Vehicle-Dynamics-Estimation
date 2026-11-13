@@ -130,6 +130,7 @@ def lateral_acceleration(vy: float, r: float, delta: float, v: float, params: Bi
     return (Fyf + Fyr) / params.m
 
 
+# Fallback computation function for K_us, used when there is no circle log
 def understeer_gradient(params: BicycleParams) -> float:
     """Understeer gradient ``K_us = m / L · (lr / Cf − lf / Cr)``.
 
