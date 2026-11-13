@@ -41,41 +41,65 @@ Step and slow ramp make the fit better: step for `τ_d` and `J_c`, slow ramp for
 `fit_column` fits all five column parameters together, by least squares on the angle that `column.simulate` predicts.
 
 ## How each parameter being estimated
+
 ### `J_c`, `B_c`, `k_tb`, `T_fric`, `τ_d`: column fit
 
-All five are fitted together by `fit_column` in `fit.py`, using the 1-mass column in `column.py`:
+1-mass steering column, driven by the input torque $T_{in}$ ($T_{req}$ when every log has it, otherwise $T_{EPS}$) and the torsion bar torque $T_{sens}$:
 
+```math
+J_c\, \ddot\delta = T_{in}(t - \tau_d) + T_{sens} - B_c\, \dot\delta - k_{tb}\, \delta + T_f
 ```
-J_c · δ̈ = T_in(t − τ_d) + T_sens − B_c · δ̇ − k_tb · δ − T_fric · sign(δ̇)
+
+Coulomb friction with stick, where $T_{net}$ is the sum of the other torques:
+
+```math
+T_f =
+\begin{cases}
+-T_{fric}\, \operatorname{sign}(\dot\delta) & |\dot\delta| > \varepsilon \quad \text{(sliding)} \\
+-T_{net} & |\dot\delta| \le \varepsilon,\ |T_{net}| \le T_{fric} \quad \text{(stuck)} \\
+-T_{fric}\, \operatorname{sign}(T_{net}) & \text{otherwise (breaking away)}
+\end{cases}
 ```
 
-`T_in` is `T_req` when every log has it, otherwise `T_EPS`.
+With $\theta = [J_c,\ B_c,\ k_{tb},\ T_{fric},\ \tau_d]$, let $\hat\delta_k(\theta)$ be the model angle on each log's own input, starting from the first measured angle and speed. All logs are fitted together, within physical bounds:
 
-1. `simulate` runs the model on each log's own input torque. It starts from the first measured angle and speed and steps with semi-implicit Euler. When the column is nearly still (`|δ̇| < 1e-3 rad/s`) and the other torques add up to no more than `T_fric`, friction holds it stuck. Friction can stop the column within a step but never push it backwards.
-2. `_residuals` stacks predicted minus measured `δ_sw` for every log, end to end.
-3. `scipy.optimize.least_squares` finds the 5 values that minimise this stack. It starts from typical car-column values `[0.05, 0.5, 2.0, 1.0, 0.02]` and stays within bounds.
-4. Each std comes from the Jacobian, `cov = s² · (JᵀJ)⁻¹`. The angle residual RMS is reported per log.
+```math
+\hat\theta = \arg\min_{\theta} \sum_k \left( \hat\delta_k(\theta) - \delta_k \right)^2,
+\qquad
+\operatorname{Cov}(\hat\theta) \approx s^2 (J^\top J)^{-1}
+```
 
-What each parameter does in the model:
+What each parameter does:
 
-- **`J_c`**: resists angular acceleration. The step log pins it down best.
-- **`B_c`**: torque that grows with steering speed `δ̇`.
-- **`k_tb`**: torque that grows with angle `δ`. It stands in for the torsion bar until a 2-mass model is needed. The slow ramp pins it down best.
-- **`T_fric`**: fixed torque against motion, with stick at low speed. The slow ramp pins it down best.
-- **`τ_d`**: delay on the input torque, applied by interpolating `T_in` at `t − τ_d`. With `T_EPS` as input, it covers motor torque → angle only, so controller latency can't be identified (FR-U12).
+- $J_c$ resists angular acceleration. The step log pins it down best.
+- $B_c$ gives torque proportional to $\dot\delta$.
+- $k_{tb}$ gives torque proportional to $\delta$. It stands in for the torsion bar until a 2-mass model is needed. The slow ramp pins it down best.
+- $T_{fric}$ is a fixed torque against motion. The slow ramp pins it down best.
+- $\tau_d$ delays the input. With $T_{EPS}$ as input, it covers motor torque → angle only, so controller latency can't be identified (FR-U12).
 
 ### `f_bw`: actuator bandwidth
 
-`bandwidth` in `actuator.py`, on the sine-sweep log only (`None` without one):
+From the sine-sweep log, with input $u = T_{in}$ and output $y = \delta_{sw}$:
 
-1. Welch estimates of input PSD `P_uu`, cross-spectrum `P_uy` (input torque → `δ_sw`) and coherence, with `nperseg = min(len, 1024)`.
-2. Keep bins with `f > 0` and coherence ≥ 0.8. The others are mostly noise.
-3. Gain `= 20 · log10(|P_uy| / P_uu)` dB. The reference is the gain at the lowest kept bin.
-4. `f_bw` is the first frequency where the gain falls 3 dB below that reference. It is `None` if the gain never falls that far within the sweep, or if no bin is coherent.
+```math
+H(f) = \frac{S_{uy}(f)}{S_{uu}(f)}, \qquad G(f) = 20 \log_{10} |H(f)| \ \text{dB}
+```
+
+$S_{uu}$ and $S_{uy}$ are Welch auto- and cross-spectra. Only frequencies with coherence $\gamma^2(f) \ge 0.8$ are kept. With $f_0$ the lowest kept frequency:
+
+```math
+f_{bw} = \min \{\, f : G(f) < G(f_0) - 3\ \text{dB} \,\}
+```
+
+$f_{bw}$ is empty when there is no sweep, or when the gain never drops 3 dB within it.
 
 ### `δ_rate`: rate limit
 
-`rate_limit` in `actuator.py`: the largest `|δ̇_sw|` (`delta_sw_dot`) in any log. It is the fastest speed seen, so it is only the true limit if some log pushed the EPS to saturation. Otherwise it is a lower bound.
+```math
+\delta_{rate} = \max_{\text{all logs},\, k} |\dot\delta_{sw,k}|
+```
+
+This is the fastest steering speed seen, so it equals the true limit only if some log drove the EPS to saturation. Otherwise it is a lower bound.
 
 ### Assist map, `T_aligning`
 
