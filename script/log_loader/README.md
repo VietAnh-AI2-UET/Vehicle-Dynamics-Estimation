@@ -27,6 +27,10 @@ python -m script.log_loader \
 
 No real log yet (PRD R9). Assumed: one wide CSV per source, `t` in seconds, column names exactly as in `data/motion-signal-list.csv`, slow signals held or empty between samples. Only this module depends on that.
 
-## Status
+## Tests
 
-Skeleton. `signals.py`, `__main__.py`, `run.py` are written; every other body is `TODO`.
+```bash
+pytest tests/test_log_loader.py
+```
+
+Hand-made raw logs (mixed rates, gaps, unknown columns), plus one full simulator `circle` run loaded end to end.

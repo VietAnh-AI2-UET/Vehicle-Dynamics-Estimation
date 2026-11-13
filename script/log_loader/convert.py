@@ -1,6 +1,9 @@
 """Renames raw columns to code names and converts them to SI."""
 
+import numpy as np
+
 from .reader import Table
+from .signals import BY_CSV_NAME, BY_NAME, OPTIONAL_EGO, PERCENT_ANGLE, SCALE_TO_SI
 
 
 def to_code_names(raw: Table, source: str) -> Table:
@@ -15,8 +18,14 @@ def to_code_names(raw: Table, source: str) -> Table:
     Returns:
         Code name → values, still in CSV units. Always has ``t``.
     """
-    # TODO: look up BY_CSV_NAME, keep matching source, skip unknown
-    raise NotImplementedError
+    out: Table = {"t": raw["t"]}
+    for name, values in raw.items():
+        signal = BY_CSV_NAME.get(name)
+        if signal is not None and signal.source == source:
+            out[signal.name] = values
+        elif source == "ego" and name in OPTIONAL_EGO:
+            out[name] = values
+    return out  # anything else (unknown, OUT_OF_SCOPE, other source) is dropped
 
 
 def to_si(table: Table) -> Table:
@@ -30,5 +39,13 @@ def to_si(table: Table) -> Table:
     Returns:
         Same columns, SI units.
     """
-    # TODO: per column, find its Signal unit, apply the conversion
-    raise NotImplementedError
+    out: Table = {}
+    for name, values in table.items():
+        unit = BY_NAME[name].unit if name in BY_NAME else None
+        if name in PERCENT_ANGLE:
+            out[name] = np.arctan(values / 100)
+        elif unit in SCALE_TO_SI:
+            out[name] = values * SCALE_TO_SI[unit]
+        else:
+            out[name] = values
+    return out
