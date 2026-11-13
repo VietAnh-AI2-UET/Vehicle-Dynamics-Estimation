@@ -5,7 +5,7 @@ from math import radians
 
 import pytest
 
-from test_bias_feedback_contract import initializer_config, policy, raw_frame, MockM3 as LegacyMockM3, no_update
+from tests.test_bias_feedback_contract import initializer_config, policy, raw_frame, MockM3 as LegacyMockM3, no_update
 from vde.bias_feedback import (
     AxisLifecyclePolicy, BiasFeedbackIntegrator, CorrectionMode, FeedbackAction,
     FeedbackLifecyclePolicy, FeedbackReason, RevocationReason,

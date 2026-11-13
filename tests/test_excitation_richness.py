@@ -6,7 +6,7 @@ from math import sin, cos
 import numpy as np
 import pytest
 
-from test_excitation_gate_temporal import sample
+from tests.test_excitation_gate_temporal import sample
 from vde.bias_removal import Signal
 from vde.excitation_gate import ExcitationConfig, TemporalExcitationConfig, ExcitationReason as T
 from vde.excitation_richness import (
