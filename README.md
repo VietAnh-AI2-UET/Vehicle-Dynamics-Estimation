@@ -29,7 +29,101 @@ python -m script.sim script/sim/configs/circle.yaml
 ```
 
 It writes its files to `data/sim/<scenario>/`. EPS identification and the
-general M12 log loader still contain unimplemented functions.
+M12 log loader are implemented; their outputs still need the explicit
+signal/timing contracts described below before online estimation.
+
+## Member B integration API
+
+`vde.online_pipeline.OnlinePipeline` combines M2/M3, M5/M6, nominal parameter
+selection and the independent M9 driver-torque estimator. The runtime imports
+no benchmark, simulator or file reader. Call it once per declared 10 ms frame:
+
+```python
+from vde.online_pipeline import OnlineConfig, OnlinePipeline
+from vde.online_contract import frame_from_dict
+
+pipeline = OnlinePipeline(OnlineConfig.from_dict(config_dict))
+result = pipeline.step(frame_from_dict(input_packet))
+ui_packet = result.as_dict()
+```
+
+Use one instance per serial stream. `VDE_MEMBER_B_INPUT_V1` packets declare
+session/sensor/M3 epochs, cycle ID, processing time, clock, coordinate contract,
+SI units and per-channel `{value, valid, source_t}`. Steering is handwheel
+radians; velocity is body-longitudinal at CoG. Missing values remain null.
+Preserve original sample times during holds. Producers must supply only
+information available by processing time. Session/epoch changes reset the
+appropriate estimator history. Protocol exceptions require an explicit
+`pipeline.reset()` or a new instance; ordinary missing channels return statuses.
+
+`VDE_MEMBER_B_OUTPUT_V1` contains separate state, gate, adaptation, parameter
+selection and driver statuses, plus prerequisite reasons. Bank, grade and
+accelerometer-bias estimates remain null. Missing torque produces unknown
+hands-on while state processing continues. M9 can run while M3 initializes.
+Override remains unknown pending a defined policy.
+
+Optional `corrected_ay` requires explicit opt-in, current-frame identity,
+coordinate and evidence declarations and a value bound to the raw measurement
+minus its declared offset. `vde.lateral_correction.declare_lateral_correction`
+can apply approved bias and gravity offsets; it does not estimate either.
+Neither missing offset defaults to zero. Without FR-C4-compatible correction,
+M5 stays closed and M6 freezes; qualified prior parameters are held.
+
+Optional torque packets contain only `T_sens`, `T_EPS`, `T_aligning`, with
+per-component validity, original source time, availability time, mapping ID,
+clock and unit/sign/reference declarations. The supported estimator convention
+is N·m (`Nm` in the schema), positive handwheel-left, at the handwheel/column,
+with `T_sens = T_driver + T_EPS + T_aligning`. Incoming motor torque requires
+a verified conversion first. Set `driver_actor` to `human` or
+`simulated_driver` only when known; `unknown` and `robot` remain unqualified.
+The Signal List's steering torque 100 Hz, motor torque 50 Hz and driver torque
+50 Hz are provisional M9 mappings; driver torque is scoring-only, never an
+estimator input. Torque signs/reference points and aligning-torque provenance
+are still required from the producer. The current M10 export has no usable
+torque/hands-on evidence.
+
+Generate a complete reproducible packet/config example, then replay it:
+
+```bash
+python -m benchmarks.member_b_pipeline demo --output data/member-b-composed
+python -m benchmarks.member_b_pipeline replay --input data/member-b-composed/frames.jsonl --config data/member-b-composed/config.json --output data/member-b-composed-replay
+```
+
+The demo preserves the existing state fixture's 538 M6 updates in 1,501
+frames. Its separately labelled torque sequence is an arithmetic fixture,
+with experimental 0.50 N·m entry and 0.25 N·m exit thresholds; it is not
+integrated M10/AC-09 evidence. It also writes a missing-optional-input trace,
+where M9 stays unknown and M6 has zero updates. Configuration includes every
+state/gate/RLS/M9 setting and can be changed without editing the estimator.
+
+To use the reviewed raw Member A simulator export, first generate the legacy
+demo below, then run:
+
+```bash
+python -m benchmarks.member_b_pipeline member-a --ego data/member-b-baseline/member-a-inputs/straight-ego.csv --measured data/member-b-baseline/member-a-inputs/vehicle-measured.csv --nominal data/member-b-baseline/member-a-inputs/nominal-set.csv --manifest data/member-b-baseline/member-a-inputs/manifest.json --settings data/member-b-baseline/member-a-inputs/settings.json --output data/member-a-composed
+```
+
+This path preserves the raw simulator adapter's contract and does not
+fabricate torque or FR-C4 correction. M12's general linear interpolation
+output needs original source/availability timestamps and validity before it
+can be adapted to the online API. A complete nominal set or explicit override
+is required; circle-only identification is insufficient.
+
+Offline driver scoring is a separate command:
+
+```bash
+python -m benchmarks.member_b_pipeline score --outputs data/member-b-composed/outputs.jsonl --references data/member-b-composed/fixture-references.jsonl --manifest data/member-b-composed/fixture-reference-manifest.json --output data/member-b-fixture-score
+```
+
+Scoring requires a declared common clock/session, 10 ms coverage, independent
+ON/OFF events on that grid and independent torque/state references. It reports
+event delay, time-weighted false-on rate, unknown coverage, missed/censored
+events and torque RMSE. The experimental checks use delay ≤200 ms and false-on
+<1%; unknown classifications cannot qualify a nominal acceptance run. Output
+`t` must represent actual logical availability for this replay metric; wall
+clock/ECU latency is not measured. Arithmetic fixtures or missing independent
+references always remain `not_evaluable`. Changing a manifest label alone
+does not establish independence: producer provenance requires review.
 
 ## Member B baseline
 
