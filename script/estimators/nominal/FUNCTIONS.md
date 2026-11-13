@@ -11,7 +11,7 @@ __main__.main
 └── run.run                           (from files)
     ├── inputs.load_measured          → MeasuredParams
     ├── inputs.load_log  ×3           → EgoLog or None per manoeuvre
-    ├── run.identify                  (from objects; the UI calls this directly)
+    ├── run.identify                  (from objects; the UI calls this directly, after inputs.from_table)
     │   ├── circle.fit_circle         → CircleResult        if circle given
     │   ├── transient.fit_transient   → TransientResult     if step / sweep given
     │   │   └── bicycle.simulate      (inside the least-squares loop)
@@ -72,6 +72,7 @@ __main__.main
 |---|---|
 | `load_measured(path)` | Reads the measured parameters file; a missing required row stops the run (FR-A5) |
 | `load_log(path, name)` | Reads one cleaned ego log, keeping only the 5 needed columns; returns None when no path is given |
+| `from_table(table, name)` | Same, from an M12 table in memory (UI path) |
 | `MeasuredParams.wheelbase` | `L = lf + lr` |
 | `_check_present(found, required, source)` | Raises one error that lists every missing column or row |
 

@@ -8,7 +8,7 @@ Every class and function in `script/estimators/EPS/`. `_name` = private to its f
 __main__.main
 └── run.run
     ├── inputs.load_log ×3        → EpsLog or None
-    ├── run.identify              (the UI calls this directly)
+    ├── run.identify              (the UI calls this directly, after inputs.from_table)
     │   ├── inputs.input_signal   → "T_req" or "T_EPS"
     │   ├── fit.fit_column        → ColumnFit       (column.simulate inside)
     │   ├── actuator.measure_limits → ActuatorLimits
@@ -60,6 +60,7 @@ __main__.main
 | Function | Does |
 |---|---|
 | `load_log(path, name)` | Reads one cleaned log; None if no path; error naming any missing column |
+| `from_table(table, name)` | Required columns present, no NaN → `EpsLog`. `load_log` reads the csv, then calls this |
 | `input_signal(logs)` | `"T_req"` if every log has it, else `"T_EPS"` |
 
 ### `column.py`
