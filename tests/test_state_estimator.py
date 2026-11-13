@@ -10,8 +10,8 @@ from math import atan2, radians, sin
 import numpy as np
 import pytest
 
-from test_bias_feedback_contract import initializer_config, policy, raw_frame
-from test_bias_feedback_lifecycle import lifecycle, wrapper, calibrate
+from tests.test_bias_feedback_contract import initializer_config, policy, raw_frame
+from tests.test_bias_feedback_lifecycle import lifecycle, wrapper, calibrate
 from vde.bias_feedback import (
     AxisLifecyclePolicy, BiasFeedbackIntegrator, CorrectionMode, EvidenceRef, EvidenceSignal,
     FeedbackLifecyclePolicy,
