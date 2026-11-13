@@ -8,7 +8,7 @@ Offline. Reads cleaned `ego` EPS logs and writes the EPS parameters. Runs once p
 script/estimators/EPS/
 ├── __main__.py   # CLI: python -m script.estimators.EPS --step … --sweep … --ramp …
 ├── run.py        # manager: calls the modules below, computes nothing
-├── inputs.py     # cleaned ego csv → EpsLog; picks T_req or T_EPS
+├── inputs.py     # cleaned ego csv (or M12 table, from_table) → EpsLog; picks T_req or T_EPS
 ├── column.py     # 1-mass column model: input torque → δ_sw
 ├── fit.py        # least squares: J_c, B_c, k_tb, T_fric, τ_d
 ├── actuator.py   # read from the logs: f_bw, δ_rate
@@ -48,6 +48,7 @@ J_c · δ̈ = T_in(t − τ_d) + T_sens − B_c · δ̇ − k_tb · δ − T_fri
 
 ## Rules
 
+- **Two ways in, same checks.** CLI: `run.run` reads csv files (`load_log`). UI: `script/app` passes the M12 table in memory (`from_table`) and calls `run.identify`.
 - **ego only.** Never reads `gt` or reference parameters.
 - **Use what is given.** A missing log leaves its outputs empty, never guessed.
 - **One `τ_d`.** It comes from the column fit only.

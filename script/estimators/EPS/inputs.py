@@ -56,25 +56,22 @@ def load_log(path: Path | None, name: str) -> EpsLog | None:
         return None
     path = Path(path)
     with path.open(newline="") as f:
-        rows = list(csv.reader(f))
+        rows = [r for r in csv.reader(f) if r]
     if len(rows) < 2:
         raise ValueError(f"{path}: log has no data rows")
     header = [h.strip() for h in rows[0]]
-    missing = [c for c in REQUIRED_COLUMNS if c not in header]
-    if missing:
-        raise ValueError(f"{path}: missing required {', '.join(missing)}")
-
-    wanted = list(REQUIRED_COLUMNS) + [c for c in OPTIONAL_COLUMNS if c in header]
-    data = {}
-    for c in wanted:
-        i = header.index(c)
+    table = {}
+    for i, c in enumerate(header):
+        if c not in REQUIRED_COLUMNS + OPTIONAL_COLUMNS:
+            continue
         try:
-            data[c] = np.array([float(r[i]) if r[i].strip() else np.nan for r in rows[1:] if r])
+            table[c] = np.array([float(r[i]) if r[i].strip() else np.nan for r in rows[1:]])
         except ValueError:
             raise ValueError(f"{path}: column {c} has a non-numeric value") from None
-        if np.isnan(data[c]).any():
-            raise ValueError(f"{path}: column {c} has empty or NaN values")
-    return EpsLog(name=name, **data)
+    try:
+        return from_table(table, name)
+    except ValueError as err:
+        raise ValueError(f"{path}: {err}") from None
 
 
 def input_signal(logs: list[EpsLog]) -> str:
@@ -87,3 +84,27 @@ def input_signal(logs: list[EpsLog]) -> str:
         ``"T_req"`` if every log has it, else ``"T_EPS"``.
     """
     return "T_req" if all(log.T_req is not None for log in logs) else "T_EPS"
+
+
+def from_table(table: dict[str, np.ndarray], name: str) -> EpsLog:
+    """Builds an ``EpsLog`` from a cleaned M12 table in memory (the UI path).
+
+    Same checks as ``load_log``: required columns present, no NaN.
+
+    Args:
+        table: ``log_loader`` ego table (code names, SI, 100 Hz).
+        name: Manoeuvre name stored in the result.
+
+    Returns:
+        The log, with ``T_req`` when the table has it.
+
+    Raises:
+        ValueError: If a required column is missing or has NaN, naming it.
+    """
+    missing = [c for c in REQUIRED_COLUMNS if c not in table]
+    if missing:
+        raise ValueError(f"{name} log: missing required {', '.join(missing)}")
+    for c in REQUIRED_COLUMNS + OPTIONAL_COLUMNS:
+        if c in table and np.isnan(table[c]).any():
+            raise ValueError(f"{name} log: column {c} has empty or NaN values")
+    return EpsLog(name=name, **{c: table[c] for c in REQUIRED_COLUMNS}, T_req=table.get("T_req"))

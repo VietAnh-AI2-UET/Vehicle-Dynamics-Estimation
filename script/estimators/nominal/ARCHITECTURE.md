@@ -10,7 +10,7 @@ The module reads only 5 columns from each cleaned `ego` log: `t`, `delta_sw`, `a
 script/estimators/nominal/
 ├── __main__.py      # entry point: python -m script.estimators.nominal --measured … --circle … --step … --sweep …
 ├── run.py           # the manager file, it coordinate other submodules
-├── inputs.py        # the information reader: cleaned ego csv + measured csv → Python objects
+├── inputs.py        # the information reader: cleaned ego csv (or M12 table, from_table) + measured csv → Python objects
 ├── circle.py        # ISO 4138: picks steady-state samples, fits δ vs a_y → K_us
 ├── bicycle.py       # linear bicycle model: δ, v, parameters → predicted r, vy, a_y
 ├── transient.py     # ISO 7401 step-steer / sine sweep: fits Cf0, Cr0 (+ Iz when not measured) with offset terms
@@ -65,6 +65,7 @@ flowchart LR
 
 ## Rules
 
+- **Two ways in, same checks.** CLI: `run.run` reads csv files (`load_log`). UI: `script/app` passes the M12 table in memory (`from_table`) and calls `run.identify`. Both keep only `REQUIRED_COLUMNS`.
 - **ego only.** (a) never reads `gt` logs or reference parameters (PRD §1.4). Scoring compares (a)'s outputs with them afterwards.
 - **Use what is given.** Each manoeuvre log is optional; outputs that need a missing log are left empty, not guessed. Circle alone cannot give `Cf0`, `Cr0`: with `m`, `lf`, `lr` fixed, `K_us` is one equation for two unknowns.
 - **Flat track, raw sensors.** No bank or grade is modelled. Biases are not removed upstream, so each fit carries its own offset terms.

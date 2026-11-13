@@ -142,3 +142,20 @@ def _check_present(found: list[str], required: tuple[str, ...], source: Path) ->
     missing = [name for name in required if name not in found]
     if missing:
         raise ValueError(f"{source}: missing required {', '.join(missing)}")
+
+
+def from_table(table: dict[str, np.ndarray], name: str) -> EgoLog:
+    """Builds an ``EgoLog`` from a cleaned M12 table in memory (the UI path).
+
+    Args:
+        table: ``log_loader`` ego table (code names, SI, 100 Hz).
+        name: Manoeuvre name stored in the result.
+
+    Returns:
+        The log, keeping only ``REQUIRED_COLUMNS``.
+
+    Raises:
+        ValueError: If a column of ``REQUIRED_COLUMNS`` is missing, naming it.
+    """
+    _check_present(list(table), REQUIRED_COLUMNS, Path(f"{name} log"))
+    return EgoLog(name=name, **{c: table[c] for c in REQUIRED_COLUMNS})
