@@ -30,13 +30,14 @@ def to_path(upload: Upload, folder: Path) -> Path | None:
     return path
 
 
-def load_pair(ego: Upload, gt: Upload, folder: Path) -> Log | None:
-    """Runs M12 on one ego log and its optional gt log.
+def load_pair(ego: Upload, gt: Upload, folder: Path, truth: Upload = None) -> Log | None:
+    """Runs M12 on one ego log, its optional gt log and optional simulator truth.
 
     Args:
         ego: ego upload, or None.
         gt: gt upload, or None.
         folder: Temporary folder for this run.
+        truth: Simulator truth upload, or None.
 
     Returns:
         The cleaned log, or None when there is no ego upload.
@@ -45,7 +46,8 @@ def load_pair(ego: Upload, gt: Upload, folder: Path) -> Log | None:
         return None
     ego_path = to_path(ego, Path(folder) / "ego")
     gt_path = to_path(gt, Path(folder) / "gt")
-    return load(ego_path, gt_path)
+    truth_path = to_path(truth, Path(folder) / "truth")
+    return load(ego_path, gt_path, truth_path)
 
 
 def read_parameters(path: Path | None) -> dict[str, float]:

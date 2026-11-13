@@ -1,4 +1,4 @@
-"""What happens on Run. ``run_a`` / ``run_d`` pass data between modules and compute nothing.
+"""What happens on Run. ``run_a`` / ``run_d`` / ``online.run_online`` pass data between modules.
 
 They are plain functions, so tests call them without a browser.
 """
@@ -15,7 +15,7 @@ from script.estimators.EPS.run import identify as identify_eps
 from script.estimators.nominal import inputs as nominal_inputs
 from script.estimators.nominal.run import identify as identify_nominal
 
-from . import figures, layout, tables, uploads
+from . import figures, layout, online, tables, uploads
 from .uploads import Upload
 
 
@@ -28,12 +28,14 @@ class TabOutput:
         rows: Parameter table rows.
         notice: Yellow notice, e.g. no ``T_req``. Empty = hidden.
         error: Red error that blocked the run. Empty = none.
+        nominal: Run (a) only: nominal set for Sidebar O (``online.nominal_from_result``).
     """
 
     figures: list[go.Figure] = field(default_factory=list)
     rows: list[dict] = field(default_factory=list)
     notice: str = ""
     error: str = ""
+    nominal: dict | None = None
 
 
 def run_a(pairs: dict[str, tuple[Upload, Upload]], measured: Upload, reference: Upload) -> TabOutput:
@@ -62,11 +64,12 @@ def run_a(pairs: dict[str, tuple[Upload, Upload]], measured: Upload, reference: 
     except ValueError as err:
         return TabOutput(error=str(err))
 
+    nominal = online.nominal_from_result(result)
     first = next(iter(result.predictions.values()), None)
     if first is None:
         return TabOutput(
             figures=[figures.circle_fit(result.circle), figures.empty("No prediction: Cf0, Cr0 or Iz missing")],
-            rows=tables.nominal_rows(result, ref),
+            rows=tables.nominal_rows(result, ref), nominal=nominal,
         )
     gt = logs[first.name].gt
     predicted = {"r": first.r, "vy": first.vy, "a_y": first.a_y}
@@ -76,6 +79,7 @@ def run_a(pairs: dict[str, tuple[Upload, Upload]], measured: Upload, reference: 
         rows=tables.nominal_rows(result, ref) + [
             tables.output_error_row(f"{k} predicted vs gt ({first.name})", predicted[k], measured[k]) for k in predicted
         ],
+        nominal=nominal,
     )
 
 
@@ -124,8 +128,12 @@ def _gt(gt: dict | None, column: str):
     return gt.get(column) if gt else None
 
 
+# Plots per online panel, in ``layout.online_view`` order.
+ONLINE_PLOTS: dict[str, int] = {"b": 4, "c": 4, "e": 3}
+
+
 def register(app: Dash) -> None:
-    """Wires the Run buttons of tabs (a) and (d) to ``run_a`` / ``run_d``.
+    """Wires the tab switch and the Run buttons: (a) → ``run_a``, (d) → ``run_d``, O → ``run_online``.
 
     Args:
         app: The Dash app.
@@ -134,6 +142,20 @@ def register(app: Dash) -> None:
     a_keys += [layout.upload_id("a", "measured", "file"), layout.upload_id("a", "reference", "file")]
     d_keys = [layout.upload_id("d", k, kind) for k, _ in layout.D_LOGS for kind in ("ego", "gt")]
     d_keys += [layout.upload_id("d", "reference", "file")]
+    o_keys = [layout.upload_id("o", k, "file") for k, _, _ in layout.O_FILES]
+    o_keys += [layout.upload_id("o", "nominal", "file")]
+    hidden, shown = {"display": "none"}, {}
+
+    @app.callback(Output("online", "style"), *[Output(f"panel-{t}", "style") for t in layout.ONLINE_TABS],
+                  Input("tabs", "value"))
+    def show_online(tab):
+        return (shown if tab in layout.ONLINE_TABS else hidden,
+                *[shown if tab == t else hidden for t in layout.ONLINE_TABS])
+
+    @app.callback(Output("o-start", "children"), Input("a-nominal", "data"),
+                  Input({"type": "upload", "index": "o-nominal-file"}, "filename"))
+    def show_start(from_a, override):
+        return start_line(from_a, override)
 
     @app.callback(
         Output({"type": "upload-name", "index": MATCH}, "children"),
@@ -143,17 +165,54 @@ def register(app: Dash) -> None:
     def show_file_name(filename):
         return filename or "Choose csv…"
 
-    @app.callback(*_outputs("a", 2), Input("a-run", "n_clicks"), *_states(a_keys), prevent_initial_call=True)
+    @app.callback(*_outputs("a", 2), Output("a-nominal", "data"), Input("a-run", "n_clicks"), *_states(a_keys), prevent_initial_call=True)
     def on_run_a(_, *values):
         up = _collect(a_keys, values)
         pairs = {k: (up[f"a-{k}-ego"], up[f"a-{k}-gt"]) for k, _ in layout.A_LOGS}
-        return _show(run_a(pairs, up["a-measured-file"], up["a-reference-file"]), 2)
+        out = run_a(pairs, up["a-measured-file"], up["a-reference-file"])
+        return (*_show(out, 2), out.nominal)
 
     @app.callback(*_outputs("d", 1), Input("d-run", "n_clicks"), *_states(d_keys), prevent_initial_call=True)
     def on_run_d(_, *values):
         up = _collect(d_keys, values)
         pairs = {k: (up[f"d-{k}-ego"], up[f"d-{k}-gt"]) for k, _ in layout.D_LOGS}
         return _show(run_d(pairs, up["d-reference-file"]), 1)
+
+    @app.callback(*[o for t, n in ONLINE_PLOTS.items() for o in _outputs(t, n)], Input("o-run", "n_clicks"),
+                  *_states(o_keys), State("a-nominal", "data"),
+                  *[State(tid, "value") for tid, _, _ in layout.O_THRESHOLDS], prevent_initial_call=True)
+    def on_run_online(_, *values):
+        n = 2 * len(o_keys)
+        up = _collect(o_keys, values[:n])
+        from_a, limits = values[n], values[n + 1:]
+        try:
+            thresholds = online.Thresholds(*(float(v) for v in limits))
+        except (TypeError, ValueError):
+            thresholds = None
+        if thresholds is None:
+            out = online.OnlineOutput(error="every threshold needs a number")
+        else:
+            out = online.run_online(up["o-ego-file"], up["o-gt-file"], up["o-truth-file"], up["o-reference-file"],
+                                    up["o-measured-file"], up["o-nominal-file"], from_a, thresholds)
+        return tuple(v for t, n_plots in ONLINE_PLOTS.items()
+                     for v in _show(out.tabs.get(t) or TabOutput(error=out.error), n_plots))
+
+
+def start_line(from_a: dict | None, override: str | None) -> str:
+    """Sidebar O: where the nominal start values come from (FR-U4). Override wins.
+
+    Args:
+        from_a: Nominal set from the last Run (a), or None.
+        override: File name of the nominal-set override, or None.
+
+    Returns:
+        One line of text.
+    """
+    if override:
+        return f"Vehicle nominal: override ({override})"
+    if from_a:
+        return f"Vehicle nominal: from (a), Cf0 = {from_a['Cf0']:.4g}, Cr0 = {from_a['Cr0']:.4g}"
+    return "Vehicle nominal: not run, upload a nominal set below"
 
 
 def _outputs(tab: str, n_plots: int) -> list[Output]:

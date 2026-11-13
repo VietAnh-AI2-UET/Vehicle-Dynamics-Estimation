@@ -26,12 +26,35 @@ TAB_STYLE = {"background": "var(--bg)", "color": "var(--muted)", "border": "none
 TAB_SELECTED_STYLE = TAB_STYLE | {"color": "var(--text)", "borderBottom": "2px solid var(--teal)"}
 
 
+# Sidebar O uploads: (key, title, hint). One ego log for (b), (c), (e) together.
+O_FILES: tuple[tuple[str, str, str], ...] = (
+    ("ego", "ego log (required)", "Raw simulator ego export (t + 42 columns, 10 ms). Member B's pipeline "
+     "reads it directly to keep the original sample times."),
+    ("gt", "gt log (optional)", "Same test. References (beta_ref, vy_ref, r_ref, b_r_ref) are derived from it. "
+     "Without it, every row shows No reference."),
+    ("truth", "Simulator truth signals (optional)", "Simulator only. t + beta_ref, vy_ref, b_r_ref, … "
+     "Replaces the gt-derived column and counts as Reference."),
+    ("reference", "Reference parameters (optional)", "Simulator only. Cf (or Cf0), Cr (or Cr0), m, K_us. "
+     "Tab (c) scores Cf/m, Cr/m against them."),
+    ("measured", "Measured parameters (required)", "parameter, value, source. Rows: m, lf, lr, steering_ratio; "
+     "optional Iz. Same file as tab (a)."),
+)
+# Sidebar O thresholds: (id, label, default). Defaults: FR-C1 gate, Member B's experimental hands-on.
+O_THRESHOLDS: tuple[tuple[str, str, float], ...] = (
+    ("o-gate-ay", "Gate a_y_corr (m/s²)", 1.0),
+    ("o-gate-v", "Gate v (m/s)", 8.0),
+    ("o-hands-on", "Hands-on (Nm)", 0.5),
+    ("o-hysteresis", "Hysteresis (Nm)", 0.25),
+)
+ONLINE_TABS: tuple[str, ...] = ("b", "c", "e")
+
+
 def upload_id(tab: str, log: str, kind: str) -> str:
     """Id of one upload box, e.g. ``"a-circle-ego"``.
 
     Args:
-        tab: ``"a"`` or ``"d"``.
-        log: Manoeuvre key, or ``"measured"`` / ``"reference"``.
+        tab: ``"a"``, ``"d"`` or ``"o"`` (Sidebar O).
+        log: Manoeuvre key, or ``"measured"`` / ``"reference"`` / ``"nominal"`` / an ``O_FILES`` key.
         kind: ``"ego"``, ``"gt"`` or ``"file"``.
 
     Returns:
@@ -41,19 +64,25 @@ def upload_id(tab: str, log: str, kind: str) -> str:
 
 
 def build_layout() -> html.Div:
-    """The whole page: title, then one tab per feature.
+    """The whole page: one tab per feature, then the online view shared by (b), (c), (e).
+
+    Tabs (a) and (d) hold their own sidebar and panel. Tabs (b), (c), (e) are empty: the
+    ``online`` view below the tab bar is shown for them instead, so Sidebar O exists once
+    (FR-U1). ``a-nominal`` keeps the last Run (a) nominal set for Sidebar O (FR-U4).
 
     Returns:
         Root component.
     """
     return html.Div([
-        dcc.Tabs(parent_style={"borderBottom": "1px solid var(--line)"}, children=[
+        dcc.Store(id="a-nominal"),
+        dcc.Tabs(id="tabs", value="a", parent_style={"borderBottom": "1px solid var(--line)"}, children=[
             tab_a(),
-            placeholder_tab("(b) State"),
-            placeholder_tab("(c) Slow"),
+            _online_tab("b", "(b) State"),
+            _online_tab("c", "(c) Slow"),
             tab_d(),
-            placeholder_tab("(e) Driver"),
+            _online_tab("e", "(e) Driver"),
         ]),
+        online_view(),
     ])
 
 
@@ -75,7 +104,7 @@ def tab_a() -> dcc.Tab:
                [_upload(upload_id("a", "reference", "file"), "csv")]),
     ])
     panel = _panel("a", "Nominal identification", "Offline, once, from ISO 4138 and ISO 7401 logs.", 2)
-    return dcc.Tab(label="(a) Nominal", style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
+    return dcc.Tab(label="(a) Nominal", value="a", style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
                    children=html.Div(className="app", children=[sidebar, panel]))
 
 
@@ -95,21 +124,40 @@ def tab_d() -> dcc.Tab:
                "f_bw, delta_rate (SI).", [_upload(upload_id("d", "reference", "file"), "csv")]),
     ])
     panel = _panel("d", "EPS model and identification", "Offline, from step, sine sweep and slow ramp logs.", 1)
-    return dcc.Tab(label="(d) EPS", style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
+    return dcc.Tab(label="(d) EPS", value="d", style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
                    children=html.Div(className="app", children=[sidebar, panel]))
 
 
-def placeholder_tab(label: str) -> dcc.Tab:
-    """A tab that is not linked yet ((b), (c), (e)).
+def _online_tab(tab: str, label: str) -> dcc.Tab:
+    """An empty tab header for (b), (c) or (e). Its content is ``online_view``."""
+    return dcc.Tab(label=label, value=tab, style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE)
 
-    Args:
-        label: Tab label, e.g. ``"(b) State"``.
+
+def online_view() -> html.Div:
+    """Sidebar O and panels B, C, E. Hidden until tab (b), (c) or (e) is selected.
+
+    One Run online fills all three panels; ``callbacks`` shows the panel of the selected tab.
 
     Returns:
-        The tab with a one-line "not linked yet" text.
+        The view.
     """
-    return dcc.Tab(label=label, style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
-                   children=html.P(f"{label}: not linked yet.", className="placeholder"))
+    files = [_group(title, hint, [_upload(upload_id("o", key, "file"), "csv")]) for key, title, hint in O_FILES]
+    start = _group("Start values", "Nominal set: from the last Run (a), or the override file below (wins).", [
+        html.P("Vehicle nominal: not run, upload a nominal set below", id="o-start", className="start-line"),
+        _upload(upload_id("o", "nominal", "file"), "Nominal set (override): Cf0, Cr0, Iz"),
+    ])
+    thresholds = _group("Thresholds", "Gate values change when (c) may update parameters. Hands-on values "
+                        "change the flag in (e) (FR-U5).", [html.Div(className="two", children=[
+                            html.Label(className="field", children=[
+                                html.Span(label), dcc.Input(id=tid, type="number", value=value, step=0.05)])
+                            for tid, label, value in O_THRESHOLDS])])
+    sidebar = _sidebar("o", "Run online estimation", files + [start, thresholds])
+    panels = html.Div(className="online-panels", children=[
+        _panel("b", "State estimation", "Online, 10 ms: β, v_y, yaw-rate bias (M2/M3).", 4),
+        _panel("c", "Slow parameter adaptation", "Online: excitation gate (M5), RLS Cf/m, Cr/m (M6).", 4),
+        _panel("e", "Driver", "Online: T_driver = T_sens − T_EPS − T_aligning, hands-on (M9).", 3),
+    ])
+    return html.Div(id="online", className="app", style={"display": "none"}, children=[sidebar, panels])
 
 
 def table(rows: list[dict]) -> html.Table | None:
@@ -148,7 +196,7 @@ def _group(title: str, hint: str, children: list) -> html.Section:
 
 def _panel(tab: str, title: str, subtitle: str, n_plots: int) -> html.Section:
     """Panel: heading, error line, notice, plots ``<tab>-plot-<i>``, table ``<tab>-table``."""
-    return html.Section(className="panel", children=[
+    return html.Section(id=f"panel-{tab}", className="panel", children=[
         html.Div(className="panel-head", children=html.Div([html.H2(title), html.P(subtitle)])),
         html.P(id=f"{tab}-error", className="error"),
         html.P(id=f"{tab}-notice", className="notice"),

@@ -74,3 +74,71 @@ def output_error(
     fig.update_layout(**_LOOK)
     fig.update_xaxes(title_text="Time (s)", row=len(predicted), col=1)
     return fig
+
+
+def estimate_vs_ref(t: np.ndarray, estimate: np.ndarray, ref: np.ndarray | None, title: str) -> go.Figure:
+    """Online estimate over time, with the reference dashed when there is one.
+
+    Gaps (NaN) are frames where the estimate is not valid.
+
+    Args:
+        t: Time in s.
+        estimate: Estimate, NaN where not valid.
+        ref: Reference on the same times, or None.
+        title: Plot title with unit, e.g. ``"β (°)"``.
+
+    Returns:
+        The figure.
+    """
+    fig = go.Figure(go.Scatter(x=t, y=estimate, name="Estimate", line=dict(color="#2bb3a8")))
+    if ref is not None:
+        fig.add_trace(go.Scatter(x=t, y=ref, name="Reference", line=dict(color="#dfe5eb", dash="dash")))
+    fig.update_layout(**_LOOK, title=dict(text=title, font=dict(size=13)), xaxis_title="Time (s)")
+    values = np.concatenate([estimate, ref if ref is not None else []]).astype(float)
+    values = values[np.isfinite(values)]
+    if values.size:
+        # Flat lines (e.g. no RLS update) would otherwise zoom to float noise like 2.1412251318.
+        low, high = values.min(), values.max()
+        middle, pad = (low + high) / 2, 0.05 * max(abs(low), abs(high), 1e-12)
+        if high - low < pad:
+            fig.update_yaxes(range=[middle - pad, middle + pad])
+    return fig
+
+
+def flag_strip(t: np.ndarray, flag: np.ndarray, title: str) -> go.Figure:
+    """A 0/1 flag over time (gate open, hands-on). NaN = unknown, drawn as a gap.
+
+    Args:
+        t: Time in s.
+        flag: 1, 0 or NaN per frame.
+        title: e.g. ``"Gate open"``.
+
+    Returns:
+        The figure.
+    """
+    fig = go.Figure(go.Scatter(x=t, y=flag, name=title, line=dict(color="#e0b44c", shape="hv"),
+                               fill="tozeroy"))
+    fig.update_layout(**_LOOK, title=dict(text=title + " (gap = unknown)", font=dict(size=13)),
+                      yaxis=dict(range=[-0.1, 1.1], tickvals=[0, 1]), xaxis_title="Time (s)")
+    return fig
+
+
+def overlay(t: np.ndarray, signals: dict[str, np.ndarray | None], title: str, note: str = "") -> go.Figure:
+    """Measured signals over time, one line each. Missing or all-NaN signals are skipped.
+
+    Args:
+        t: Time in s.
+        signals: Label → values, or None.
+        title: Plot title with unit.
+        note: Small text under the title, e.g. the "ECU baseline, not reference" label (FR-U10).
+
+    Returns:
+        The figure, or ``empty`` when no signal has data.
+    """
+    shown = {k: v for k, v in signals.items() if v is not None and not np.isnan(v).all()}
+    if not shown:
+        return empty(f"{title}: no data in log")
+    fig = go.Figure([go.Scatter(x=t, y=v, name=k) for k, v in shown.items()])
+    text = title + (f"<br><sup>{note}</sup>" if note else "")
+    fig.update_layout(**_LOOK, title=dict(text=text, font=dict(size=13)), xaxis_title="Time (s)")
+    return fig

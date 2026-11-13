@@ -1,6 +1,6 @@
 # UI architecture, M11
 
-A thin layer. All the work happens in M12, (a) and (d); the app only moves data and draws it.
+A thin layer. All the work happens in M12, (a), (d) and Member B's `vde/` online pipeline; the app only moves data and draws it.
 
 ## Folder layout
 
@@ -8,7 +8,8 @@ A thin layer. All the work happens in M12, (a) and (d); the app only moves data 
 script/app/
 ├── __main__.py   # python -m script.app → localhost:8050
 ├── layout.py     # the page: tabs, sidebars, panels (from ui/index.html)
-├── callbacks.py  # Run → run_a / run_d: pass data, compute nothing
+├── callbacks.py  # Run → run_a / run_d / online.run_online, tab switch
+├── online.py     # Run online: frames → vde OnlinePipeline → panels (b), (c), (e)
 ├── uploads.py    # upload → temp file → log_loader.load
 ├── figures.py    # plotly figures (pure)
 ├── tables.py     # table rows: estimate, reference, error %, status (pure)
@@ -39,6 +40,15 @@ flowchart LR
 5. `figures.py` and `tables.py` turn the result (and `Log.gt`) into plots and rows.
 6. Any `ValueError` (missing column, missing measured row, no log) becomes a red error line. Nothing else is shown.
 
+## Online flow (tabs (b), (c), (e))
+
+Sidebar O lives once, outside the tabs; selecting (b), (c) or (e) shows it with that tab's panel.
+
+1. `member_a_adapter.read_nominal` combines the measured file with the nominal set (override upload, else the `a-nominal` store from the last Run (a)).
+2. `member_a_adapter.read_ego` turns the raw ego csv into frames with original sample times.
+3. `OnlinePipeline.step` runs once per frame with Member B's experimental config, gate and hands-on thresholds from the sidebar.
+4. M12 loads the same ego/gt/truth only for references. Output packets become arrays → `figures.estimate_vs_ref` / `flag_strip` / `overlay` and `tables.metric_row` / `row`.
+
 ## Rules
 
 - **No logic in the app.** Estimation lives in the estimators, cleaning in M12.
@@ -53,3 +63,7 @@ flowchart LR
 | FR-U8 | `uploads.load_pair`, `callbacks.run_a` / `run_d` |
 | FR-U9 | `figures.output_error` |
 | FR-U12 | `callbacks.run_d` notice |
+| FR-U4 | `callbacks.start_line`, `a-nominal` store |
+| FR-U5 | Sidebar O thresholds → `online._config` |
+| FR-U10 | `figures.overlay` note on `T_driver_ecu` |
+| FR-U11 | `online._state_notice` |

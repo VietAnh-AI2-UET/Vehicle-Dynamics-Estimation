@@ -18,7 +18,7 @@ The Member B baseline runs from the command line. The UI runs locally:
 
 | What | How |
 | --- | --- |
-| UI | `python -m script.app`, then open http://localhost:8050. Tabs (a) and (d) are linked |
+| UI | `python -m script.app`, then open http://localhost:8050. All tabs are linked; (b) (c) (e) limits in `script/app/README.md` |
 | UI mock | Open `ui/index.html` in a browser. It is HTML and CSS only, with no backend or real data |
 | Presentation | Open `presentation/slideshow.html` in a browser |
 
@@ -36,8 +36,7 @@ signal/timing contracts described below before online estimation.
 
 ## Member B integration API
 
-The Dash UI currently links tabs (a) and (d); its Member B tabs still need
-callbacks using this API.
+The Dash UI links tabs (b), (c), (e) to this API through `script/app/online.py`.
 
 `vde.online_pipeline.OnlinePipeline` combines M2/M3, M5/M6, nominal parameter
 selection and the independent M9 driver-torque estimator. The runtime imports
