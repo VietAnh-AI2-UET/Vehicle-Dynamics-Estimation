@@ -107,7 +107,7 @@ With $\theta = [C_{f0},\ C_{r0},\ b_r,\ b_{ay},\ I_z]$ ($I_z$ left out when meas
 
 - $\sigma_r$ and $\sigma_{a_y}$ are the spreads of the measured signals, so both count equally.
 - $b_r$ and $b_{ay}$ absorb constant sensor biases. They go into the fit report, not the nominal set.
-- Uncertainty: $\operatorname{Cov}(\hat\theta) \approx s^2 (J^\top J)^{-1}$, with $J$ the Jacobian of the residuals and $s^2 = \lVert e \rVert^2 / (N - p)$.
+- Uncertainty: $\mathrm{Cov}(\hat\theta) \approx s^2 (J^\top J)^{-1}$, with $J$ the Jacobian of the residuals and $s^2 = \lVert e \rVert^2 / (N - p)$.
 
 What each parameter does: $C_{f0}$ and $C_{r0}$ set the steady-state $r$ and $a_y$ gain and the yaw damping. $I_z$ sets how fast $r$ responds to a steer input.
 

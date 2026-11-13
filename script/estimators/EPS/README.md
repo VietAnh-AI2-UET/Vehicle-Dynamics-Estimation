@@ -55,9 +55,9 @@ Coulomb friction with stick, where $T_{net}$ is the sum of the other torques:
 ```math
 T_f =
 \begin{cases}
--T_{fric}\, \operatorname{sign}(\dot\delta) & |\dot\delta| > \varepsilon \quad \text{(sliding)} \\
+-T_{fric}\, \mathrm{sign}(\dot\delta) & |\dot\delta| > \varepsilon \quad \text{(sliding)} \\
 -T_{net} & |\dot\delta| \le \varepsilon,\ |T_{net}| \le T_{fric} \quad \text{(stuck)} \\
--T_{fric}\, \operatorname{sign}(T_{net}) & \text{otherwise (breaking away)}
+-T_{fric}\, \mathrm{sign}(T_{net}) & \text{otherwise (breaking away)}
 \end{cases}
 ```
 
@@ -66,7 +66,7 @@ With $\theta = [J_c,\ B_c,\ k_{tb},\ T_{fric},\ \tau_d]$, let $\hat\delta_k(\the
 ```math
 \hat\theta = \arg\min_{\theta} \sum_k \left( \hat\delta_k(\theta) - \delta_k \right)^2,
 \qquad
-\operatorname{Cov}(\hat\theta) \approx s^2 (J^\top J)^{-1}
+\mathrm{Cov}(\hat\theta) \approx s^2 (J^\top J)^{-1}
 ```
 
 What each parameter does:
