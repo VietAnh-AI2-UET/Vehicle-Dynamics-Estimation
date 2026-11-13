@@ -4,7 +4,7 @@ Estimates vehicle quantities that no production sensor measures, such as sidesli
 
 ## Requirements
 
-A web browser for the UI mock and presentation. The scripts in `script/` need Python 3.10+ and the packages in `requirements.txt` (`numpy`, `pyyaml`, `scipy`).
+A web browser for the UI mock and presentation. The scripts in `script/` need Python 3.10+ and the packages in `requirements.txt` (`numpy`, `pyyaml`, `scipy`, `dash`).
 
 ## Installation
 
@@ -14,11 +14,11 @@ pip install -r requirements.txt
 
 ## How to run
 
-The Member B baseline runs from the command line. The UI and presentation
-remain browser documents:
+The Member B baseline runs from the command line. The UI runs locally:
 
 | What | How |
 | --- | --- |
+| UI | `python -m script.app`, then open http://localhost:8050. Tabs (a) and (d) are linked |
 | UI mock | Open `ui/index.html` in a browser. It is HTML and CSS only, with no backend or real data |
 | Presentation | Open `presentation/slideshow.html` in a browser |
 
@@ -28,8 +28,8 @@ The simulator supports straight and circle scenarios:
 python -m script.sim script/sim/configs/circle.yaml
 ```
 
-It writes its files to `data/sim/<scenario>/`. EPS identification and the
-general M12 log loader still contain unimplemented functions.
+It writes its files to `data/sim/<scenario>/`. Upload those files in the UI,
+or clean them first with `python -m script.log_loader --ego … --gt …`.
 
 ## Member B baseline
 
@@ -144,3 +144,7 @@ report skips separately from passing checks.
 | [script/log_loader/ARCHITECTURE.md](script/log_loader/ARCHITECTURE.md) | Log loader layout and data flow |
 | [script/log_loader/FUNCTIONS.md](script/log_loader/FUNCTIONS.md) | Every log loader function, by file |
 | [script/log_loader/FILE-FORMATS.md](script/log_loader/FILE-FORMATS.md) | Raw input and cleaned output files |
+| [script/app/README.md](script/app/README.md) | How to run the UI (M11) |
+| [script/app/ARCHITECTURE.md](script/app/ARCHITECTURE.md) | UI layout and data flow |
+| [script/app/FUNCTIONS.md](script/app/FUNCTIONS.md) | Every UI function, by file |
+| [script/app/FILE-FORMATS.md](script/app/FILE-FORMATS.md) | What each upload is and where it goes |
