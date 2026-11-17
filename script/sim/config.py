@@ -11,7 +11,18 @@ from pathlib import Path
 import yaml
 
 # Scenario types this simulator can drive.
-SCENARIO_TYPES: tuple[str, ...] = ("straight", "circle")
+SCENARIO_TYPES: tuple[str, ...] = ("straight", "circle", "step_steer", "sine_sweep")
+
+# Extra scenario keys each type needs, on top of type and the speeds.
+SCENARIO_KEYS: dict[str, tuple[str, ...]] = {
+    "straight": (),
+    "circle": ("radius_m",),
+    "step_steer": ("ay_target", "t_start", "rate_degs", "hold_s"),
+    "sine_sweep": ("ay_target", "t_start", "f_start_hz", "f_end_hz"),
+}
+
+# Open-loop ISO 7401 scenarios: steering is a function of time only.
+OPEN_LOOP_TYPES: tuple[str, ...] = ("step_steer", "sine_sweep")
 
 # Keys of sensors.noise_std in the yaml, in the yaml units.
 NOISE_KEYS: tuple[str, ...] = ("yaw_rate_degs", "ay", "ax", "speed_kmh", "swa_deg")
@@ -22,12 +33,20 @@ class ScenarioSettings:
     """How the car is driven.
 
     Attributes:
-        type: Scenario name, ``"straight"`` or ``"circle"`` in Week 1.
-        radius_m: Circle radius in m. Unused for ``straight``.
+        type: Scenario name, one of ``SCENARIO_TYPES``.
+        radius_m: Circle radius in m. ``circle`` only.
         v_start_kmh: Speed at the start of the ramp in km/h.
         v_end_kmh: Speed at the end of the run in km/h.
         standstill_s: Seconds held at standstill before the ramp starts
             (optional, default 0), so bias removal has data to work with.
+        ay_target: Steady-state lateral acceleration the steering amplitude
+            is sized for, in m/s². ``step_steer`` and ``sine_sweep`` only.
+        t_start: Time the step or the sweep starts in s. Straight driving
+            before it. ``step_steer`` and ``sine_sweep`` only.
+        rate_degs: Steering wheel rate of the step ramp in deg/s. ``step_steer`` only.
+        hold_s: Seconds the step is held before steering back to 0. ``step_steer`` only.
+        f_start_hz: Sweep start frequency in Hz. ``sine_sweep`` only.
+        f_end_hz: Sweep end frequency in Hz, reached at ``duration_s``. ``sine_sweep`` only.
     """
 
     type: str
@@ -35,6 +54,12 @@ class ScenarioSettings:
     v_start_kmh: float
     v_end_kmh: float
     standstill_s: float = 0.0
+    ay_target: float = 0.0
+    t_start: float = 0.0
+    rate_degs: float = 0.0
+    hold_s: float = 0.0
+    f_start_hz: float = 0.0
+    f_end_hz: float = 0.0
 
 
 @dataclass
@@ -190,7 +215,8 @@ def load_config(path: Path) -> SimConfig:
 
     Raises:
         ValueError: If a required field is missing, the scenario type is
-            unknown, or an optional output not modelled yet is switched on.
+            unknown, an open-loop scenario has zero speed or starts after the
+            end of the run, or an optional output not modelled yet is switched on.
     """
     path = Path(path)
     with path.open() as f:
@@ -203,8 +229,7 @@ def load_config(path: Path) -> SimConfig:
     _require(scenario, ["type", "v_start_kmh", "v_end_kmh"], f"{path} (scenario)")
     if scenario["type"] not in SCENARIO_TYPES:
         raise ValueError(f"{path}: unknown scenario type {scenario['type']!r}, expected one of {SCENARIO_TYPES}")
-    if scenario["type"] == "circle":
-        _require(scenario, ["radius_m"], f"{path} (scenario)")
+    _require(scenario, list(SCENARIO_KEYS[scenario["type"]]), f"{path} (scenario)")
 
     sensors = data["sensors"] or {}
     _require(sensors, ["noise_std", "road_slope_error_pct"], f"{path} (sensors)")
@@ -215,24 +240,65 @@ def load_config(path: Path) -> SimConfig:
     if requested:
         raise ValueError(f"{path}: outputs {', '.join(requested)} are not modelled yet; set them to false")
 
+    settings = ScenarioSettings(
+        type=scenario["type"],
+        v_start_kmh=float(scenario["v_start_kmh"]),
+        v_end_kmh=float(scenario["v_end_kmh"]),
+        **{k: float(scenario.get(k, 0.0)) for k in _OPTIONAL_SCENARIO_KEYS},
+    )
+    if settings.type in OPEN_LOOP_TYPES:
+        _check_open_loop(settings, float(data["duration_s"]), str(path))
+
     return SimConfig(
         name=path.stem,
         seed=int(data["seed"]),
         dt=float(data["dt"]),
         duration_s=float(data["duration_s"]),
-        scenario=ScenarioSettings(
-            type=scenario["type"],
-            radius_m=float(scenario.get("radius_m", 0.0)),
-            v_start_kmh=float(scenario["v_start_kmh"]),
-            v_end_kmh=float(scenario["v_end_kmh"]),
-            standstill_s=float(scenario.get("standstill_s", 0.0)),
-        ),
+        scenario=settings,
         sensors=SensorSettings(
             noise_std={k: float(sensors["noise_std"][k]) for k in NOISE_KEYS},
             road_slope_error_pct=float(sensors["road_slope_error_pct"]),
         ),
         outputs=outputs,
     )
+
+
+# ScenarioSettings fields read with a default of 0 when absent from the yaml.
+_OPTIONAL_SCENARIO_KEYS: tuple[str, ...] = (
+    "radius_m",
+    "standstill_s",
+    "ay_target",
+    "t_start",
+    "rate_degs",
+    "hold_s",
+    "f_start_hz",
+    "f_end_hz",
+)
+
+
+def _check_open_loop(sc: ScenarioSettings, duration_s: float, source: str) -> None:
+    """Checks the settings of a step-steer or sine-sweep scenario.
+
+    The steering amplitude is sized from the speed, so the car must be moving
+    from ``t_start`` on, and the manoeuvre must start before the run ends.
+
+    Args:
+        sc: Scenario settings.
+        duration_s: Run length in s.
+        source: File name, used in the error message.
+
+    Raises:
+        ValueError: On a zero speed, a ``t_start`` outside the run, a
+            non-positive rate or frequency, or an ``f_end_hz`` below ``f_start_hz``.
+    """
+    if sc.v_start_kmh <= 0 or sc.v_end_kmh <= 0:
+        raise ValueError(f"{source}: {sc.type} needs v_start_kmh and v_end_kmh > 0")
+    if not sc.standstill_s <= sc.t_start < duration_s:
+        raise ValueError(f"{source}: {sc.type} needs standstill_s <= t_start < duration_s")
+    if sc.type == "step_steer" and sc.rate_degs <= 0:
+        raise ValueError(f"{source}: step_steer needs rate_degs > 0")
+    if sc.type == "sine_sweep" and not 0 < sc.f_start_hz <= sc.f_end_hz:
+        raise ValueError(f"{source}: sine_sweep needs 0 < f_start_hz <= f_end_hz")
 
 
 def load_vehicle(path: Path) -> Vehicle:

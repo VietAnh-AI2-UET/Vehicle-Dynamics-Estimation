@@ -8,6 +8,15 @@ Generates synthetic test-vehicle logs for the Vehicle Dynamics Estimation protot
 python -m script.sim script/sim/configs/circle.yaml
 ```
 
+Scenarios in `configs/`:
+
+| Config | Test | Driving input |
+|---|---|---|
+| `straight.yaml` | Straight line | Zero steering, standstill then speed ramp |
+| `circle.yaml` | ISO 4138 constant radius | Path controller holds 100 m, speed ramps 20 → 80 km/h |
+| `step_steer.yaml` | ISO 7401 step-steer | 80 km/h, 400 °/s ramp to the angle for 4 m/s², hold 4 s, back to 0 |
+| `sine_sweep.yaml` | ISO 7401 sine sweep | 80 km/h, linear chirp 0.2 → 2 Hz over 40 s, amplitude for 4 m/s² |
+
 Files are written to `data/sim/circle/`:
 
 ```
@@ -33,7 +42,7 @@ Same config and seed always give identical files.
 
 3. Change the vehicle in `configs/vehicle-true.csv` only if you want a different car.
 
-Start each scenario with a few seconds at standstill, so bias removal has data to work with.
+Start each closed-loop scenario (`straight`, `circle`) with a few seconds at standstill, so bias removal has data to work with. Step-steer and sine sweep run at constant speed from t = 0 (ISO 7401) and start with `t_start` seconds of straight driving instead.
 
 ## ego, gt and sim-truth
 

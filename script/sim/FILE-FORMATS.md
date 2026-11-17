@@ -34,7 +34,7 @@ dt: 0.01                       # 10 ms step
 duration_s: 60
 
 scenario:
-  type: circle                 # straight | circle (Week 1); others in Week 2
+  type: circle                 # straight | circle | step_steer | sine_sweep
   radius_m: 100                # ISO 4138 constant radius; a simple path controller steers to hold it
   v_start_kmh: 20
   v_end_kmh: 80                # speed ramps up slowly (quasi steady state)
@@ -52,6 +52,43 @@ sensors:                       # noise only; biases are in circle-disturbance.cs
 outputs:
   camera_c0c1: false           # FR-S7: write only when true (not modelled yet: true is an error)
   T_req: false
+```
+
+Scenario keys by type. Every type needs `type`, `v_start_kmh`, `v_end_kmh`; `standstill_s` is optional (default 0).
+
+| Type | Extra keys | Driving input |
+|---|---|---|
+| `straight` | – | Zero steering; speed 0 for `standstill_s`, then a linear ramp |
+| `circle` | `radius_m` | ISO 4138: path controller holds the radius, speed ramps |
+| `step_steer` | `ay_target`, `t_start`, `rate_degs`, `hold_s` | ISO 7401 step: 0 until `t_start`, ramp at `rate_degs` to the amplitude, hold `hold_s`, ramp back to 0 |
+| `sine_sweep` | `ay_target`, `t_start`, `f_start_hz`, `f_end_hz` | ISO 7401 sweep: linear chirp from `f_start_hz` at `t_start` to `f_end_hz` at `duration_s`, amplitude fades in over the first cycle |
+
+`step_steer` and `sine_sweep` are open loop: the steering depends on time only. Set `v_start_kmh` = `v_end_kmh` (> 0) for constant speed. The amplitude is the steering wheel angle that gives `ay_target` in steady state on the linear bicycle model:
+
+$$\delta_{sw} = i_s \, \frac{a_{y,\mathrm{target}} \, (L + K_{us} v^2)}{v^2}$$
+
+The Pacejka curve makes the real steady-state `a_y` a little lower (about 3 % at 4 m/s²), and in the sweep the `a_y` peaks drop as frequency rises.
+
+```yaml
+scenario:                      # step_steer.yaml
+  type: step_steer
+  v_start_kmh: 80
+  v_end_kmh: 80
+  ay_target: 4.0               # m/s²
+  t_start: 2.0                 # s of straight driving first
+  rate_degs: 400               # ISO 7401: 200–500 deg/s
+  hold_s: 4.0
+```
+
+```yaml
+scenario:                      # sine_sweep.yaml
+  type: sine_sweep
+  v_start_kmh: 80
+  v_end_kmh: 80
+  ay_target: 4.0
+  t_start: 2.0
+  f_start_hz: 0.2
+  f_end_hz: 2.0                # reached at duration_s
 ```
 
 ### vehicle-true.csv
