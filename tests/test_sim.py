@@ -8,6 +8,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from script.estimators.EPS.inputs import from_table as eps_log
+from script.estimators.EPS.run import identify as identify_eps
 from script.estimators.nominal.inputs import from_table, load_measured
 from script.estimators.nominal.transient import fit_transient
 from script.log_loader.run import load as load_log
@@ -42,7 +44,7 @@ def outputs(tmp_path_factory) -> Path:
     return out
 
 
-SCENARIOS = ("circle", "straight", "step_steer", "sine_sweep")
+SCENARIOS = ("circle", "straight", "step_steer", "sine_sweep", "slow_ramp")
 
 
 @pytest.mark.parametrize("name", SCENARIOS)
@@ -126,6 +128,41 @@ def test_transient_fit_recovers_stiffness_from_iso7401_logs(outputs):
     assert result.offsets["b_r"] == pytest.approx(math.radians(0.3), abs=2e-4)
 
 
+def test_slow_ramp_is_a_triangle(outputs):
+    """0 → +90 → −90 → 0 deg at 5 deg/s from t = 2 s."""
+    gt = _read(outputs / "slow_ramp" / "slow_ramp-gt.csv")
+    angle = lambda t: np.interp(t, gt["t"], gt["Steering robot angle"])
+    assert angle(1.0) == 0.0
+    assert angle(2.0 + 18.0) == pytest.approx(90.0, abs=0.5)
+    assert angle(2.0 + 54.0) == pytest.approx(-90.0, abs=0.5)
+    assert angle(2.0 + 36.0) == pytest.approx(0.0, abs=0.5)
+    assert np.max(np.abs(gt["Steering robot speed"])) == pytest.approx(5.0, abs=0.5)
+
+
+def test_eps_torque_is_hands_off_column_torque(outputs):
+    """Hands off: torsion bar torque ≈ 0; while the step is held, T_EPS ≈ k_tb · δ."""
+    ego = _read(outputs / "step_steer" / "step_steer-ego.csv")
+    t = ego["t"]
+    held = (t > 5.0) & (t < 6.0)
+    assert abs(np.mean(ego["Steering torque"])) < 0.01
+    k_tb = 2.5
+    expected = k_tb * np.radians(np.mean(ego["Steering wheel angle"][held]))
+    assert np.mean(ego["Steering motor torque"][held]) == pytest.approx(expected, rel=0.02)
+
+
+def test_eps_fit_recovers_column_from_step_sweep_ramp(outputs):
+    """End to end: sim ego → log_loader → tab (d) fit gives J_c, B_c, k_tb, T_fric within 10 % (AC-08)."""
+    names = {"step": "step_steer", "sweep": "sine_sweep", "ramp": "slow_ramp"}
+    logs = {k: eps_log(load_log(outputs / n / f"{n}-ego.csv").ego, k) for k, n in names.items()}
+    p = identify_eps(**logs).column.params
+    with (outputs / "slow_ramp" / "vehicle-reference.csv").open() as f:
+        ref = {r["parameter"]: float(r["value"]) for r in csv.DictReader(f)}
+    for name in ("J_c", "B_c", "k_tb", "T_fric"):
+        assert getattr(p, name) == pytest.approx(ref[name], rel=0.10), name
+    # The 50 Hz hold on Steering motor torque pulls the fitted delay about 7 ms low.
+    assert p.tau_d == pytest.approx(ref["tau_d"], abs=0.01)
+
+
 def test_ego_has_bias_and_gravity_leak(outputs):
     """Straight: bank 2°, grade 3 % from t = 30 s; biases from t = 0."""
     ego = _read(outputs / "straight" / "straight-ego.csv")
@@ -157,7 +194,9 @@ def test_measured_and_reference_split(outputs):
     with (outputs / "circle" / "vehicle-measured.csv").open() as f:
         assert [r["parameter"] for r in csv.DictReader(f)] == ["m", "lf", "lr", "steering_ratio"]
     with (outputs / "circle" / "vehicle-reference.csv").open() as f:
-        assert [r["parameter"] for r in csv.DictReader(f)] == ["Cf0", "Cr0", "Iz", "K_us"]
+        assert [r["parameter"] for r in csv.DictReader(f)] == [
+            "Cf0", "Cr0", "Iz", "K_us", "J_c", "B_c", "k_tb", "T_fric", "tau_d"
+        ]
 
 
 def test_conditions_hold_between_change_points():
@@ -189,6 +228,8 @@ def test_missing_yaml_field_names_it(tmp_path):
         ("step_steer", "v_start_kmh: 80", "v_start_kmh: 0", "v_start_kmh"),
         ("sine_sweep", "t_start: 2.0", "t_start: 50.0", "t_start"),
         ("sine_sweep", "f_end_hz: 2.0", "f_end_hz: 0.1", "f_start_hz"),
+        ("slow_ramp", "  amplitude_deg: 90", "", "amplitude_deg"),
+        ("slow_ramp", "rate_degs: 5 ", "rate_degs: 0 ", "rate_degs"),
     ],
 )
 def test_open_loop_yaml_errors(tmp_path, name, old, new, match):

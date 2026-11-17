@@ -19,6 +19,7 @@ sensors:
     ax: 0.05
     speed_kmh: 0.1
     swa_deg: 0.1
+    torque_Nm: 0.02             # steering torque sensors, Nm
   road_slope_error_pct: 0.5
 
 outputs:

@@ -17,6 +17,7 @@ sensors:                       # noise only; biases are in circle-disturbance.cs
     ax: 0.05                   # m/s²
     speed_kmh: 0.1
     swa_deg: 0.1
+    torque_Nm: 0.02             # steering torque sensors, Nm
   road_slope_error_pct: 0.5    # ECU road slope estimate error (std)
 
 outputs:

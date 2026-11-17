@@ -10,6 +10,7 @@ Order: noise-free base signals → noise → signals derived from the noisy ones
 
 import numpy as np
 
+from . import eps
 from .config import SimConfig, Vehicle
 from .disturbance import Conditions
 from .vehicle import G, State
@@ -51,7 +52,7 @@ def make_ego(
     ego = {
         **_wheel_signals(states, vehicle, dt),
         **_imu_signals(states, conditions, dt),
-        **_chassis_signals(states, conditions, dt),
+        **_chassis_signals(states, conditions, vehicle, dt),
     }
     ego = _add_noise(ego, config, rng)
     ego.update(_derived_signals(ego, vehicle, dt))
@@ -110,27 +111,32 @@ def _imu_signals(states: list[State], conditions: list[Conditions], dt: float) -
     }
 
 
-def _chassis_signals(states: list[State], conditions: list[Conditions], dt: float) -> dict[str, np.ndarray]:
+def _chassis_signals(
+    states: list[State], conditions: list[Conditions], vehicle: Vehicle, dt: float
+) -> dict[str, np.ndarray]:
     """Road slope, steering, pedals, motor torque and brake signals.
+
+    Hands-off EPS: the driver torques are 0 and the EPS motor makes all the
+    column torque (``eps.motor_torque``). Brakes are 0.
 
     Args:
         states: True state at every step.
         conditions: Conditions at every step.
+        vehicle: True vehicle (column parameters).
         dt: Step in s.
 
     Returns:
-        Ego columns #27–42. Steering torques are NaN in Week 1, brakes are 0.
+        Ego columns #27–42.
     """
     swa = _array(states, "delta_sw")
     zeros = np.zeros_like(swa)
-    nans = np.full_like(swa, np.nan)
     return {
         "road_slope": np.tan(_array(conditions, "grade")),
         "swa": swa,
         "swa_speed": _derivative(swa, dt),
-        "steer_torque": nans,
-        "driver_steer_torque": nans.copy(),
-        "steer_motor_torque": nans.copy(),
+        "steer_torque": zeros.copy(),
+        "driver_steer_torque": zeros.copy(),
+        "steer_motor_torque": eps.motor_torque(swa, vehicle, dt),
         "accel_pedal": _array(states, "accel_pedal"),
         "brake_pedal": zeros,
         "brake_travel": zeros.copy(),
@@ -181,6 +187,8 @@ def _add_noise(signals: dict[str, np.ndarray], config: SimConfig, rng: np.random
         "ay_raw": std["ay"],
         "r_raw": np.radians(std["yaw_rate_degs"]),
         "swa": np.radians(std["swa_deg"]),
+        "steer_torque": std["torque_Nm"],
+        "steer_motor_torque": std["torque_Nm"],
         "road_slope": config.sensors.road_slope_error_pct / 100.0,
     }
     out = dict(signals)

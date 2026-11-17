@@ -1,7 +1,8 @@
 """Driver input at time t: steering wheel angle and target speed.
 
-``straight`` and ``circle`` (ISO 4138) use the current state; ``step_steer``
-and ``sine_sweep`` (ISO 7401) are open loop and depend on time only.
+``straight`` and ``circle`` (ISO 4138) use the current state; ``step_steer``,
+``sine_sweep`` (ISO 7401) and ``slow_ramp`` (EPS) are open loop and depend
+on time only.
 """
 
 import math
@@ -53,6 +54,8 @@ def driver_input(config: SimConfig, vehicle: Vehicle, state: State) -> DriverInp
         return _step_steer(config, vehicle, state)
     if kind == "sine_sweep":
         return _sine_sweep(config, vehicle, state)
+    if kind == "slow_ramp":
+        return _slow_ramp(config, state)
     raise ValueError(f"unknown scenario type {kind!r}")
 
 
@@ -153,6 +156,26 @@ def _sine_sweep(config: SimConfig, vehicle: Vehicle, state: State) -> DriverInpu
     fade = min(tau * f0, 1.0)
     amplitude = _steady_state_swa(vehicle, v, sc.ay_target)
     return DriverInput(delta_sw_cmd=fade * amplitude * math.sin(phase), v_target=v)
+
+
+def _slow_ramp(config: SimConfig, state: State) -> DriverInput:
+    """EPS slow ramp: a triangle in steering wheel angle, 0 → +A → −A → 0, repeated.
+
+    Slow enough that inertia and damping hardly matter, so the torque
+    mostly shows stiffness and friction. Open loop: time only.
+
+    Args:
+        config: Scenario config.
+        state: Current true state (holds ``t``).
+
+    Returns:
+        Steering command and target speed.
+    """
+    sc = config.scenario
+    A = math.radians(sc.amplitude_deg)
+    s = max(state.t - sc.t_start, 0.0) * math.radians(sc.rate_degs) % (4 * A)  # angle travelled in this cycle
+    delta = s if s < A else 2 * A - s if s < 3 * A else s - 4 * A
+    return DriverInput(delta_sw_cmd=delta, v_target=_target_speed(config, state.t))
 
 
 def _steady_state_swa(vehicle: Vehicle, v: float, ay: float) -> float:

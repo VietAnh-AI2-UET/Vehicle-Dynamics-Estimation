@@ -203,10 +203,17 @@ def split_vehicle(vehicle: Vehicle) -> tuple[dict[str, float], dict[str, float]]
 
     Returns:
         ``(measured, reference)``: ``m``, ``lf``, ``lr``, ``steering_ratio``
-        and ``Cf0``, ``Cr0``, ``Iz``, ``K_us``.
+        and ``Cf0``, ``Cr0``, ``Iz``, ``K_us``, ``J_c``, ``B_c``, ``k_tb``,
+        ``T_fric``, ``tau_d``.
     """
     measured = {"m": vehicle.m, "lf": vehicle.lf, "lr": vehicle.lr, "steering_ratio": vehicle.steering_ratio}
-    reference = {"Cf0": vehicle.Cf, "Cr0": vehicle.Cr, "Iz": vehicle.Iz, "K_us": understeer_gradient(vehicle)}
+    reference = {
+        "Cf0": vehicle.Cf,
+        "Cr0": vehicle.Cr,
+        "Iz": vehicle.Iz,
+        "K_us": understeer_gradient(vehicle),
+        **{name: getattr(vehicle, name) for name in ("J_c", "B_c", "k_tb", "T_fric", "tau_d")},
+    }
     return measured, reference
 
 

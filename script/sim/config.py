@@ -11,7 +11,7 @@ from pathlib import Path
 import yaml
 
 # Scenario types this simulator can drive.
-SCENARIO_TYPES: tuple[str, ...] = ("straight", "circle", "step_steer", "sine_sweep")
+SCENARIO_TYPES: tuple[str, ...] = ("straight", "circle", "step_steer", "sine_sweep", "slow_ramp")
 
 # Extra scenario keys each type needs, on top of type and the speeds.
 SCENARIO_KEYS: dict[str, tuple[str, ...]] = {
@@ -19,13 +19,14 @@ SCENARIO_KEYS: dict[str, tuple[str, ...]] = {
     "circle": ("radius_m",),
     "step_steer": ("ay_target", "t_start", "rate_degs", "hold_s"),
     "sine_sweep": ("ay_target", "t_start", "f_start_hz", "f_end_hz"),
+    "slow_ramp": ("amplitude_deg", "rate_degs", "t_start"),
 }
 
-# Open-loop ISO 7401 scenarios: steering is a function of time only.
-OPEN_LOOP_TYPES: tuple[str, ...] = ("step_steer", "sine_sweep")
+# Open-loop scenarios: steering is a function of time only.
+OPEN_LOOP_TYPES: tuple[str, ...] = ("step_steer", "sine_sweep", "slow_ramp")
 
 # Keys of sensors.noise_std in the yaml, in the yaml units.
-NOISE_KEYS: tuple[str, ...] = ("yaw_rate_degs", "ay", "ax", "speed_kmh", "swa_deg")
+NOISE_KEYS: tuple[str, ...] = ("yaw_rate_degs", "ay", "ax", "speed_kmh", "swa_deg", "torque_Nm")
 
 
 @dataclass
@@ -43,10 +44,11 @@ class ScenarioSettings:
             is sized for, in m/s². ``step_steer`` and ``sine_sweep`` only.
         t_start: Time the step or the sweep starts in s. Straight driving
             before it. ``step_steer`` and ``sine_sweep`` only.
-        rate_degs: Steering wheel rate of the step ramp in deg/s. ``step_steer`` only.
+        rate_degs: Steering wheel rate of the ramps in deg/s. ``step_steer`` and ``slow_ramp`` only.
         hold_s: Seconds the step is held before steering back to 0. ``step_steer`` only.
         f_start_hz: Sweep start frequency in Hz. ``sine_sweep`` only.
         f_end_hz: Sweep end frequency in Hz, reached at ``duration_s``. ``sine_sweep`` only.
+        amplitude_deg: Steering wheel amplitude of the triangle in deg. ``slow_ramp`` only.
     """
 
     type: str
@@ -60,6 +62,7 @@ class ScenarioSettings:
     hold_s: float = 0.0
     f_start_hz: float = 0.0
     f_end_hz: float = 0.0
+    amplitude_deg: float = 0.0
 
 
 @dataclass
@@ -68,7 +71,7 @@ class SensorSettings:
 
     Attributes:
         noise_std: Noise standard deviation per signal, in the yaml units
-            (keys ``yaw_rate_degs``, ``ay``, ``ax``, ``speed_kmh``, ``swa_deg``).
+            (keys ``yaw_rate_degs``, ``ay``, ``ax``, ``speed_kmh``, ``swa_deg``, ``torque_Nm``).
         road_slope_error_pct: Noise std of the ECU road slope estimate in %.
     """
 
@@ -137,6 +140,11 @@ class Vehicle:
         track: Track width in m.
         wheel_radius: Wheel radius in m.
         gear_ratio: Front motor to wheel gear ratio.
+        J_c: Steering column inertia in kg·m².
+        B_c: Steering column damping in Nm·s/rad.
+        k_tb: Steering column stiffness (torsion bar stand-in) in Nm/rad.
+        T_fric: Steering column Coulomb friction in Nm.
+        tau_d: EPS motor torque delay in s.
     """
 
     m: float
@@ -154,6 +162,11 @@ class Vehicle:
     track: float
     wheel_radius: float
     gear_ratio: float
+    J_c: float
+    B_c: float
+    k_tb: float
+    T_fric: float
+    tau_d: float
 
 
 @dataclass
@@ -273,14 +286,15 @@ _OPTIONAL_SCENARIO_KEYS: tuple[str, ...] = (
     "hold_s",
     "f_start_hz",
     "f_end_hz",
+    "amplitude_deg",
 )
 
 
 def _check_open_loop(sc: ScenarioSettings, duration_s: float, source: str) -> None:
-    """Checks the settings of a step-steer or sine-sweep scenario.
+    """Checks the settings of a step-steer, sine-sweep or slow-ramp scenario.
 
-    The steering amplitude is sized from the speed, so the car must be moving
-    from ``t_start`` on, and the manoeuvre must start before the run ends.
+    The car must be moving from ``t_start`` on (the ISO 7401 amplitude is
+    sized from the speed), and the manoeuvre must start before the run ends.
 
     Args:
         sc: Scenario settings.
@@ -289,14 +303,16 @@ def _check_open_loop(sc: ScenarioSettings, duration_s: float, source: str) -> No
 
     Raises:
         ValueError: On a zero speed, a ``t_start`` outside the run, a
-            non-positive rate or frequency, or an ``f_end_hz`` below ``f_start_hz``.
+            non-positive rate, amplitude or frequency, or an ``f_end_hz`` below ``f_start_hz``.
     """
     if sc.v_start_kmh <= 0 or sc.v_end_kmh <= 0:
         raise ValueError(f"{source}: {sc.type} needs v_start_kmh and v_end_kmh > 0")
     if not sc.standstill_s <= sc.t_start < duration_s:
         raise ValueError(f"{source}: {sc.type} needs standstill_s <= t_start < duration_s")
-    if sc.type == "step_steer" and sc.rate_degs <= 0:
-        raise ValueError(f"{source}: step_steer needs rate_degs > 0")
+    if sc.type in ("step_steer", "slow_ramp") and sc.rate_degs <= 0:
+        raise ValueError(f"{source}: {sc.type} needs rate_degs > 0")
+    if sc.type == "slow_ramp" and sc.amplitude_deg <= 0:
+        raise ValueError(f"{source}: slow_ramp needs amplitude_deg > 0")
     if sc.type == "sine_sweep" and not 0 < sc.f_start_hz <= sc.f_end_hz:
         raise ValueError(f"{source}: sine_sweep needs 0 < f_start_hz <= f_end_hz")
 
