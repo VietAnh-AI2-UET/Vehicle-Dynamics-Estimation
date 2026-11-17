@@ -31,8 +31,6 @@ fit-report.csv            residual and uncertainty per estimated parameter, FR-A
 | Step-steer and/or sine sweep | `Cf0`, `Cr0`, and `Iz` if not measured |
 | All three | All of the above. `K_us` from the circle is cross-checked against `m / L · (lr / Cf0 − lf / Cr0)` |
 
-Week 1 simulator only makes `circle`, so only `K_us` can be checked until step-steer and sine sweep arrive in Week 2.
-
 ## Measured parameters file
 
 ```
