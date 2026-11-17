@@ -62,8 +62,8 @@ The steering robot adds a first-order lag ($\tau_s$ = 0.05 s) between $\delta_{s
 
 ## Make a new scenario
 You need 3 file:
-- config/<scenario>.YAML
-- config/<scenario>-disturbance.csv
-- config/vehicle-true.csv
+- `script/sim/configs/<scenario>.YAML`
+- `script/sim/configs/<scenario>-disturbance.csv`
+- `script/sim/configs/vehicle-true.csv`
 
 See `ARCHITECTURE.md` for the module layout and data flow.
