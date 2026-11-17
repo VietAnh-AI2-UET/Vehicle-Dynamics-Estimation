@@ -4,7 +4,7 @@ dt: 0.01                       # 10 ms step
 duration_s: 60
 
 scenario:
-  type: circle                 # straight | circle (Week 1)
+  type: circle                 # straight | circle | step_steer | sine_sweep
   radius_m: 100                # a simple path controller steers to hold it
   v_start_kmh: 20
   v_end_kmh: 80                # speed ramps up slowly (quasi steady state)

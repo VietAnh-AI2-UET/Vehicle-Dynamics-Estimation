@@ -23,6 +23,7 @@ __main__.main
 | Constant | File | Meaning |
 |---|---|---|
 | `SCENARIO_TYPES`, `NOISE_KEYS` | `config.py` | Accepted scenario types; required `sensors.noise_std` keys |
+| `SCENARIO_KEYS`, `OPEN_LOOP_TYPES` | `config.py` | Extra `scenario` keys each type needs; the open-loop ISO 7401 types |
 | `V_LOW` | `vehicle.py` | Below this speed (m/s) lateral motion is kinematic, no tyre slip |
 | `STEER_ROBOT_TAU` | `vehicle.py` | Steering robot lag from command to angle (s) |
 | `SPEED_GAIN`, `MAX_MOTOR_TORQUE` | `vehicle.py` | Speed controller gain (1/s) and torque limit (Nm) |
@@ -34,7 +35,7 @@ __main__.main
 
 | Class | File | What it holds |
 |---|---|---|
-| `ScenarioSettings` | `config.py` | Driving input: scenario type, radius, start and end speed, optional `standstill_s` |
+| `ScenarioSettings` | `config.py` | Driving input: scenario type, start and end speed, optional `standstill_s`, plus per-type keys (`radius_m`; `ay_target`, `t_start`, `rate_degs`, `hold_s`; `f_start_hz`, `f_end_hz`) |
 | `SensorSettings` | `config.py` | Noise std per signal, road slope estimate error |
 | `OutputSettings` | `config.py` | Optional outputs `camera_c0c1`, `T_req` |
 | `SimConfig` | `config.py` | Everything in `<scenario>.yaml`: name, seed, dt, duration + the 3 settings above |
@@ -68,6 +69,7 @@ __main__.main
 | `load_config(path)` | Reads `<scenario>.yaml` into a `SimConfig` |
 | `load_vehicle(path)` | Reads `vehicle-true.csv` into a `Vehicle` |
 | `load_disturbance(path)` | Reads `<scenario>-disturbance.csv` into change points sorted by `t` |
+| `_check_open_loop(sc, duration_s, source)` | Step-steer / sine sweep: speed > 0, `standstill_s <= t_start < duration_s`, `rate_degs > 0`, `0 < f_start_hz <= f_end_hz` |
 | `_require(data, keys, source)` | Raises one error that lists every missing field |
 
 ### `disturbance.py`
@@ -84,6 +86,9 @@ __main__.main
 | `driver_input(config, vehicle, state)` | Picks the scenario from `config.scenario.type` and returns the driver input |
 | `_straight(config, state)` | Zero steering, ramped speed |
 | `_circle(config, vehicle, state)` | Path controller that steers to hold the radius, ramped speed |
+| `_step_steer(config, vehicle, state)` | ISO 7401 step: 0 until `t_start`, ramp at `rate_degs`, hold `hold_s`, ramp back to 0. Time only |
+| `_sine_sweep(config, vehicle, state)` | ISO 7401 sweep: linear chirp `f_start_hz` → `f_end_hz` from `t_start` to `duration_s`, fades in over the first cycle. Time only |
+| `_steady_state_swa(vehicle, v, ay)` | Steering wheel angle for steady-state `ay`: `i_s · (L + K_us·v²) · a_y / v²` |
 | `_target_speed(config, t)` | 0 for `standstill_s`, then a linear ramp from `v_start_kmh` to `v_end_kmh`, in m/s |
 
 ### `tyre.py`

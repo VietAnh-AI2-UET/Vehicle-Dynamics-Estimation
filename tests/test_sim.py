@@ -8,6 +8,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from script.estimators.nominal.inputs import from_table, load_measured
+from script.estimators.nominal.transient import fit_transient
+from script.log_loader.run import load as load_log
 from script.sim import __main__ as cli
 from script.sim.config import load_config, load_disturbance, load_vehicle
 from script.sim.disturbance import conditions_at
@@ -34,12 +37,15 @@ def _read(path: Path) -> dict[str, np.ndarray]:
 @pytest.fixture(scope="module")
 def outputs(tmp_path_factory) -> Path:
     out = tmp_path_factory.mktemp("sim")
-    for name in ("circle", "straight"):
+    for name in SCENARIOS:
         run(CONFIGS / f"{name}.yaml", out)
     return out
 
 
-@pytest.mark.parametrize("name", ["circle", "straight"])
+SCENARIOS = ("circle", "straight", "step_steer", "sine_sweep")
+
+
+@pytest.mark.parametrize("name", SCENARIOS)
 def test_columns_match_signal_list(outputs, name):
     """FR-S4, FR-S7: real names, in order; ego 42, gt 19 ego-related signals."""
     ego = _read(outputs / name / f"{name}-ego.csv")
@@ -77,6 +83,47 @@ def test_circle_low_g_understeer_matches_reference(outputs):
     slope = np.polyfit(ay[mask], delta[mask], 1)[0]
     reference = {row["parameter"]: float(row["value"]) for row in csv.DictReader((outputs / "circle" / "vehicle-reference.csv").open())}
     assert slope == pytest.approx(reference["K_us"], rel=0.03)
+
+
+def test_step_steer_rise_time_and_steady_state(outputs):
+    """ISO 7401: 10–90 % steering rise ≤ 0.15 s; a_y settles near ay_target (4 m/s²)."""
+    gt = _read(outputs / "step_steer" / "step_steer-gt.csv")
+    t, swa, ay = gt["t"], gt["Steering robot angle"], gt["Ego lateral acceleration"]
+    assert np.all(swa[t < 2.0] == 0)
+    held = (t > 5.0) & (t < 6.0)
+    amplitude = np.mean(swa[held])
+    rise = t[np.argmax(swa > 0.9 * amplitude)] - t[np.argmax(swa > 0.1 * amplitude)]
+    assert rise <= 0.15
+    # Linear-gain amplitude; the Pacejka curve gives a little less a_y.
+    assert np.mean(ay[held]) == pytest.approx(4.0, rel=0.05)
+    assert abs(swa[-1]) < 0.01 * amplitude  # steered back to 0
+    assert gt["Ego speed"][-1] * 3.6 == pytest.approx(80.0, abs=1.0)
+
+
+def test_sine_sweep_frequency_rises(outputs):
+    """Linear chirp 0.2 → 2 Hz over 2–42 s: count zero crossings in the first and last 5 s."""
+    gt = _read(outputs / "sine_sweep" / "sine_sweep-gt.csv")
+    t, swa = gt["t"], gt["Steering robot angle"]
+    assert np.all(swa[t < 2.0] == 0)
+
+    def mean_freq(lo, hi):
+        s = swa[(t >= lo) & (t < hi)]
+        return np.count_nonzero(np.diff(np.sign(s)) != 0) / 2 / (hi - lo)
+
+    assert mean_freq(2.0, 7.0) == pytest.approx(0.2 + 1.8 * 2.5 / 40, abs=0.15)
+    assert mean_freq(37.0, 42.0) == pytest.approx(0.2 + 1.8 * 37.5 / 40, abs=0.15)
+
+
+def test_transient_fit_recovers_stiffness_from_iso7401_logs(outputs):
+    """End to end: sim ego → log_loader → fit_transient gives Cf0, Cr0, Iz within 10 % (AC-01)."""
+    logs = [from_table(load_log(outputs / n / f"{n}-ego.csv").ego, n) for n in ("step_steer", "sine_sweep")]
+    result = fit_transient(logs, load_measured(outputs / "step_steer" / "vehicle-measured.csv"))
+    with (outputs / "step_steer" / "vehicle-reference.csv").open() as f:
+        ref = {r["parameter"]: float(r["value"]) for r in csv.DictReader(f)}
+    assert result.Cf0 == pytest.approx(ref["Cf0"], rel=0.10)
+    assert result.Cr0 == pytest.approx(ref["Cr0"], rel=0.10)
+    assert result.Iz == pytest.approx(ref["Iz"], rel=0.10)
+    assert result.offsets["b_r"] == pytest.approx(math.radians(0.3), abs=2e-4)
 
 
 def test_ego_has_bias_and_gravity_leak(outputs):
@@ -132,6 +179,24 @@ def test_missing_yaml_field_names_it(tmp_path):
     (tmp_path / "circle.yaml").write_text(text)
     with pytest.raises(ValueError, match="radius_m"):
         load_config(tmp_path / "circle.yaml")
+
+
+@pytest.mark.parametrize(
+    ("name", "old", "new", "match"),
+    [
+        ("step_steer", "  rate_degs: 400", "", "rate_degs"),
+        ("sine_sweep", "  f_end_hz: 2.0", "", "f_end_hz"),
+        ("step_steer", "v_start_kmh: 80", "v_start_kmh: 0", "v_start_kmh"),
+        ("sine_sweep", "t_start: 2.0", "t_start: 50.0", "t_start"),
+        ("sine_sweep", "f_end_hz: 2.0", "f_end_hz: 0.1", "f_start_hz"),
+    ],
+)
+def test_open_loop_yaml_errors(tmp_path, name, old, new, match):
+    text = (CONFIGS / f"{name}.yaml").read_text()
+    assert old in text
+    (tmp_path / f"{name}.yaml").write_text(text.replace(old, new))
+    with pytest.raises(ValueError, match=match):
+        load_config(tmp_path / f"{name}.yaml")
 
 
 def test_disturbance_must_start_at_zero(tmp_path):

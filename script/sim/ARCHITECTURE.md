@@ -9,7 +9,7 @@ script/sim/
 ├── __main__.py      # entry point: python -m script.sim <config>
 ├── run.py           # main loop; passes data between modules, computes nothing
 ├── config.py        # the only file reader: yaml + 2 csv → Python objects; fails on missing fields
-├── scenarios.py     # computes the driver's input at t (steering, target speed) from scenario settings + current state
+├── scenarios.py     # computes the driver's input at t (steering, target speed): closed loop (straight, circle) or open loop in time (step_steer, sine_sweep)
 ├── disturbance.py   # looks up conditions active at t (bank, biases, Cf_scale…), holds between rows, converts to SI
 ├── tyre.py          # computes lateral tyre force from slip angle (Pacejka)
 ├── vehicle.py       # solves the physics one 10 ms step forward → next true state
@@ -106,7 +106,7 @@ Full column lists: see the CSV formats section in [FILE-FORMATS.md](FILE-FORMATS
 | Week | Adds |
 |---|---|
 | 1 | `straight` and `circle` scenarios, constant biases, roll and bank |
-| 2 | Step-steer, sine sweep, EPS hands-off, lane change, long straight, mixed drive; all faults of FR-S2 |
+| 2 | `step_steer` and `sine_sweep` (ISO 7401, done); EPS hands-off, lane change, long straight, mixed drive; all faults of FR-S2 |
 | 3 | EPS column and driver model on the same column, closed loop, closed-loop result file (FR-S6) |
 
 The EPS model is shared with tab (d) identification, so it goes in a shared models folder, not in `script/sim/`. `vehicle.py` and `tyre.py` may move there when M1 starts reusing them in Week 2.
