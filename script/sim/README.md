@@ -5,7 +5,7 @@ Generates synthetic test-vehicle logs for the Vehicle Dynamics Estimation protot
 ## Run
 
 ```bash
-python -m script.sim script/sim/configs/circle.yaml
+python -m script.sim script/sim/configs/<scenario>.yaml
 ```
 
 Scenarios in `configs/`:
