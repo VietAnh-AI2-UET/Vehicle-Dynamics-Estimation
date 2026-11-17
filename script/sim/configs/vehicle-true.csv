@@ -14,3 +14,8 @@ h_cg,0.55,m
 track,1.6,m
 wheel_radius,0.33,m
 gear_ratio,9.0,-
+J_c,0.04,kg·m²
+B_c,0.4,Nm·s/rad
+k_tb,2.5,Nm/rad
+T_fric,0.8,Nm
+tau_d,0.03,s

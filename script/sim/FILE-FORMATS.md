@@ -5,7 +5,7 @@ circle.yaml ─────────────┐           		   ┌──�
 vehicle-true.csv ────────┼─► simulation-module ───► circle-ego.csv         42 cols, true + bias + bank/grade + noise
 circle-disturbance.csv ──┘         			   ├──► circle-sim-truth.csv   answers for scoring (simulator only)
 			                                   ├──► vehicle-measured.csv   m, lf, lr, i_s → input of tab (a)
-			                                   └──► vehicle-reference.csv  Cf0, Cr0, Iz, K_us → scoring of tab (a)
+			                                   └──► vehicle-reference.csv  Cf0, Cr0, Iz, K_us, J_c, B_c, k_tb, T_fric, tau_d → scoring of tabs (a), (d)
 ```
 
 Steps inside simulate.py:
@@ -47,6 +47,7 @@ sensors:                       # noise only; biases are in circle-disturbance.cs
     ax: 0.05                   # m/s²
     speed_kmh: 0.1
     swa_deg: 0.1
+    torque_Nm: 0.02            # Steering torque and Steering motor torque
   road_slope_error_pct: 0.5    # ECU Road slope estimate error
 
 outputs:
@@ -62,8 +63,9 @@ Scenario keys by type. Every type needs `type`, `v_start_kmh`, `v_end_kmh`; `sta
 | `circle` | `radius_m` | ISO 4138: path controller holds the radius, speed ramps |
 | `step_steer` | `ay_target`, `t_start`, `rate_degs`, `hold_s` | ISO 7401 step: 0 until `t_start`, ramp at `rate_degs` to the amplitude, hold `hold_s`, ramp back to 0 |
 | `sine_sweep` | `ay_target`, `t_start`, `f_start_hz`, `f_end_hz` | ISO 7401 sweep: linear chirp from `f_start_hz` at `t_start` to `f_end_hz` at `duration_s`, amplitude fades in over the first cycle |
+| `slow_ramp` | `amplitude_deg`, `rate_degs`, `t_start` | EPS slow ramp: triangle 0 → +A → −A → 0 at `rate_degs`, repeated from `t_start` to the end of the run |
 
-`step_steer` and `sine_sweep` are open loop: the steering depends on time only. Set `v_start_kmh` = `v_end_kmh` (> 0) for constant speed. The amplitude is the steering wheel angle that gives `ay_target` in steady state on the linear bicycle model:
+`step_steer`, `sine_sweep` and `slow_ramp` are open loop: the steering depends on time only. `slow_ramp` takes its amplitude as typed (`amplitude_deg`); the ISO 7401 ones size it from `ay_target`. Set `v_start_kmh` = `v_end_kmh` (> 0) for constant speed. The amplitude is the steering wheel angle that gives `ay_target` in steady state on the linear bicycle model:
 
 $$\delta_{sw} = i_s \, \frac{a_{y,\mathrm{target}} \, (L + K_{us} v^2)}{v^2}$$
 
@@ -113,6 +115,11 @@ scenario:                      # sine_sweep.yaml
 | `track` | 1.6 | m |
 | `wheel_radius` | 0.33 | m |
 | `gear_ratio` | 9.0 | – |
+| `J_c` | 0.04 | kg·m² |
+| `B_c` | 0.4 | Nm·s/rad |
+| `k_tb` | 2.5 | Nm/rad |
+| `T_fric` | 0.8 | Nm |
+| `tau_d` | 0.03 | s |
 
 ### circle-disturbance.csv
 - Conditions over time: road, sensor biases, parameter changes, driver hands.
@@ -188,9 +195,9 @@ Common rules:
 | 27 | `Road slope` | % | 50 | true grade + `road_slope_error_pct` (ECU estimate) | W1 |
 | 28 | `Steering wheel angle` | deg | 100 | `δ_sw` + noise | W1 |
 | 29 | `Steering wheel speed` | deg/s | 100 | derivative of `δ_sw` | W1 |
-| 30 | `Steering torque` | Nm | 100 | torsion bar torque | W3 (W1: NaN) |
-| 31 | `Driver steering torque` | Nm | 50 | ECU estimate of driver torque | W3 (W1: NaN) |
-| 32 | `Steering motor torque` | Nm | 50 | `T_EPS` | W3 (W1: NaN) |
+| 30 | `Steering torque` | Nm | 100 | torsion bar torque: 0 + noise (hands off) | W2 |
+| 31 | `Driver steering torque` | Nm | 50 | ECU estimate of driver torque: 0 (hands off) | W2 |
+| 32 | `Steering motor torque` | Nm | 50 | `T_EPS` from `eps.py` + noise | W2 |
 | 33 | `Accelerator pedal position` | % | 100 | from the speed controller | W1 |
 | 34 | `Brake pedal position` | % | 50 | 0 (no braking in circle) | W1 |
 | 35 | `Brake pedal travel` | mm | 50 | 0 | W1 |
@@ -272,7 +279,7 @@ Same instant in the other files: gt `Ego yaw rate` = 9.55 deg/s; ego `Yaw rate, 
 | `steering_ratio` | 15.0 | simulator |
 
 ### vehicle-reference.csv
-- Cut from `vehicle-true.csv`. True values of the parameters tab (a) estimates, used for Error % and Pass/Fail. Simulator only.
+- Cut from `vehicle-true.csv`. True values of the parameters tabs (a) and (d) estimate, used for Error % and Pass/Fail. Simulator only.
 
 | parameter | value | source |
 |---|---|---|
@@ -280,6 +287,11 @@ Same instant in the other files: gt `Ego yaw rate` = 9.55 deg/s; ego `Yaw rate, 
 | `Cr0` | 90000 | simulator |
 | `Iz` | 2800 | simulator |
 | `K_us` | 0.0038 | simulator (computed: `m/L · (lr/Cf − lf/Cr)`) |
+| `J_c` | 0.04 | simulator |
+| `B_c` | 0.4 | simulator |
+| `k_tb` | 2.5 | simulator |
+| `T_fric` | 0.8 | simulator |
+| `tau_d` | 0.03 | simulator |
 
 ### Small explaination
 - About Circle-gt.csv and circle-sim-truth.csv

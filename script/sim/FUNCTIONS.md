@@ -14,7 +14,7 @@ __main__.main
     │   ├── scenarios.driver_input    → DriverInput
     │   ├── disturbance.conditions_at → Conditions
     │   └── vehicle.step              → State   (uses tyre.lateral_force)
-    ├── sensors.make_ego              → ego table (SI, internal keys)
+    ├── sensors.make_ego              → ego table (SI, internal keys), uses eps.motor_torque
     └── writers.write_all             → 5 csv files
 ```
 
@@ -23,7 +23,8 @@ __main__.main
 | Constant | File | Meaning |
 |---|---|---|
 | `SCENARIO_TYPES`, `NOISE_KEYS` | `config.py` | Accepted scenario types; required `sensors.noise_std` keys |
-| `SCENARIO_KEYS`, `OPEN_LOOP_TYPES` | `config.py` | Extra `scenario` keys each type needs; the open-loop ISO 7401 types |
+| `SCENARIO_KEYS`, `OPEN_LOOP_TYPES` | `config.py` | Extra `scenario` keys each type needs; the open-loop types (`step_steer`, `sine_sweep`, `slow_ramp`) |
+| `STICK_SPEED` | `eps.py` | Below this steering wheel speed (rad/s) the column is stuck: no friction torque |
 | `V_LOW` | `vehicle.py` | Below this speed (m/s) lateral motion is kinematic, no tyre slip |
 | `STEER_ROBOT_TAU` | `vehicle.py` | Steering robot lag from command to angle (s) |
 | `SPEED_GAIN`, `MAX_MOTOR_TORQUE` | `vehicle.py` | Speed controller gain (1/s) and torque limit (Nm) |
@@ -35,11 +36,11 @@ __main__.main
 
 | Class | File | What it holds |
 |---|---|---|
-| `ScenarioSettings` | `config.py` | Driving input: scenario type, start and end speed, optional `standstill_s`, plus per-type keys (`radius_m`; `ay_target`, `t_start`, `rate_degs`, `hold_s`; `f_start_hz`, `f_end_hz`) |
+| `ScenarioSettings` | `config.py` | Driving input: scenario type, start and end speed, optional `standstill_s`, plus per-type keys (`radius_m`; `ay_target`, `t_start`, `rate_degs`, `hold_s`; `f_start_hz`, `f_end_hz`; `amplitude_deg`) |
 | `SensorSettings` | `config.py` | Noise std per signal, road slope estimate error |
 | `OutputSettings` | `config.py` | Optional outputs `camera_c0c1`, `T_req` |
 | `SimConfig` | `config.py` | Everything in `<scenario>.yaml`: name, seed, dt, duration + the 3 settings above |
-| `Vehicle` | `config.py` | The full true vehicle from `vehicle-true.csv` (no `pacejka_B`: see `tyre.lateral_force`) |
+| `Vehicle` | `config.py` | The full true vehicle from `vehicle-true.csv`, incl. EPS column `J_c`, `B_c`, `k_tb`, `T_fric`, `tau_d` (no `pacejka_B`: see `tyre.lateral_force`) |
 | `ChangePoint` | `config.py` | One row of `<scenario>-disturbance.csv`, file units |
 | `Conditions` | `disturbance.py` | Conditions active at one instant, SI units |
 | `DriverInput` | `scenarios.py` | Steering wheel command and target speed |
@@ -69,7 +70,7 @@ __main__.main
 | `load_config(path)` | Reads `<scenario>.yaml` into a `SimConfig` |
 | `load_vehicle(path)` | Reads `vehicle-true.csv` into a `Vehicle` |
 | `load_disturbance(path)` | Reads `<scenario>-disturbance.csv` into change points sorted by `t` |
-| `_check_open_loop(sc, duration_s, source)` | Step-steer / sine sweep: speed > 0, `standstill_s <= t_start < duration_s`, `rate_degs > 0`, `0 < f_start_hz <= f_end_hz` |
+| `_check_open_loop(sc, duration_s, source)` | Open-loop types: speed > 0, `standstill_s <= t_start < duration_s`, `rate_degs > 0`, `amplitude_deg > 0`, `0 < f_start_hz <= f_end_hz` |
 | `_require(data, keys, source)` | Raises one error that lists every missing field |
 
 ### `disturbance.py`
@@ -88,6 +89,7 @@ __main__.main
 | `_circle(config, vehicle, state)` | Path controller that steers to hold the radius, ramped speed |
 | `_step_steer(config, vehicle, state)` | ISO 7401 step: 0 until `t_start`, ramp at `rate_degs`, hold `hold_s`, ramp back to 0. Time only |
 | `_sine_sweep(config, vehicle, state)` | ISO 7401 sweep: linear chirp `f_start_hz` → `f_end_hz` from `t_start` to `duration_s`, fades in over the first cycle. Time only |
+| `_slow_ramp(config, state)` | EPS slow ramp: triangle 0 → +A → −A → 0 at `rate_degs`, repeated from `t_start`. Time only |
 | `_steady_state_swa(vehicle, v, ay)` | Steering wheel angle for steady-state `ay`: `i_s · (L + K_us·v²) · a_y / v²` |
 | `_target_speed(config, t)` | 0 for `standstill_s`, then a linear ramp from `v_start_kmh` to `v_end_kmh`, in m/s |
 
@@ -109,6 +111,12 @@ __main__.main
 | `speed_control(state, driver, vehicle)` | Speed controller: returns accelerator pedal % and motor torque |
 | `understeer_gradient(vehicle)` | `K_us = m / L · (lr / Cf − lf / Cr)` |
 
+### `eps.py`
+
+| Function | What it does |
+|---|---|
+| `motor_torque(delta_sw, vehicle, dt)` | Hands-off `T_EPS`: `J_c·δ̈ + B_c·δ̇ + k_tb·δ + T_fric·sign(δ̇)`, shifted `tau_d` early. Derivatives by `np.gradient` |
+
 ### `sensors.py`
 
 | Function | What it does |
@@ -116,7 +124,7 @@ __main__.main
 | `make_ego(states, conditions, config, vehicle)` | Builds the whole ego table. Creates the seeded random generator |
 | `_wheel_signals(states, vehicle, dt)` | Ego #1–5, #11–20: vehicle and wheel speeds, odometer, counters, directions, standstill |
 | `_imu_signals(states, conditions, dt)` | Ego #21, #23, #25: raw `a_x`, `a_y`, yaw rate, with bias and gravity leak |
-| `_chassis_signals(states, conditions, dt)` | Ego #27–42: road slope, steering, pedals, motor torque, brakes (`NaN` / `0` where not modelled) |
+| `_chassis_signals(states, conditions, vehicle, dt)` | Ego #27–42: road slope, steering, hands-off steering torques (driver 0, motor from `eps.motor_torque`), pedals, motor torque, brakes (0) |
 | `_add_noise(signals, config, rng)` | Adds Gaussian noise from the yaml to the noisy signals |
 | `_derived_signals(ego, vehicle, dt)` | Ego #6–10, #22, #24, #26: wheel angular speeds, motor speed, filtered IMU, made from the noisy signals |
 | `_sample_and_hold(signal, dt, rate_hz)` | Updates a signal at 50 or 25 Hz and holds it on the 100 Hz grid |
@@ -134,6 +142,6 @@ __main__.main
 | `format_ego(ego, states)` | Renames ego signals to the real names and converts units, adds `t` |
 | `build_gt(states, conditions, dt)` | Builds the 19-column gt table, no noise |
 | `build_sim_truth(states, conditions)` | Builds the sim-truth table: `beta_ref`, `vy_ref`, `bank_ref`, `grade_ref`, `b_r_ref`, `b_ax_ref`, `b_ay_ref` |
-| `split_vehicle(vehicle)` | Cuts the true vehicle into measured (`m`, `lf`, `lr`, `steering_ratio`) and reference (`Cf0`, `Cr0`, `Iz`, `K_us`) |
+| `split_vehicle(vehicle)` | Cuts the true vehicle into measured (`m`, `lf`, `lr`, `steering_ratio`) and reference (`Cf0`, `Cr0`, `Iz`, `K_us`, `J_c`, `B_c`, `k_tb`, `T_fric`, `tau_d`) |
 | `_write_table(table, path)` | Writes a time-series csv, quoting names that contain a comma |
 | `_write_parameters(params, path)` | Writes a `parameter,value,source` csv |
