@@ -11,7 +11,7 @@ python -m script.sim script/sim/configs/<scenario>.yaml
 Scenarios in `configs/`:
 
 | Config | Test |
-|---|---|---|
+|---|---|
 | `straight.yaml` | Straight line |
 | `circle.yaml` | ISO 4138 constant radius |
 | `step_steer.yaml` | ISO 7401 step-steer |
