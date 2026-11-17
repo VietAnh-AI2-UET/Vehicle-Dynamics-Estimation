@@ -10,12 +10,12 @@ python -m script.sim script/sim/configs/<scenario>.yaml
 
 Scenarios in `configs/`:
 
-| Config | Test | Driving input |
+| Config | Test |
 |---|---|---|
-| `straight.yaml` | Straight line | Zero steering, standstill then speed ramp |
-| `circle.yaml` | ISO 4138 constant radius | Path controller holds 100 m, speed ramps 20 → 80 km/h |
-| `step_steer.yaml` | ISO 7401 step-steer | 80 km/h, 400 °/s ramp to the angle for 4 m/s², hold 4 s, back to 0 |
-| `sine_sweep.yaml` | ISO 7401 sine sweep | 80 km/h, linear chirp 0.2 → 2 Hz over 40 s, amplitude for 4 m/s² |
+| `straight.yaml` | Straight line |
+| `circle.yaml` | ISO 4138 constant radius |
+| `step_steer.yaml` | ISO 7401 step-steer |
+| `sine_sweep.yaml` | ISO 7401 sine sweep |
 
 Files are written to `data/sim/<scenario>/`, e.g. `data/sim/circle/`:
 
