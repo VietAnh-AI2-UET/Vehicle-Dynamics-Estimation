@@ -16,7 +16,9 @@ pip install -r requirements.txt
 
 ## How to run
 
-The Member B baseline runs from the command line. The UI runs locally:
+Each tab / module (a)~(d) have their needed files listed in the sidebar.
+
+If you don't have them yet, run the simulation module first [simulation_module-tutorial](script/sim/README.md)
 
 | What | How |
 | --- | --- |
