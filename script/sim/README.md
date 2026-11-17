@@ -1,6 +1,6 @@
 # Simulator (M10)
 
-Generates synthetic test-vehicle logs for the Vehicle Dynamics Estimation prototype. The UI does not simulate anything; it only loads the files written here.
+Generates synthetic test-vehicle logs for the Vehicle Dynamics Estimation prototype.
 
 ## Run
 
@@ -61,26 +61,9 @@ A \, \mathrm{clip}\!\left(1 - \dfrac{t - t_1}{T_r}, 0, 1\right) & t \ge t_1
 The steering robot adds a first-order lag ($\tau_s$ = 0.05 s) between $\delta_{sw}$ and the logged angle, and the Pacejka tyre gives slightly less $a_y$ than the linear model (about 3 % at 4 m/s²).
 
 ## Make a new scenario
-
-1. Copy `configs/circle.yaml` and change `scenario` (driving input) and `sensors` (noise).
-2. Copy `configs/circle-disturbance.csv` and list the change points, for example a 2° bank from t = 30 s:
-
-   ```
-   t,bank_deg,grade_pct,b_r_degs,b_ax,b_ay,Cf_scale,Cr_scale,m_add_kg,T_hands_Nm
-   0.0,0.0,0.0,0.3,0.02,0.05,1.0,1.0,0,0
-   30.0,2.0,0.0,0.3,0.02,0.05,1.0,1.0,0,0
-   ```
-
-3. Change the vehicle in `configs/vehicle-true.csv` only if you want a different car.
-
-Start `straight` and `circle` with a few seconds at standstill, so bias removal has data to work with. Step-steer and sine sweep run at constant speed from t = 0 (ISO 7401) and start with `t_start` seconds of straight driving instead.
-
-## ego, gt and sim-truth
-
-Think of weighing a person:
-
-- **ego** = home scale, slightly off (61.5 kg).
-- **gt** = hospital scale, accurate but the person wears clothes (61.0 kg).
-- **sim-truth** = the body alone (60.0 kg), known only because we created the person.
+You need 3 file:
+- config/<scenario>.YAML
+- config/<scenario>-disturbance.csv
+- config/vehicle-true.csv
 
 See `ARCHITECTURE.md` for the module layout and data flow.
