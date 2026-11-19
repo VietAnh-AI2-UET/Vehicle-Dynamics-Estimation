@@ -221,6 +221,8 @@ def test_run_online_over_http(circle):
         for s in _states(keys)
     ]
     state += [{"id": "a-nominal", "property": "data", "value": NOMINAL}]
+    state += [{'id':'o-backend','property':'value','value':'legacy'},
+              {'id':'o-imu-rate','property':'value','value':100}]
     state += [{"id": tid, "property": "value", "value": v} for tid, _, v in layout.O_THRESHOLDS]
     output = next(k for k in app.callback_map if "b-plot-0.figure" in k)
     body = {
