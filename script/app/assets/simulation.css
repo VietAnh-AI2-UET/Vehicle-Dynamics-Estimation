@@ -1,0 +1,7 @@
+/* Scope the new mode controls to the existing dark sidebar. */
+#o-backend,
+#o-imu-rate {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
