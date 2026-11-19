@@ -141,6 +141,19 @@ def online_view() -> html.Div:
     Returns:
         The view.
     """
+    mode=_group('Estimator mode','Integrated B uses one joint state/bank/AY-bias observer with reviewed M10 wheel/noise and nominal Cf/Cr/Iz assumptions. Previous modes remain available. M6 stays locked.',[
+        dcc.Dropdown(id='o-backend',options=[
+            {'label':'Simulation estimates — M6 locked','value':'simulation'},
+            {'label':'Legacy baseline','value':'legacy'},
+            {'label':'Online bias comparison — M6 locked','value':'bias_comparison'},
+            {'label':'Integrated online B — M6 locked','value':'integrated'}],value='integrated',clearable=False,
+            style={'backgroundColor':'var(--panel)','borderColor':'var(--line)'}),
+        html.Label('Simulation IMU replay rate'),
+        dcc.Dropdown(id='o-imu-rate',options=[{'label':'100 Hz exported sources','value':100},
+            {'label':'50 Hz source-hold replay','value':50}],value=100,clearable=False,
+            style={'backgroundColor':'var(--panel)','borderColor':'var(--line)'}),
+        html.Small('50 Hz holds original even gyro/AY sources; integrated B and bias comparison also hold AX. Road slope remains at 50 Hz; no interpolation.',className='hint'),
+    ])
     files = [_group(title, hint, [_upload(upload_id("o", key, "file"), "csv")]) for key, title, hint in O_FILES]
     start = _group("Start values", "Nominal set: from the last Run (a), or the override file below (wins).", [
         html.P("Vehicle nominal: not run, upload a nominal set below", id="o-start", className="start-line"),
@@ -149,11 +162,11 @@ def online_view() -> html.Div:
     thresholds = _group("Thresholds", "Gate values change when (c) may update parameters. Hands-on values "
                         "change the flag in (e) (FR-U5).", [html.Div(className="two", children=[
                             html.Label(className="field", children=[
-                                html.Span(label), dcc.Input(id=tid, type="number", value=value, step=0.05)])
+                                html.Span(label), dcc.Input(id=tid, type="number", value=value, step=0.05,disabled=True)])
                             for tid, label, value in O_THRESHOLDS])])
-    sidebar = _sidebar("o", "Run online estimation", files + [start, thresholds])
+    sidebar = _sidebar("o", "Run online estimation", [mode]+files + [start, thresholds])
     panels = html.Div(className="online-panels", children=[
-        _panel("b", "State estimation", "Online, 10 ms: β, v_y, yaw-rate bias (M2/M3).", 4),
+        _panel("b", "State estimation", "Simulation: states, bank, grade, biases and corrected AY with quality. Legacy remains selectable.", 4),
         _panel("c", "Slow parameter adaptation", "Online: excitation gate (M5), RLS Cf/m, Cr/m (M6).", 4),
         _panel("e", "Driver", "Online: T_driver = T_sens − T_EPS − T_aligning, hands-on (M9).", 3),
     ])
@@ -201,7 +214,8 @@ def _panel(tab: str, title: str, subtitle: str, n_plots: int) -> html.Section:
         html.P(id=f"{tab}-error", className="error"),
         html.P(id=f"{tab}-notice", className="notice"),
         dcc.Loading(html.Div(className="plots" if n_plots > 1 else "plots one", children=[
-            dcc.Graph(id=f"{tab}-plot-{i}", figure=figures.empty(), className="plot-graph")
+            dcc.Graph(id=f"{tab}-plot-{i}", figure=figures.empty(), className="plot-graph",
+                      style={'height':'auto','minHeight':'360px'} if tab=='b' else {})
             for i in range(n_plots)
         ])),
         html.Div(id=f"{tab}-table", className="table-card"),

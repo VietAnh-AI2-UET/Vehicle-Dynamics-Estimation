@@ -62,7 +62,8 @@ class OnlineOutput:
 
 
 def run_online(ego: Upload, gt: Upload, truth: Upload, reference: Upload, measured: Upload,
-               nominal: Upload, nominal_from_a: dict | None, thresholds: Thresholds) -> OnlineOutput:
+               nominal: Upload, nominal_from_a: dict | None, thresholds: Thresholds, *,
+               backend: str = 'legacy', imu_rate_hz: int = 100) -> OnlineOutput:
     """Run online: Member B pipeline on one ego log, then plots and tables for (b), (c), (e).
 
     Args:
@@ -87,24 +88,53 @@ def run_online(ego: Upload, gt: Upload, truth: Upload, reference: Upload, measur
                 raise ValueError("ego log is required")
             if measured is None:
                 raise ValueError("measured parameters file is required (m, lf, lr, steering_ratio)")
-            log = uploads.load_pair(ego, gt, folder, truth)
-            ref = uploads.read_parameters(uploads.to_path(reference, folder))
+            if backend not in ('legacy','simulation','bias_comparison','integrated'):
+                raise ValueError('select a supported online backend')
             nominal_path, source = _nominal_file(nominal, nominal_from_a, folder)
-            run = _run_pipeline(uploads.to_path(ego, folder / "member-b"), uploads.to_path(measured, folder),
-                                nominal_path, source, thresholds)
+            ego_path=uploads.to_path(ego, folder / 'member-b')
+            measured_path=uploads.to_path(measured,folder)
+            if backend in ('simulation','bias_comparison','integrated'):
+                from .simulation_online import run_simulation
+                from .simulation_scoring import exact_references
+                options={'bias_comparison':True} if backend=='bias_comparison' else {}
+                if backend=='integrated':options={'integrated':True}
+                run=run_simulation(ego_path,measured_path,nominal_path,source,imu_rate_hz=imu_rate_hz,**options)
+                # Estimator has finished. Only the scorer receives these files.
+                refs,tiers,reference_notes=exact_references(uploads.to_path(gt,folder/'score-gt'),
+                    uploads.to_path(truth,folder/'score-truth'),run['t'])
+                # Raw torque overlays only; this table never enters the estimator.
+                display_ego=uploads.load_pair(ego,None,folder/'display-ego').ego
+                camera=False
+            else:
+                run = _run_pipeline(ego_path,measured_path,nominal_path,source,thresholds)
+                log = uploads.load_pair(ego, gt, folder, truth)
+                refs = {k: _on_grid(log.refs, k, run['t']) for k in log.refs if k != 't'}
+                tiers=log.tiers;camera='c0' in log.ego and 'c1' in log.ego
+                display_ego=log.ego
+            ref = uploads.read_parameters(uploads.to_path(reference, folder))
             measured_values = uploads.read_parameters(uploads.to_path(measured, folder))
     except (ValueError, KeyError) as err:
         return OnlineOutput(error=_message(err))
 
-    refs = {k: _on_grid(log.refs, k, run["t"]) for k in log.refs if k != "t"}
-    tiers = log.tiers
-    camera = "c0" in log.ego and "c1" in log.ego
+    if backend=='integrated':
+        from . import integrated_view
+        state=TabOutput(figures=integrated_view.state_figures(run,refs),rows=integrated_view.state_table(run,refs,tiers),
+            notice=integrated_view.notice(run,reference_notes))
+    elif backend=='bias_comparison':
+        from . import bias_view
+        state=TabOutput(figures=bias_view.state_figures(run,refs),rows=bias_view.state_table(run,refs,tiers),
+            notice=bias_view.notice(run,reference_notes))
+    elif backend=='simulation':
+        from . import simulation_view
+        state=TabOutput(figures=simulation_view.state_figures(run,refs),rows=simulation_view.state_table(run,refs,tiers),
+            notice=simulation_view.notice(run,reference_notes))
+    else:
+        state=TabOutput(figures=_state_figures(run,refs),rows=_state_rows(run,refs,tiers),notice=_state_notice(run,camera))
     return OnlineOutput(tabs={
-        "b": TabOutput(figures=_state_figures(run, refs), rows=_state_rows(run, refs, tiers),
-                       notice=_state_notice(run, camera)),
+        "b": state,
         "c": TabOutput(figures=_slow_figures(run, ref, measured_values),
                        rows=_slow_rows(run, ref, measured_values), notice=_slow_notice(run, source)),
-        "e": TabOutput(figures=_driver_figures(run, log.ego), rows=_driver_rows(run, refs),
+        "e": TabOutput(figures=_driver_figures(run, display_ego), rows=_driver_rows(run, refs),
                        notice=_driver_notice(run)),
     })
 
@@ -289,6 +319,8 @@ def _slow_rows(run: dict, ref: dict, measured: dict) -> list[dict]:
 
 def _slow_notice(run: dict, source: str) -> str:
     text = f"Start values: {source}."
+    if run.get('m6_locked') is True:
+        return text+' M6 LOCKED for simulation verification: 0 updates; nominal version0. Numerical state/correction points are not approved adaptation inputs.'
     if run["update_count"] == 0:
         reasons = ", ".join(name for name, _ in run["reasons"] if not name.startswith("driver_"))
         text += f" No RLS update: the gate never opened ({reasons}). Parameters stay at nominal."

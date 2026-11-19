@@ -165,6 +165,10 @@ def register(app: Dash) -> None:
     def show_file_name(filename):
         return filename or "Choose csv…"
 
+    @app.callback(*[Output(tid,'disabled') for tid,_,_ in layout.O_THRESHOLDS],Input('o-backend','value'))
+    def lock_simulation_thresholds(backend):
+        return tuple(backend!='legacy' for _ in layout.O_THRESHOLDS)
+
     @app.callback(*_outputs("a", 2), Output("a-nominal", "data"), Input("a-run", "n_clicks"), *_states(a_keys), prevent_initial_call=True)
     def on_run_a(_, *values):
         up = _collect(a_keys, values)
@@ -180,11 +184,13 @@ def register(app: Dash) -> None:
 
     @app.callback(*[o for t, n in ONLINE_PLOTS.items() for o in _outputs(t, n)], Input("o-run", "n_clicks"),
                   *_states(o_keys), State("a-nominal", "data"),
+                  State('o-backend','value'),State('o-imu-rate','value'),
                   *[State(tid, "value") for tid, _, _ in layout.O_THRESHOLDS], prevent_initial_call=True)
     def on_run_online(_, *values):
         n = 2 * len(o_keys)
         up = _collect(o_keys, values[:n])
-        from_a, limits = values[n], values[n + 1:]
+        from_a,backend,imu_rate = values[n:n+3]
+        limits=values[n+3:]
         try:
             thresholds = online.Thresholds(*(float(v) for v in limits))
         except (TypeError, ValueError):
@@ -193,7 +199,8 @@ def register(app: Dash) -> None:
             out = online.OnlineOutput(error="every threshold needs a number")
         else:
             out = online.run_online(up["o-ego-file"], up["o-gt-file"], up["o-truth-file"], up["o-reference-file"],
-                                    up["o-measured-file"], up["o-nominal-file"], from_a, thresholds)
+                                    up["o-measured-file"], up["o-nominal-file"], from_a, thresholds,
+                                    backend=backend,imu_rate_hz=imu_rate)
         return tuple(v for t, n_plots in ONLINE_PLOTS.items()
                      for v in _show(out.tabs.get(t) or TabOutput(error=out.error), n_plots))
 
