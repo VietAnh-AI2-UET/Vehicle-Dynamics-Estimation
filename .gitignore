@@ -5,3 +5,9 @@ __pycache__/
 # Data
 /data/*
 !/data/motion-signal-list.csv
+
+# Archify artifact
+/.archify/*
+
+# Research
+/researching/*
