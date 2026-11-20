@@ -128,6 +128,7 @@ em, .m { font-family: var(--font-math); font-style: italic; font-weight: 400; }
 .cols { display: grid; gap: 56px; }
 .cols.c2 { grid-template-columns: 1fr 1fr; gap: 96px; }
 .cols.c4 { grid-template-columns: repeat(4, 1fr); }
+.cols.c3 { grid-template-columns: repeat(3, 1fr); gap: 72px; }
 .col { border-top: 6px solid var(--ink); padding-top: 32px; }
 .col .n { font: 800 26px var(--font-display); color: var(--accent); display: block; margin-bottom: 20px; }
 .col p { font-size: 30px; color: #444; }
@@ -173,6 +174,13 @@ em, .m { font-family: var(--font-math); font-style: italic; font-weight: 400; }
 .bullets ul.defs i { font: italic 34px var(--font-math); color: var(--ink); margin-right: 12px; }
 .ddot { position: relative; }
 .ddot::after { content: "\02D9"; position: absolute; left: 0.18em; top: -0.42em; font-style: normal; }
+.dddot { position: relative; }
+.dddot::after { content: "\00A8"; position: absolute; left: 0.12em; top: -0.42em; font-style: normal; }
+/* EPS slides: compact 7-row table, big param names in columns */
+table.tight td { padding: 16px 0; font-size: 30px; }
+table.tight td:first-child { font-size: 40px; width: 220px; }
+.col .pm { font: italic 400 52px/1.2 var(--font-math); margin-bottom: 20px; }
+.col .pm sub { font-size: .6em; }
 
 /* Horizontal pipeline (Log Loader) */
 .pipe { display: flex; align-items: stretch; }
@@ -431,8 +439,8 @@ td:first-child { font: 400 44px var(--font-math); font-style: italic; width: 300
         <div class="cols c2">
             <div class="col reveal">
                 <span class="n">ĐẦU VÀO</span>
-                <p>Thông số đo sẵn: <em>m, l<sub>f</sub>, l<sub>r</sub>, C<sub>f</sub>, C<sub>r</sub></em></p>
-                <p>Sensor log đã qua Log Loader</p>
+                <p>Thông số đo sẵn: <em>m, l<sub>f</sub>, l<sub>r</sub></em></p>
+                <p>Sensor log ISO 4138 / 7401 đã qua Log Loader</p>
                 <p class="dim">gt_log — tùy chọn, để đối chiếu</p>
             </div>
             <div class="col hi reveal">
@@ -605,7 +613,7 @@ td:first-child { font: 400 44px var(--font-math); font-style: italic; width: 300
             <div class="arr">↺</div>
             <div class="box hi">Chỉnh đến khớp nhất</div>
         </div>
-        <p class="lead reveal" style="margin-top:96px"><b style="font-weight:600">std nhỏ</b> = đổi tham số một chút, sai số đổi nhiều → tham số đáng tin.</p>
+        <p class="lead reveal" style="margin-top:96px"><br></p>
     </div>
     <div class="pno"></div>
 </section>
@@ -619,6 +627,130 @@ td:first-child { font: 400 44px var(--font-math); font-style: italic; width: 300
         <div class="cols c2 reveal" style="margin-top:72px">
             <div class="col hi"><span class="n">FIT TỪ</span><p>Đầu bài Step-steer · tần số cao của Sine-sweep — fit chung với <em>C<sub>f</sub>, C<sub>r</sub></em></p></div>
             <div class="col"><span class="n">ĐÃ ĐO?</span><p>Giữ nguyên giá trị đo</p></div>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 18. SECTION 04 — EPS ESTIMATOR ========== -->
+<section class="slide section">
+    <div class="num">04</div>
+    <div class="title-wrap">
+        <div class="sq reveal"></div>
+        <h1 class="reveal">EPS<br>Estimator</h1>
+        <p class="reveal">Cột lái phản ứng thế nào khi có mô-men · offline, mỗi loại xe một lần</p>
+    </div>
+</section>
+
+<!-- ========== 19. EPS INPUT / OUTPUT ========== -->
+<section class="slide">
+    <div class="tag"><b>04</b> &nbsp;EPS Estimator</div>
+    <div class="body">
+        <h2 class="reveal">Vào &amp; ra</h2>
+        <div class="cols c2">
+            <div class="col reveal">
+                <span class="n">ĐẦU VÀO</span>
+                <p>Log ≥ 1 bài: Step · Sine-sweep · Slow-ramp</p>
+                <p><em>δ<sub>sw</sub>, <span class="ddot">δ</span><sub>sw</sub>, T<sub>sens</sub>, T<sub>EPS</sub>, v</em></p>
+                <p class="dim">+ <em>T<sub>req</sub></em> nếu có — càng tốt</p>
+            </div>
+            <div class="col hi reveal">
+                <span class="n">ĐẦU RA</span>
+                <p>eps-parameters.csv</p>
+                <p>fit-report.csv <span class="dim">— sai số, độ bất định</span></p>
+                <p>&lt;test&gt;-predicted.csv <span class="dim">— <em>δ<sub>sw,pred</sub></em></span></p>
+            </div>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 20. EPS PARAMETER TABLE ========== -->
+<section class="slide">
+    <div class="tag"><b>04</b> &nbsp;EPS Estimator</div>
+    <div class="body">
+        <h2 class="reveal">Tham số cần ước lượng</h2>
+        <table class="tight reveal">
+            <thead><tr><th>Tham số</th><th>Ý nghĩa</th><th>Lấy từ</th></tr></thead>
+            <tbody>
+                <tr><td>J<sub>c</sub></td><td>Quán tính cột lái</td><td rowspan="5" style="vertical-align:middle; border-left:1px solid var(--line); padding-left:32px">Fit mô hình cột lái</td></tr>
+                <tr><td>B<sub>c</sub></td><td>Giảm chấn <span class="dim">— cản theo tốc độ quay</span></td></tr>
+                <tr><td>k<sub>tb</sub></td><td>Độ cứng thanh xoắn <span class="dim">— kéo về theo góc</span></td></tr>
+                <tr><td>T<sub>fric</sub></td><td>Ma sát khô <span class="dim">— mô-men tối thiểu để nhúc nhích</span></td></tr>
+                <tr><td>τ<sub>d</sub></td><td>Độ trễ actuator</td></tr>
+                <tr><td>f<sub>bw</sub></td><td>Băng thông actuator</td><td style="border-left:1px solid var(--line); padding-left:32px">Sine-sweep</td></tr>
+                <tr><td>δ<sub>rate</sub></td><td>Tốc độ quay vô lăng lớn nhất</td><td style="border-left:1px solid var(--line); padding-left:32px">max |<em><span class="ddot">δ</span><sub>sw</sub></em>|</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 21. STEERING COLUMN MODEL ========== -->
+<section class="slide">
+    <div class="tag"><b>04</b> &nbsp;EPS Estimator · Mô hình cột lái</div>
+    <div class="body">
+        <h2 class="reveal">Cột lái 1 khối lượng</h2>
+        <div class="eq reveal">
+            <span class="lbl">Newton II cho chuyển động quay</span>
+            J<sub>c</sub><span class="dddot">δ</span><sub>sw</sub> = T<sub>in</sub>(t − τ<sub>d</sub>) + T<sub>sens</sub> − B<sub>c</sub><span class="ddot">δ</span><sub>sw</sub> − k<sub>tb</sub>δ<sub>sw</sub> − T<sub>fric</sub>
+        </div>
+        <ul class="bullets wide reveal" style="margin-top:40px">
+            <li><em>T<sub>in</sub></em> = <em>T<sub>req</sub></em> nếu mọi log đều có, không thì <em>T<sub>EPS</sub></em></li>
+            <li><em>T<sub>sens</sub></em>: mô-men tay người lái <span class="dim">(= 0 khi buông vô lăng)</span></li>
+            <li>Ma sát 2 trạng thái: <span class="red">đang quay</span> → ngược chiều, độ lớn <em>T<sub>fric</sub></em>; <span class="red">đứng yên</span> → giữ nguyên đến khi tổng mô-men &gt; <em>T<sub>fric</sub></em></li>
+        </ul>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 22. EPS FIT LOOP ========== -->
+<section class="slide">
+    <div class="tag"><b>04</b> &nbsp;EPS Estimator · Cách ước lượng</div>
+    <div class="body">
+        <h2 class="reveal">Fit 5 tham số <span class="dim" style="font-size:.5em">giống <em>C<sub>f</sub>, C<sub>r</sub></em></span></h2>
+        <div class="loop reveal">
+            <div class="box">Bộ điển hình</div>
+            <div class="arr">→</div>
+            <div class="box">Tích phân 10 ms</div>
+            <div class="arr">→</div>
+            <div class="box">So <em>δ<sub>sw,pred</sub></em> ↔ <em>δ<sub>sw</sub></em></div>
+            <div class="arr">↺</div>
+            <div class="box hi">Least squares</div>
+        </div>
+        <div class="chips reveal" style="margin-top:88px">
+            <span class="chip"><em>J<sub>c</sub></em> = 0,05 kg·m²</span>
+            <span class="chip"><em>B<sub>c</sub></em> = 0,5 Nm·s/rad</span>
+            <span class="chip"><em>k<sub>tb</sub></em> = 2 Nm/rad</span>
+            <span class="chip"><em>T<sub>fric</sub></em> = 1 Nm</span>
+            <span class="chip"><em>τ<sub>d</sub></em> = 0,02 s</span>
+        </div>
+        <p class="lead reveal dim" style="margin-top:40px">std mỗi tham số ← Jacobian tại nghiệm</p>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 23. WHICH TEST GIVES WHICH PARAMETER ========== -->
+<section class="slide">
+    <div class="tag"><b>04</b> &nbsp;EPS Estimator · Chọn bài test</div>
+    <div class="body">
+        <h2 class="reveal">Bài test → tham số</h2>
+        <div class="cols c3">
+            <div class="col reveal">
+                <span class="n">SLOW-RAMP</span>
+                <div class="pm">k<sub>tb</sub>, T<sub>fric</sub></div>
+                <p>Lái rất chậm → <em>J<sub>c</sub>, B<sub>c</sub></em> không ảnh hưởng. Góc theo mô-men: độ dốc = <em>k<sub>tb</sub></em>, nửa độ rộng vòng trễ = <em>T<sub>fric</sub></em></p>
+            </div>
+            <div class="col hi reveal">
+                <span class="n">STEP</span>
+                <div class="pm">τ<sub>d</sub>, J<sub>c</sub>, B<sub>c</sub></div>
+                <p>Mô-men đổi → góc bắt đầu đổi = <em>τ<sub>d</sub></em>. Vọt lố &amp; dao động → <em>J<sub>c</sub>, B<sub>c</sub></em></p>
+            </div>
+            <div class="col reveal">
+                <span class="n">SINE-SWEEP</span>
+                <div class="pm">J<sub>c</sub>, B<sub>c</sub>, f<sub>bw</sub></div>
+                <p>Bổ sung <em>J<sub>c</sub>, B<sub>c</sub></em> ở tần số cao; tần số EPS còn theo kịp = <em>f<sub>bw</sub></em></p>
+            </div>
         </div>
     </div>
     <div class="pno"></div>
