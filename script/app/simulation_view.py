@@ -28,6 +28,28 @@ def _reason(q,raw):
     return 'Input or evidence unavailable'
 
 
+def add_quality_series(fig, row, times, values, quality, reasons, label, source, expiry):
+    """Plot published values by quality and leave missing samples blank."""
+    values = np.asarray(values, dtype=float)
+    available = np.isfinite(values)
+    low = available & np.isin(quality, ('degraded_model', 'degraded_uncertainty',
+                                        'prediction_only', 'online_prediction'))
+    hover = list(zip(quality, reasons, source, expiry))
+    template = ('t=%{x:.3f}s<br>%{y:.4f}<br>%{customdata[0]}<br>%{customdata[1]}'
+                '<br>source=%{customdata[2]}s<br>lease=%{customdata[3]}s<extra></extra>')
+    online_bias = 'online_tracking' in quality or 'online_prediction' in quality
+    fig.add_trace(go.Scatter(x=times, y=np.where(low, np.nan, values), name=label+' estimate',
+                             mode='lines+markers' if online_bias else 'lines', marker=dict(size=3),
+                             line=dict(color='#43c6c1'), connectgaps=False, legendgroup='estimate',
+                             customdata=hover, hovertemplate=template, showlegend=row==1), row=row, col=1)
+    fig.add_trace(go.Scatter(x=times[low], y=values[low], mode='markers',
+                             name='Bias dự báo giữa các cập nhật' if online_bias else 'Tin cậy thấp / dự báo',
+                             marker=dict(color='#ffc14d', size=5), legendgroup='low',
+                             customdata=[hover[i] for i in np.flatnonzero(low)], hovertemplate=template,
+                             showlegend=bool(low.any()) and not any(t.legendgroup=='low' and t.showlegend for t in fig.data)),
+                  row=row, col=1)
+
+
 def state_figures(run,refs):
     groups=(('Vehicle states',(('beta','beta_ref',DEG,'β (°)'),('vy','vy_ref',1.,'v_y (m/s)'),('r','r_ref',DEG,'r (°/s)'))),
         ('Road attitude',(('bank','bank_ref',DEG,'Bank (°)'),('grade','grade_ref',DEG,'Grade (°)'))),
@@ -38,19 +60,14 @@ def state_figures(run,refs):
         fig=make_subplots(rows=len(signals),cols=1,shared_xaxes=True,vertical_spacing=.09)
         for index,(key,ref,scale,label) in enumerate(signals,1):
             support=run['support'][key]
-            hover=list(zip(run['quality'][key],support['source_t'],support['valid_until_t']))
-            fig.add_trace(go.Scatter(x=run['t'],y=run[key]*scale,name=label+' estimate',line=dict(color='#43c6c1'),
-                customdata=hover,hovertemplate='target=%{x:.3f}s<br>estimate=%{y:.4f}<br>quality=%{customdata[0]}<br>source=%{customdata[1]}s<br>lease=%{customdata[2]}s<extra></extra>',
-                showlegend=index==1),row=index,col=1)
+            add_quality_series(fig, index, run['t'], run[key]*scale, run['quality'][key],
+                               support['reason'], label, support['source_t'], support['valid_until_t'])
             if ref in refs:
                 fig.add_trace(go.Scatter(x=run['t'],y=refs[ref]*scale,name='Reference',line=dict(color='#ff9370',dash='dash'),
-                    showlegend=index==1),row=index,col=1)
-            low=np.array([q in ('degraded_model','degraded_uncertainty','prediction_only') for q in run['quality'][key]])
-            fig.add_trace(go.Scatter(x=run['t'][low],y=run[key][low]*scale,name='Degraded / prediction',mode='markers',
-                marker=dict(color='#e6b85c',size=3),showlegend=index==1),row=index,col=1)
+                    legendgroup='reference',showlegend=index==1),row=index,col=1)
             fig.update_yaxes(title_text=label,row=index,col=1)
         fig.update_xaxes(title_text='Original target time (s)',row=len(signals),col=1)
-        look=figures._LOOK | dict(margin=dict(l=55,r=20,t=75,b=45),
+        look=figures._LOOK | dict(margin=dict(l=55,r=20,t=110,b=45),
             legend=dict(orientation='h',y=1.01,yanchor='bottom',font=dict(size=11)))
         fig.update_layout(**look,height=max(330,200*len(signals)),title=dict(text=title,y=.98,yanchor='top',font=dict(size=14)))
         out.append(fig)

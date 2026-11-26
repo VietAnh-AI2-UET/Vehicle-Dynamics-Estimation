@@ -5,7 +5,7 @@ objects and fails loudly when a required field is missing.
 """
 
 import csv
-from dataclasses import dataclass, fields
+from dataclasses import MISSING, dataclass, fields
 from pathlib import Path
 
 import yaml
@@ -226,11 +226,12 @@ class Vehicle:
     k_tb: float
     T_fric: float
     tau_d: float
-    J_sw: float
-    B_sw: float
-    T_fric_sw: float
-    k_tbar: float
-    trail_m: float
+    # Open-loop vehicle files from before M8 may omit these parameters.
+    J_sw: float = 0.03
+    B_sw: float = 0.05
+    T_fric_sw: float = 0.1
+    k_tbar: float = 115.0
+    trail_m: float = 0.03
 
 
 @dataclass
@@ -276,7 +277,10 @@ def load_inputs(config_path: Path) -> tuple[SimConfig, Vehicle, list[ChangePoint
     """
     config_path = Path(config_path)
     config = load_config(config_path)
-    vehicle = load_vehicle(config_path.parent / "vehicle-true.csv")
+    vehicle = load_vehicle(
+        config_path.parent / "vehicle-true.csv",
+        require_closed_loop=config.scenario.type in CLOSED_LOOP_TYPES,
+    )
     change_points = load_disturbance(config_path.parent / f"{config.name}-disturbance.csv")
     return config, vehicle, change_points
 
@@ -397,11 +401,12 @@ def _check_open_loop(sc: ScenarioSettings, duration_s: float, source: str) -> No
         raise ValueError(f"{source}: sine_sweep needs 0 < f_start_hz <= f_end_hz")
 
 
-def load_vehicle(path: Path) -> Vehicle:
+def load_vehicle(path: Path, *, require_closed_loop: bool = False) -> Vehicle:
     """Reads ``vehicle-true.csv`` (columns ``parameter``, ``value``, ``unit``).
 
     Args:
         path: Path to the csv file.
+        require_closed_loop: Require explicit handwheel and column parameters.
 
     Returns:
         The true vehicle.
@@ -414,9 +419,10 @@ def load_vehicle(path: Path) -> Vehicle:
         reader = csv.DictReader(f)
         _require(dict.fromkeys(reader.fieldnames or []), ["parameter", "value"], str(path))
         params = {row["parameter"].strip(): float(row["value"]) for row in reader if row["parameter"]}
-    names = [f.name for f in fields(Vehicle)]
-    _require(params, names, str(path))
-    return Vehicle(**{name: params[name] for name in names})
+    vehicle_fields = fields(Vehicle)
+    required = [field.name for field in vehicle_fields if require_closed_loop or field.default is MISSING]
+    _require(params, required, str(path))
+    return Vehicle(**{field.name: params[field.name] for field in vehicle_fields if field.name in params})
 
 
 def load_disturbance(path: Path) -> list[ChangePoint]:

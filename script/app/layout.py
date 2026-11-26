@@ -7,6 +7,7 @@ callback can show every chosen file name.
 from dash import dcc, html
 
 from . import figures
+from .online import DEFAULT_ONLINE_BACKEND
 
 # Manoeuvre logs per tab: (key, title shown in the sidebar).
 A_LOGS: tuple[tuple[str, str], ...] = (
@@ -38,6 +39,10 @@ O_FILES: tuple[tuple[str, str, str], ...] = (
      "Tab (c) scores Cf/m, Cr/m against them."),
     ("measured", "Measured parameters (required)", "parameter, value, source. Rows: m, lf, lr, steering_ratio; "
      "optional Iz. Same file as tab (a)."),
+    ("handwheel", "Closed-loop steering calibration (M9)", "Upload vehicle-handwheel.csv from the same "
+     "simulator run as the ego log. Required for Driver torque and hands-on."),
+    ("tilt", "Road tilt observations (độ nghiêng mặt đường)", "Cho thẻ (c). Dùng tệp "
+     "road-tilt-observations.csv cùng lượt với ego, ở 100 Hz."),
 )
 # Sidebar O thresholds: (id, label, default). Defaults: FR-C1 gate, Member B's experimental hands-on.
 O_THRESHOLDS: tuple[tuple[str, str, float], ...] = (
@@ -47,6 +52,13 @@ O_THRESHOLDS: tuple[tuple[str, str, float], ...] = (
     ("o-hysteresis", "Hysteresis (Nm)", 0.25),
 )
 ONLINE_TABS: tuple[str, ...] = ("b", "c", "e")
+ONLINE_BACKENDS = {
+    "integrated": "B tích hợp (mặc định)",
+    "continuous": "B liên tục",
+    "simulation": "Ước lượng mô phỏng",
+    "bias_comparison": "So sánh độ lệch cảm biến",
+    "legacy": "Bộ ước lượng cũ",
+}
 
 
 def upload_id(tab: str, log: str, kind: str) -> str:
@@ -63,7 +75,7 @@ def upload_id(tab: str, log: str, kind: str) -> str:
     return f"{tab}-{log}-{kind}"
 
 
-def build_layout() -> html.Div:
+def build_layout(state_replay_url: str | None = None) -> html.Div:
     """The whole page: one tab per feature, then the online view shared by (b), (c), (e).
 
     Tabs (a) and (d) hold their own sidebar and panel. Tabs (b), (c), (e) are empty: the
@@ -82,7 +94,7 @@ def build_layout() -> html.Div:
             tab_d(),
             _online_tab("e", "(e) Driver"),
         ]),
-        online_view(),
+        online_view(state_replay_url),
     ])
 
 
@@ -133,7 +145,7 @@ def _online_tab(tab: str, label: str) -> dcc.Tab:
     return dcc.Tab(label=label, value=tab, style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE)
 
 
-def online_view() -> html.Div:
+def online_view(state_replay_url: str | None = None) -> html.Div:
     """Sidebar O and panels B, C, E. Hidden until tab (b), (c) or (e) is selected.
 
     One Run online fills all three panels; ``callbacks`` shows the panel of the selected tab.
@@ -141,34 +153,57 @@ def online_view() -> html.Div:
     Returns:
         The view.
     """
-    mode=_group('Estimator mode','Integrated B uses one joint state/bank/AY-bias observer with reviewed M10 wheel/noise and nominal Cf/Cr/Iz assumptions. Previous modes remain available. M6 stays locked.',[
-        dcc.Dropdown(id='o-backend',options=[
-            {'label':'Simulation estimates — M6 locked','value':'simulation'},
-            {'label':'Legacy baseline','value':'legacy'},
-            {'label':'Online bias comparison — M6 locked','value':'bias_comparison'},
-            {'label':'Integrated online B — M6 locked','value':'integrated'}],value='integrated',clearable=False,
-            style={'backgroundColor':'var(--panel)','borderColor':'var(--line)'}),
-        html.Label('Simulation IMU replay rate'),
-        dcc.Dropdown(id='o-imu-rate',options=[{'label':'100 Hz exported sources','value':100},
-            {'label':'50 Hz source-hold replay','value':50}],value=100,clearable=False,
-            style={'backgroundColor':'var(--panel)','borderColor':'var(--line)'}),
-        html.Small('50 Hz holds original even gyro/AY sources; integrated B and bias comparison also hold AX. Road slope remains at 50 Hz; no interpolation.',className='hint'),
+    mode = _group("Bộ ước lượng đang dùng", "Bạn có thể tải tệp và chạy với cấu hình mặc định.", [
+        html.P(id="o-mode-summary", className="start-line",
+               children=f"{ONLINE_BACKENDS[DEFAULT_ONLINE_BACKEND]} · 100 Hz"),
     ])
     files = [_group(title, hint, [_upload(upload_id("o", key, "file"), "csv")]) for key, title, hint in O_FILES]
     start = _group("Start values", "Nominal set: from the last Run (a), or the override file below (wins).", [
         html.P("Vehicle nominal: not run, upload a nominal set below", id="o-start", className="start-line"),
         _upload(upload_id("o", "nominal", "file"), "Nominal set (override): Cf0, Cr0, Iz"),
     ])
-    thresholds = _group("Thresholds", "Gate values change when (c) may update parameters. Hands-on values "
-                        "change the flag in (e) (FR-U5).", [html.Div(className="two", children=[
-                            html.Label(className="field", children=[
-                                html.Span(label), dcc.Input(id=tid, type="number", value=value, step=0.05,disabled=True)])
-                            for tid, label, value in O_THRESHOLDS])])
-    sidebar = _sidebar("o", "Run online estimation", [mode]+files + [start, thresholds])
+    thresholds = _group("Ngưỡng tùy chỉnh", "Hands-on và hysteresis áp dụng cho M9. Ngưỡng gate dành cho bộ cũ.", [
+        html.Div(className="two", children=[
+            html.Label(className="field", children=[
+                html.Span(label), dcc.Input(id=tid, type="number", value=value, step=0.05,
+                                           disabled=tid.startswith("o-gate-"))])
+            for tid, label, value in O_THRESHOLDS
+        ]),
+    ])
+    advanced = html.Details(id="o-advanced", className="group online-advanced", children=[
+        html.Summary("Tùy chọn nâng cao"),
+        html.Div(className="field", children=[
+            html.Span("Bộ ước lượng"),
+            dcc.Dropdown(id="o-backend", options=[
+                {"label": label, "value": key} for key, label in ONLINE_BACKENDS.items()
+            ], value=DEFAULT_ONLINE_BACKEND, clearable=False),
+        ]),
+        html.Div(className="field", children=[
+            html.Span("Tần số nguồn cảm biến quán tính"),
+            dcc.Dropdown(id="o-imu-rate", options=[
+                {"label": "100 Hz · dùng mẫu gốc", "value": 100},
+                {"label": "50 Hz · giữ mẫu nguồn", "value": 50},
+            ], value=100, clearable=False),
+            html.Small("Chế độ 50 Hz giữ dấu thời gian nguồn và không nội suy.", className="hint"),
+        ]),
+        thresholds,
+    ])
+    sidebar = _sidebar("o", "Chạy ước lượng từ tệp", [mode, *files, start, advanced])
+    state = _panel("b", "State estimation",
+                   "Simulation: states, bank, grade, biases and corrected AY with quality. Legacy remains selectable.", 4)
+    if state_replay_url:
+        state.children.insert(1, html.Div(className="group", children=[
+            html.Button("Mở bản phát lại", id="b-state-replay", n_clicks=0, className="btn",
+                        **{"aria-expanded":"false", "aria-controls":"b-state-replay-frame"}),
+            html.P("Phát lại ba ca mô phỏng đã kiểm chứng cùng giá trị đối chiếu và độ phủ.", className="hint"),
+            html.Div(id="b-state-replay-frame"),
+        ]))
+    slow = _panel("c", "Slow parameter adaptation (ước lượng tham số chậm)",
+                  "Cf/m, Cr/m và K_us từ các tệp mô phỏng tải lên. M5 quyết định khi nào cập nhật.", 4)
     panels = html.Div(className="online-panels", children=[
-        _panel("b", "State estimation", "Simulation: states, bank, grade, biases and corrected AY with quality. Legacy remains selectable.", 4),
-        _panel("c", "Slow parameter adaptation", "Online: excitation gate (M5), RLS Cf/m, Cr/m (M6).", 4),
-        _panel("e", "Driver", "Online: T_driver = T_sens − T_EPS − T_aligning, hands-on (M9).", 3,
+        state,
+        slow,
+        _panel("e", "Driver", "M9 estimates handwheel torque and hands-on from closed-loop steering samples.", 3,
                extra=[closed_loop_block()]),
     ])
     return html.Div(id="online", className="app", style={"display": "none"}, children=[sidebar, panels])

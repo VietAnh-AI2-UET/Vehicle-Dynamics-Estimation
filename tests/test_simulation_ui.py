@@ -127,8 +127,8 @@ def test_missing_slope_keeps_bank_and_reports_unavailable_grade(tmp_path):
 def test_real_Dash_callback_new_default_mode_with_50Hz_replay():
     app=create_app();client=app.server.test_client();name,d,kwargs=inputs('bank_grade50',50)
     assert client.get('/').status_code==200
-    serialized=json.dumps(client.get('/_dash-layout').get_json())
-    assert 'Simulation estimates' in serialized and 'o-backend' in serialized and 'o-imu-rate' in serialized
+    serialized=json.dumps(client.get('/_dash-layout').get_json(), ensure_ascii=False)
+    assert layout.ONLINE_BACKENDS['simulation'] in serialized and 'o-backend' in serialized and 'o-imu-rate' in serialized
     keys=[layout.upload_id('o',k,'file') for k,_,_ in layout.O_FILES]+['o-nominal-file']
     files={'o-ego-file':kwargs['ego'],'o-gt-file':kwargs['gt'],'o-truth-file':kwargs['truth'],
            'o-measured-file':kwargs['measured'],'o-nominal-file':kwargs['nominal']}
@@ -177,9 +177,10 @@ def test_moving_start_keeps_uncalibrated_bank_and_biases_unavailable(tmp_path):
 def test_threshold_controls_follow_selected_backend_over_HTTP():
     app=create_app();client=app.server.test_client()
     key=next(k for k in app.callback_map if 'o-gate-ay.disabled' in k)
-    for backend,disabled in (('simulation',True),('legacy',False)):
+    for backend,disabled in (('simulation',[True,True,False,False]),('legacy',[False]*4)):
         response=client.post('/_dash-update-component',json=dict(output=key,
             outputs=[dict(id=tid,property='disabled') for tid,_,_ in layout.O_THRESHOLDS],
             inputs=[dict(id='o-backend',property='value',value=backend)],state=[],changedPropIds=['o-backend.value']))
         assert response.status_code==200
-        assert all(v['disabled'] is disabled for v in response.get_json()['response'].values())
+        values=response.get_json()['response']
+        assert [values[tid]['disabled'] for tid,_,_ in layout.O_THRESHOLDS]==disabled

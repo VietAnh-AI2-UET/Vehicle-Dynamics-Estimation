@@ -9,7 +9,7 @@ Use simulator_manifest(...) to declare a session and vehicle/nominal identity,
 read_nominal(measured_csv, nominal_set_csv, manifest), then
 read_ego(ego_csv, manifest, imported_nominal). Pass each EgoSample to the
 existing M5ReplayRunner with settings.nominal = imported_nominal.parameters.
-No ay correction is supplied: FR-C4 stays unavailable. M9-A stays separate.
+The closed-loop handwheel adapter declares its own M10 export contract.
 """
 
 import csv
@@ -20,6 +20,10 @@ from pathlib import Path
 from script.log_loader.signals import SIGNALS
 from vde.bias_feedback import FrameId, M2InputFrame
 from vde.bias_removal import GateSample, Signal
+from vde.driver_torque import (
+    HANDWHEEL_BALANCE, HANDWHEEL_REFERENCE, POSITIVE_DIRECTION,
+    HandwheelCalibration, HandwheelFrame, TorqueDeclaration, TorqueInput,
+)
 from vde.state_estimator import NominalVehicleParameters
 
 from .m3_pipeline import EgoSample
@@ -42,6 +46,16 @@ CHANNELS = (
 NOMINAL_UNITS = dict(m="kg", lf="m", lr="m", steering_ratio="-", Iz="kg*m^2",
                      Cf0="N/rad (axle, both tyres)", Cr0="N/rad (axle, both tyres)",
                      K_us="rad/(m/s2)")
+_HANDWHEEL_EXPORT = "m10_closed_loop_handwheel_v1:vehicle-true.csv"
+# Current-row observations at 100 Hz, positive left, at the handwheel.
+_HANDWHEEL_INPUTS = (
+    ("Steering torque", "T_sens", "Nm", 1.),
+    ("Steering wheel angle", "delta_sw", "rad", pi / 180),
+    ("Steering wheel speed", "delta_sw_dot", "rad/s", pi / 180),
+)
+_TORQUE_DISPLAY = (("Steering torque", "T_sens"), ("Steering motor torque", "T_EPS"),
+                   ("Driver steering torque", "T_driver_ecu"))
+_OPTIONAL_STEERING = {entry[0] for entry in _HANDWHEEL_INPUTS} | {entry[0] for entry in _TORQUE_DISPLAY}
 
 
 def simulator_manifest(*, session_id, coordinate_contract, vehicle_id, nominal_set_id,
@@ -86,11 +100,12 @@ def _validate(manifest):
             raise ValueError(f"Member A catalogue changed: {raw}")
 
 
-def _rows(path, columns):
+def _rows(path, columns, *, optional_columns=()):
     with Path(path).open(newline="", encoding="utf-8-sig") as stream:
         reader = csv.DictReader(stream)
-        if (reader.fieldnames is None or len(reader.fieldnames) != len(columns)
-                or set(reader.fieldnames) != set(columns)):
+        names = set(reader.fieldnames or ())
+        if (reader.fieldnames is None or len(reader.fieldnames) != len(names)
+                or not set(columns).difference(optional_columns) <= names <= set(columns)):
             raise ValueError(f"unexpected declared CSV schema: {path}")
         count = 0
         for row in reader:
@@ -102,7 +117,7 @@ def _rows(path, columns):
             raise ValueError(f"empty CSV: {path}")
 
 
-def _parameters(path, columns, allowed):
+def _parameters(path, columns, allowed, *, source=None):
     values = {}
     for row in _rows(path, columns):
         name = row["parameter"]
@@ -110,6 +125,8 @@ def _parameters(path, columns, allowed):
             raise ValueError(f"unknown/duplicate parameter: {name}")
         if "source" in columns and not row["source"].strip():
             raise ValueError(f"parameter source missing: {name}")
+        if source is not None and row["source"] != source:
+            raise ValueError(f"incompatible closed-loop steering calibration source: {name}")
         try:
             value = float(row["value"])
         except ValueError:
@@ -164,6 +181,16 @@ def read_ego(path, manifest, nominal):
     error, never evidence of a new sample. NaN/empty/inf means invalid; no
     interpolation, health inference, clamping or numerical fill is performed.
     """
+    for sample, _ in _read_ego_rows(path, manifest, nominal):
+        yield sample
+
+
+def read_simulation_ego(path, manifest, nominal):
+    """Yield a state sample and its raw row, allowing absent steering inputs."""
+    return _read_ego_rows(path, manifest, nominal, optional_columns=_OPTIONAL_STEERING)
+
+
+def _read_ego_rows(path, manifest, nominal, *, optional_columns=()):
     _validate(manifest)
     if (not isinstance(nominal, ImportedNominal)
             or nominal.vehicle_id != manifest["vehicle_id"]
@@ -171,7 +198,7 @@ def read_ego(path, manifest, nominal):
         raise ValueError("vehicle/nominal identity mismatch")
     columns = ("t",) + tuple(s.csv_name for s in SIGNALS if s.source == "ego")
     held = {}
-    for cycle, row in enumerate(_rows(path, columns)):
+    for cycle, row in enumerate(_rows(path, columns, optional_columns=optional_columns)):
         try:
             t = float(row["t"])
         except ValueError:
@@ -181,9 +208,11 @@ def read_ego(path, manifest, nominal):
         signals = {}
         for raw, _, name, _, scale, every in CHANNELS:
             try:
-                value = None if row[raw] == "" else float(row[raw])
+                value = float(row[raw]) if row.get(raw) else None
             except ValueError:
-                raise ValueError(f"nonnumeric ego signal: {raw}") from None
+                if raw not in optional_columns:
+                    raise ValueError(f"nonnumeric ego signal: {raw}") from None
+                value = None
             if value is not None and not isfinite(value):
                 value = None
             if name == "standstill" and value is not None and value not in (0., 1.):
@@ -200,4 +229,46 @@ def read_ego(path, manifest, nominal):
         gate = GateSample(t, signals["standstill"], signals["v"], signals["r"],
                           tuple(signals[f"v_{w}"] for w in ("fl", "fr", "rl", "rr")))
         raw_frame = M2InputFrame(identity, t, manifest["coordinate_contract"], gate, signals["ax"], signals["ay"])
-        yield EgoSample(raw_frame, signals["delta_sw"], manifest["m3_epoch"])
+        yield EgoSample(raw_frame, signals["delta_sw"], manifest["m3_epoch"]), row
+
+
+def read_handwheel_calibration(path):
+    """The closed-loop export supplies SI parameters above the torsion bar."""
+    keys = ("J_sw", "B_sw", "T_fric_sw")
+    values = _parameters(path, ("parameter", "value", "source"), keys, source=_HANDWHEEL_EXPORT)
+    if any(key not in values for key in keys):
+        raise ValueError("closed-loop steering calibration requires J_sw, B_sw and T_fric_sw")
+    catalogue = {s.csv_name: s for s in SIGNALS if s.source == "ego"}
+    for raw, name, unit, _ in _HANDWHEEL_INPUTS:
+        entry = catalogue.get(raw)
+        raw_unit = {"rad": "deg", "rad/s": "deg/s"}.get(unit, unit)
+        if entry is None or (entry.name, entry.unit, entry.rate_hz) != (name, raw_unit, 100):
+            raise ValueError(f"incompatible M10 steering catalogue: {raw}")
+    return HandwheelCalibration(*(values[key] for key in keys), source=_HANDWHEEL_EXPORT)
+
+
+def _steering_number(row, name):
+    raw = row.get(name)
+    if raw is None or not raw.strip():
+        return None
+    try:
+        return float(raw)
+    except ValueError:
+        return float("nan")
+
+
+def handwheel_frame(row, t, clock_id):
+    """Map a declared closed-loop export row to its original-time M9 inputs."""
+    inputs = []
+    for raw, _, unit, scale in _HANDWHEEL_INPUTS:
+        value = _steering_number(row, raw)
+        declaration = TorqueDeclaration(unit, POSITIVE_DIRECTION, HANDWHEEL_REFERENCE,
+                                        HANDWHEEL_BALANCE, clock_id, _HANDWHEEL_EXPORT)
+        signal = Signal(value * scale, True, t) if value is not None else None
+        inputs.append(TorqueInput(signal, declaration, t))
+    return HandwheelFrame(t, clock_id, *inputs)
+
+
+def torque_display(row):
+    """Raw ego torque observations for display, including the held ECU baseline."""
+    return {key: _steering_number(row, raw) for raw, key in _TORQUE_DISPLAY}

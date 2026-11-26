@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import plotly.graph_objects as go
-from dash import MATCH, Dash, Input, Output, State
+from dash import MATCH, Dash, Input, Output, State, html
 
 from script.estimators.EPS import inputs as eps_inputs
 from script.estimators.EPS.run import identify as identify_eps
@@ -153,7 +153,7 @@ def _gt(gt: dict | None, column: str):
 ONLINE_PLOTS: dict[str, int] = {"b": 4, "c": 4, "e": 3}
 
 
-def register(app: Dash) -> None:
+def register(app: Dash, *, state_replay_url: str | None = None) -> None:
     """Wires the tab switch and the Run buttons: (a) → ``run_a``, (d) → ``run_d``, O → ``run_online``.
 
     Args:
@@ -167,11 +167,27 @@ def register(app: Dash) -> None:
     o_keys += [layout.upload_id("o", "nominal", "file")]
     hidden, shown = {"display": "none"}, {}
 
+    if state_replay_url:
+        @app.callback(Output("b-state-replay-frame", "children"), Output("b-state-replay", "children"),
+                      Output("b-state-replay", "aria-expanded"), Input("b-state-replay", "n_clicks"),
+                      prevent_initial_call=True)
+        def show_state_replay(clicks):
+            if clicks % 2 == 0:
+                return None, "Mở bản phát lại", "false"
+            frame = html.Iframe(src=state_replay_url, title="Phát lại phần B", sandbox="allow-scripts",
+                                style={"width": "100%", "height": "1100px", "border": "0"})
+            return frame, "Đóng bản phát lại", "true"
+
     @app.callback(Output("online", "style"), *[Output(f"panel-{t}", "style") for t in layout.ONLINE_TABS],
                   Input("tabs", "value"))
     def show_online(tab):
         return (shown if tab in layout.ONLINE_TABS else hidden,
                 *[shown if tab == t else hidden for t in layout.ONLINE_TABS])
+
+    @app.callback(Output("o-mode-summary", "children"), Input("o-backend", "value"), Input("o-imu-rate", "value"))
+    def show_estimator_mode(backend, imu_rate):
+        label = layout.ONLINE_BACKENDS[backend]
+        return label if backend == "legacy" else f"{label} · {imu_rate} Hz"
 
     @app.callback(Output("o-start", "children"), Input("a-nominal", "data"),
                   Input({"type": "upload", "index": "o-nominal-file"}, "filename"))
@@ -188,7 +204,7 @@ def register(app: Dash) -> None:
 
     @app.callback(*[Output(tid,'disabled') for tid,_,_ in layout.O_THRESHOLDS],Input('o-backend','value'))
     def lock_simulation_thresholds(backend):
-        return tuple(backend!='legacy' for _ in layout.O_THRESHOLDS)
+        return tuple(backend != 'legacy' and tid.startswith('o-gate-') for tid, _, _ in layout.O_THRESHOLDS)
 
     @app.callback(*_outputs("a", 2), Output("a-nominal", "data"), Input("a-run", "n_clicks"), *_states(a_keys), prevent_initial_call=True)
     def on_run_a(_, *values):
@@ -220,8 +236,12 @@ def register(app: Dash) -> None:
     def on_run_online(_, *values):
         n = 2 * len(o_keys)
         up = _collect(o_keys, values[:n])
-        from_a,backend,imu_rate = values[n:n+3]
-        limits=values[n+3:]
+        from_a, backend, imu_rate = values[n:n+3]
+        handwheel = up["o-handwheel-file"]
+        limits = [
+            value if backend == "legacy" or (handwheel and not key.startswith("o-gate-")) else default
+            for (key, _, default), value in zip(layout.O_THRESHOLDS, values[n+3:])
+        ]
         try:
             thresholds = online.Thresholds(*(float(v) for v in limits))
         except (TypeError, ValueError):
@@ -231,7 +251,8 @@ def register(app: Dash) -> None:
         else:
             out = online.run_online(up["o-ego-file"], up["o-gt-file"], up["o-truth-file"], up["o-reference-file"],
                                     up["o-measured-file"], up["o-nominal-file"], from_a, thresholds,
-                                    backend=backend,imu_rate_hz=imu_rate)
+                                    backend=backend, imu_rate_hz=imu_rate, tilt=up["o-tilt-file"],
+                                    handwheel=handwheel)
         return tuple(v for t, n_plots in ONLINE_PLOTS.items()
                      for v in _show(out.tabs.get(t) or TabOutput(error=out.error), n_plots))
 

@@ -10,7 +10,7 @@ Order: noise-free base signals → noise → signals derived from the noisy ones
 
 import numpy as np
 
-from .config import SimConfig, Vehicle
+from .config import CLOSED_LOOP_TYPES, SimConfig, Vehicle
 from .disturbance import Conditions
 from .vehicle import G, State
 
@@ -51,7 +51,7 @@ def make_ego(
     ego = {
         **_wheel_signals(states, vehicle, dt),
         **_imu_signals(states, conditions, dt),
-        **_chassis_signals(states, conditions, dt),
+        **_chassis_signals(states, conditions, dt, closed_loop=config.scenario.type in CLOSED_LOOP_TYPES),
     }
     ego = _add_noise(ego, config, rng)
     ego.update(_derived_signals(ego, vehicle, dt))
@@ -110,7 +110,9 @@ def _imu_signals(states: list[State], conditions: list[Conditions], dt: float) -
     }
 
 
-def _chassis_signals(states: list[State], conditions: list[Conditions], dt: float) -> dict[str, np.ndarray]:
+def _chassis_signals(
+    states: list[State], conditions: list[Conditions], dt: float, *, closed_loop: bool
+) -> dict[str, np.ndarray]:
     """Road slope, steering, pedals, motor torque and brake signals.
 
     Steering torques come from the states. Open loop is hands off, so the
@@ -122,17 +124,19 @@ def _chassis_signals(states: list[State], conditions: list[Conditions], dt: floa
         states: True state at every step.
         conditions: Conditions at every step.
         dt: Step in s.
+        closed_loop: Export the instantaneous speed of the dynamic handwheel.
 
     Returns:
         Ego columns #27–42.
     """
     swa = _array(states, "theta_sw")
+    swa_speed = _array(states, "omega_sw") if closed_loop else _derivative(swa, dt)
     T_sens = _array(states, "T_sens")
     zeros = np.zeros_like(swa)
     return {
         "road_slope": np.tan(_array(conditions, "grade")),
         "swa": swa,
-        "swa_speed": _derivative(swa, dt),
+        "swa_speed": swa_speed,
         "steer_torque": T_sens,
         "driver_steer_torque": T_sens.copy(),
         "steer_motor_torque": _array(states, "T_EPS"),

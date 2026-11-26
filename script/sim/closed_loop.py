@@ -47,7 +47,8 @@ def simulate(
         def hand(theta_sw: float, omega_sw: float, target: float = delta_arm, on: float = grip) -> float:
             return on * driver.arm_torque(target, theta_sw, omega_sw, d)
 
-        state = replace(state, t=k * config.dt, theta_sw=col.theta_sw, T_sens=T_sens, T_EPS=delay[0],
+        state = replace(state, t=k * config.dt, theta_sw=col.theta_sw, omega_sw=col.omega_sw,
+                        T_sens=T_sens, T_EPS=delay[0],
                         T_driver=hand(col.theta_sw, col.omega_sw), hands_on=active.hands_on, lateral_offset=offset)
         states.append(state)
         conditions.append(active)

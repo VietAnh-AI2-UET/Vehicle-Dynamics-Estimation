@@ -120,6 +120,8 @@ def _step_steer(config: SimConfig, vehicle: Vehicle, state: State) -> DriverInpu
     sc = config.scenario
     t = state.t
     v = target_speed(config, t)
+    if t <= sc.t_start:
+        return DriverInput(delta_sw_cmd=0.0, v_target=v)
     amplitude = _steady_state_swa(vehicle, v, sc.ay_target)
     t_ramp = amplitude / math.radians(sc.rate_degs)
     t_release = sc.t_start + t_ramp + sc.hold_s
