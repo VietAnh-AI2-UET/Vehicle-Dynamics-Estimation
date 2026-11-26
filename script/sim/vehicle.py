@@ -61,6 +61,7 @@ class State:
         T_driver: Driver hand torque in Nm. Open loop: 0.
         hands_on: 1 when the driver holds the wheel, else 0.
         lateral_offset: Offset left of the lane centre in m. ``lane_keep`` only, else 0.
+        omega_sw: Instantaneous handwheel speed in rad/s for closed-loop exports.
     """
 
     t: float = 0.0
@@ -85,6 +86,7 @@ class State:
     T_driver: float = 0.0
     hands_on: float = 0.0
     lateral_offset: float = 0.0
+    omega_sw: float = 0.0
 
 
 def initial_state(config: SimConfig) -> State:

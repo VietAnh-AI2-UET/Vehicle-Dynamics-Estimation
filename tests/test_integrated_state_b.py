@@ -41,7 +41,7 @@ def test_online_bias_really_changes_corrected_AY_and_state_uses_same_posterior(m
         sample, slope = record(k)
         out = runtime.step(sample, slope)
         original = standalone.step(sample, road_slope=slope, clock_id='test-clock', parameters=runtime.parameters)
-        assert out.bias_producer == original
+        assert replace(out.bias_producer, accepted_biases=original.accepted_biases) == original
         assert out.native.state == original.state and out.native.covariance == original.covariance
         assert out.yaw_bias.value == original.accepted_biases.yaw_bias.value
         assert out.ax_bias.value == original.accepted_biases.ax_bias.value
@@ -58,6 +58,27 @@ def test_online_bias_really_changes_corrected_AY_and_state_uses_same_posterior(m
     assert out.gyro_corr.value == pytest.approx(sample.raw.ego.r.value - out.yaw_bias.value)
     assert out.ax_corr.value == pytest.approx(sample.raw.ax.value - out.ax_bias.value)
     assert dict(out.bias_consumption)['b_ay'] == 'joint_M3_posterior_and_ay_corr'
+
+
+@pytest.mark.parametrize('rate', (50, 100))
+def test_integrated_session_publishes_ax_bias_during_standstill_before_speed_filter_warmup(rate):
+    runtime = session()
+    original = AyBiasPilot(runtime.backend.settings, runtime.backend.evidence)
+    for k in range(101):
+        sample, slope = record(k, rate)
+        raw = sample.raw
+        zero = replace(raw.ego.v, value=0.)
+        ego = replace(raw.ego, v=zero, wheels=(zero,) * 4,
+                      standstill=replace(raw.ego.standstill, value=True))
+        sample = replace(sample, raw=replace(raw, ego=ego))
+        baseline = original.step(sample, road_slope=slope, clock_id='test-clock', parameters=runtime.parameters)
+        result = runtime.step(sample, slope)
+
+    assert not baseline.accepted_biases.ax_bias.available
+    assert result.ax_bias.reason == 'AX_stationary_distinct_grade_compensated_pairs'
+    assert result.ax_bias.value == pytest.approx(.02)
+    assert result.ax_corr.value == pytest.approx(0.)
+    assert result.ax_bias.source_t == slope.source_t
 
 
 def test_unknown_AY_correlation_bound_dominates_feasible_full_covariance():

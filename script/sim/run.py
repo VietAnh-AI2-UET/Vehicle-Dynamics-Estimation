@@ -12,7 +12,7 @@ from .vehicle import State, initial_state, step
 DEFAULT_OUT_ROOT = Path("data/sim")
 
 
-def run(config_path: Path, out_root: Path = DEFAULT_OUT_ROOT) -> list[Path]:
+def run(config_path: Path, out_root: Path = DEFAULT_OUT_ROOT, *, slow_inputs: bool = False) -> list[Path]:
     """Runs one scenario end to end: read, simulate, make ego, write.
 
     Args:
@@ -23,9 +23,16 @@ def run(config_path: Path, out_root: Path = DEFAULT_OUT_ROOT) -> list[Path]:
         Paths of the written files.
     """
     config, vehicle, change_points = config_io.load_inputs(Path(config_path))
+    if slow_inputs and config.dt != .01:
+        raise ValueError("slow inputs require the original 100 Hz simulator grid (dt: 0.01)")
     states, conditions = simulate(config, vehicle, change_points)
     ego = sensors.make_ego(states, conditions, config, vehicle)
-    return writers.write_all(Path(out_root) / config.name, config, vehicle, states, conditions, ego)
+    files = writers.write_all(Path(out_root) / config.name, config, vehicle, states, conditions, ego)
+    if slow_inputs:
+        from .slow_inputs import write_companions
+
+        files.extend(write_companions(files[0], config, vehicle, states, conditions))
+    return files
 
 
 def simulate(

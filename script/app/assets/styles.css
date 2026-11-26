@@ -634,6 +634,7 @@ td.pass { color: var(--pass); font-weight: 600; }
 td.fail { color: var(--fail); font-weight: 600; }
 .online-panels { min-height: 0; overflow-y: auto; }
 .online-panels > .panel { overflow-y: visible; }
+.online-advanced { border-top: 1px solid var(--line); padding-top: 9px; }
 .start-line { margin-bottom: 8px; font-size: 12px; color: var(--muted); }
 .start-line b { color: var(--text); }
 .field input[type="number"] { color: var(--text); background: var(--bg); border: 1px solid var(--line); }

@@ -18,6 +18,7 @@ DEG = 180 / pi
 KMH = 3.6
 RPM = 60 / (2 * pi)
 BAR = 1e-5  # Pa → bar
+HANDWHEEL_CALIBRATION_SOURCE = "m10_closed_loop_handwheel_v1:vehicle-true.csv"
 
 _WHEEL_NAMES = {"fl": "Front left", "fr": "Front right", "rl": "Rear left", "rr": "Rear right"}
 
@@ -84,7 +85,7 @@ def write_all(
     conditions: list[Conditions],
     ego: dict[str, np.ndarray],
 ) -> list[Path]:
-    """Builds every table and writes the 5 output files, 6 for a closed-loop scenario.
+    """Write ego, references and, for closed loop, driver truth and steering calibration.
 
     Args:
         out_dir: Output folder, e.g. ``data/sim/circle``.
@@ -103,12 +104,14 @@ def write_all(
     files = [
         (out_dir / f"{config.name}-ego.csv", format_ego(ego, states), _write_table),
         (out_dir / f"{config.name}-gt.csv", build_gt(states, conditions, config.dt), _write_table),
-        (out_dir / f"{config.name}-sim-truth.csv", build_sim_truth(states, conditions), _write_table),
+        (out_dir / f"{config.name}-sim-truth.csv", build_sim_truth(states, conditions, vehicle), _write_table),
         (out_dir / "vehicle-measured.csv", measured, _write_parameters),
         (out_dir / "vehicle-reference.csv", reference, _write_parameters),
     ]
     if config.scenario.type in CLOSED_LOOP_TYPES:
         files.append((out_dir / f"{config.name}-closed-loop.csv", build_closed_loop(states), _write_table))
+        calibration = {name: getattr(vehicle, name) for name in ("J_sw", "B_sw", "T_fric_sw")}
+        files.append((out_dir / "vehicle-handwheel.csv", calibration, _write_handwheel_calibration))
     for path, content, writer in files:
         writer(content, path)
     return [path for path, _, _ in files]
@@ -173,7 +176,7 @@ def build_gt(states: list[State], conditions: list[Conditions], dt: float) -> di
     return table
 
 
-def build_sim_truth(states: list[State], conditions: list[Conditions]) -> dict[str, np.ndarray]:
+def build_sim_truth(states: list[State], conditions: list[Conditions], vehicle: Vehicle | None = None) -> dict[str, np.ndarray]:
     """Builds the sim-truth table: the answers for scoring, SI units.
 
     Args:
@@ -186,7 +189,7 @@ def build_sim_truth(states: list[State], conditions: list[Conditions]) -> dict[s
         ``T_sens_ref``, ``T_EPS_ref``, ``T_aligning_ref``, ``T_driver_ref``, ``hands_on_ref``.
     """
     vx, vy = _array(states, "vx"), _array(states, "vy")
-    return {
+    truth = {
         "t": _array(states, "t"),
         "beta_ref": np.arctan2(vy, np.maximum(vx, 1e-6)),
         "vy_ref": vy,
@@ -201,6 +204,16 @@ def build_sim_truth(states: list[State], conditions: list[Conditions]) -> dict[s
         "T_driver_ref": _array(states, "T_driver"),
         "hands_on_ref": _array(states, "hands_on"),
     }
+
+    if vehicle is not None:
+        mass = vehicle.m + _array(conditions, "m_add")
+        cf_m = vehicle.Cf * _array(conditions, "Cf_scale") / mass
+        cr_m = vehicle.Cr * _array(conditions, "Cr_scale") / mass
+        supported = (cf_m > 0) & (cr_m > 0)
+        gradient = np.full_like(cf_m, np.nan)
+        gradient[supported] = (vehicle.lr / cf_m[supported] - vehicle.lf / cr_m[supported]) / (vehicle.lf + vehicle.lr)
+        truth.update(Cf_m_ref=cf_m, Cr_m_ref=cr_m, K_us_ref=gradient)
+    return truth
 
 
 def build_closed_loop(states: list[State]) -> dict[str, np.ndarray]:
@@ -258,7 +271,11 @@ def _write_table(table: dict[str, np.ndarray], path: Path) -> None:
             writer.writerow(_fmt(x) for x in row)
 
 
-def _write_parameters(params: dict[str, float], path: Path) -> None:
+def _write_handwheel_calibration(params: dict[str, float], path: Path) -> None:
+    _write_parameters(params, path, source=HANDWHEEL_CALIBRATION_SOURCE)
+
+
+def _write_parameters(params: dict[str, float], path: Path, *, source: str = "simulator") -> None:
     """Writes a parameter file with columns ``parameter``, ``value``, ``source``.
 
     Args:
@@ -268,7 +285,7 @@ def _write_parameters(params: dict[str, float], path: Path) -> None:
     with Path(path).open("w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["parameter", "value", "source"])
-        writer.writerows([name, _fmt(value), "simulator"] for name, value in params.items())
+        writer.writerows([name, _fmt(value), source] for name, value in params.items())
 
 
 def _fmt(x: float) -> str:

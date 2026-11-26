@@ -124,7 +124,7 @@ def _run_online(circle, **kw):
     args = dict(ego=_upload(circle / "circle-ego.csv"), gt=_upload(circle / "circle-gt.csv"),
                 truth=_upload(circle / "circle-sim-truth.csv"), reference=_upload(circle / "vehicle-reference.csv"),
                 measured=_upload(circle / "vehicle-measured.csv"), nominal=None, nominal_from_a=NOMINAL,
-                thresholds=online.Thresholds())
+                thresholds=online.Thresholds(), backend="legacy")
     return online.run_online(**(args | kw))
 
 
@@ -195,6 +195,42 @@ def test_read_parameters(tmp_path):
 
 
 # ---------- the real app ----------
+
+def test_optional_state_replay_is_local_to_state_panel(tmp_path):
+    default_app = create_app()
+    default_client = default_app.server.test_client()
+    assert "/state-replay" not in {rule.rule for rule in default_app.server.url_map.iter_rules()}
+    assert b"b-state-replay" not in default_client.get("/_dash-layout").data
+
+    replay = tmp_path / "replay.html"
+    replay.write_text("<!doctype html><title>Verified replay</title>", encoding="utf-8")
+    app = create_app(replay)
+    client = app.server.test_client()
+    served = client.get("/state-replay")
+    assert served.mimetype == "text/html" and served.data == replay.read_bytes()
+    assert b"b-state-replay" in client.get("/_dash-layout").data
+
+    output = next(key for key in app.callback_map if "b-state-replay-frame.children" in key)
+    for clicks in (1, 2):
+        response = client.post("/_dash-update-component", json={
+            "output": output,
+            "outputs": [
+                {"id": "b-state-replay-frame", "property": "children"},
+                {"id": "b-state-replay", "property": "children"},
+                {"id": "b-state-replay", "property": "aria-expanded"},
+            ],
+            "inputs": [{"id": "b-state-replay", "property": "n_clicks", "value": clicks}],
+            "state": [],
+            "changedPropIds": ["b-state-replay.n_clicks"],
+        })
+        assert response.status_code == 200
+        frame = response.get_json()["response"]["b-state-replay-frame"]["children"]
+        if clicks == 1:
+            assert frame["props"]["src"] == "/state-replay"
+            assert frame["props"]["sandbox"] == "allow-scripts"
+        else:
+            assert frame is None
+
 
 def test_page_and_run_callback_over_http(circle):
     app = create_app()

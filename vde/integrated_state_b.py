@@ -2,8 +2,9 @@
 
 The AY/bank/bias observer already estimates vy/r/g/bay jointly. Its posterior
 is consumed directly as M3 state: no external-bias pseudo-measurement and no
-second fusion of the same wheel/AY data. Gyro/AX bias retain their accepted
-algorithms; corrected gyro/AX are output channels, not independent lateral aids.
+second fusion of the same wheel/AY data. The longitudinal pilot handles
+stationary AX bias and qualified turn prediction. Corrected gyro and AX are
+output channels, not independent lateral aids.
 No files, truth, simulator, M5 or M6. Nominal-model applicability is conditional.
 """
 from dataclasses import dataclass, replace
@@ -14,6 +15,7 @@ import numpy as np
 from .ay_bias_pilot import AyBiasPilot, AyModelEvidence, nominal_signature
 from .backend_contract import ParameterSnapshot
 from .lateral_calibration import SensorBinding
+from .longitudinal_bias import LongitudinalBiasPilot
 from .online_bias_pilot import BiasPilotEvidence
 from .simulation_estimates import (GradeLowPass, ScalarNoiseEvidence, SimulationChannel,
                                   SimulationConfig, SimulationResult, unavailable)
@@ -72,9 +74,12 @@ def ay_correction_bound(raw_variance, posterior):
 
 
 class IntegratedStateBackend:
+    _pilot_type = AyBiasPilot
+
     def __init__(self, settings, model_evidence, slope_noise, config=SimulationConfig()):
         self.settings, self.evidence, self.slope_noise = settings, model_evidence, slope_noise
-        self.pilot = AyBiasPilot(settings, model_evidence)
+        self.pilot = self._pilot_type(settings, model_evidence)
+        self.pilot.accepted = LongitudinalBiasPilot(model_evidence.sensors)
         self.grade = GradeLowPass(config)
         self._identity = None
 
@@ -168,6 +173,8 @@ class IntegratedStateBackend:
 
 
 class IntegratedSession:
+    _backend_type = IntegratedStateBackend
+
     def __init__(self, settings, first_sample, *, clock_id, end_t, profile=IntegratedProfile()):
         if first_sample.raw.t != 0. or not isfinite(end_t) or end_t < 0:
             raise ValueError('integrated session requires original t0 and finite acquisition horizon')
@@ -188,7 +195,7 @@ class IntegratedSession:
             clock_id, 'M6.nominal_only', 0, first_sample.raw.frame_id.cycle_id,
             (p.cf_n_per_rad / p.mass_kg, p.cr_n_per_rad / p.mass_kg), p.inertia_kgm2 / p.mass_kg,
             0., end_t, 'nominal_readonly_no_M5_M6')
-        self.backend = IntegratedStateBackend(settings, evidence, slope)
+        self.backend = self._backend_type(settings, evidence, slope)
 
     def step(self, sample, road_slope):
         if SensorBinding.from_sample(sample, self.clock_id) != self.binding or sample.raw.t > self.end_t:

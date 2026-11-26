@@ -18,8 +18,12 @@ def _value(v):
 
 def state_figures(run, refs):
     plots = simulation_view.state_figures(run, refs)
+    continuous = run['backend'] == 'continuous'
+    mode = 'Continuous B' if continuous else 'Integrated B'
     for fig in plots:
-        fig.update_layout(title_text='Integrated B: ' + fig.layout.title.text)
+        fig.update_layout(title_text=f'{mode}: {fig.layout.title.text}')
+    if continuous:
+        plots[0].update_layout(height=640, margin=dict(l=55,r=20,t=120,b=45))
     gyro = run['auxiliary']['gyro_corr']
     plots[0].add_trace(go.Scatter(x=run['t'], y=[p.value * DEG if p.available else None for p in gyro],
         name='Gyro − online b_r (diagnostic)', line=dict(color='#b59cf6', dash='dot'),
@@ -32,21 +36,27 @@ def state_figures(run, refs):
         plots[2].add_trace(go.Scatter(x=run['t'], y=values + 2 * std, line=dict(width=0),
             fill='tonexty', fillcolor='rgba(67,198,193,.14)', name='Conditional ±2σ',
             showlegend=row == 1, hoverinfo='skip', connectgaps=False), row=row, col=1)
-    plots[2].update_layout(height=640, title_text='Integrated B: online sensor biases')
+    plots[2].update_layout(height=640, title_text=f'{mode}: online sensor biases')
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=.15)
     for row, key, ref, label in ((1, 'ay_corr', 'ay_ref', 'a_y,corr (m/s²)'),
                                 (2, 'ax_corr', 'ax_ref', 'a_x,corr (m/s²)')):
-        values = run[key] if key in run else [p.value for p in run['auxiliary'][key]]
-        fig.add_trace(go.Scatter(x=run['t'], y=values, name=label, line=dict(color='#43c6c1'),
-            connectgaps=False, showlegend=row == 1), row=row, col=1)
+        if key in run:
+            support = run['support'][key]
+            simulation_view.add_quality_series(fig, row, run['t'], run[key], run['quality'][key],
+                                               support['reason'], label, support['source_t'], support['valid_until_t'])
+        else:
+            points = run['auxiliary'][key]
+            simulation_view.add_quality_series(fig, row, run['t'], [p.value if p.available else None for p in points],
+                                               [p.quality for p in points], [p.reason for p in points], label,
+                                               [p.source_t for p in points], [p.valid_until_t for p in points])
         if ref in refs:
             fig.add_trace(go.Scatter(x=run['t'], y=refs[ref], name='Reference',
-                line=dict(color='#ff9370', dash='dash'), showlegend=row == 1), row=row, col=1)
+                line=dict(color='#ff9370', dash='dash'), legendgroup='reference', showlegend=row == 1), row=row, col=1)
         fig.update_yaxes(title_text=label, row=row, col=1)
     fig.update_xaxes(title_text='Original target time (s)', row=2, col=1)
     fig.update_layout(**(figures._LOOK | dict(margin=dict(l=65, r=20, t=80, b=45),
         legend=dict(orientation='h', y=1.01, yanchor='bottom', font=dict(size=11)))),
-        title=dict(text='Integrated B: corrected acceleration', font=dict(size=14)), height=640)
+        title=dict(text=f'{mode}: corrected acceleration', font=dict(size=14)), height=640)
     plots[3] = fig
     return plots
 
@@ -61,13 +71,14 @@ def state_table(run, refs, tiers):
         method = 'Joint M3 posterior'
         if key == 'grade': method = 'ECU slope → angle → LPF'
         if key == 'b_r': method = 'Accepted gyro/wheel bias KF'
-        if key == 'b_ax': method = 'Accepted speed/AX/grade KF'
+        if key == 'b_ax': method = 'AX bias from standstill or speed and ECU grade'
         scale = DEG if key in ('beta', 'r', 'bank', 'grade', 'b_r') else 1.
         details = dict(frame_id=packet['frame_id'], m3_epoch=packet['m3_epoch'], clock_id=packet['clock_id'],
             quality=q, bias_consumption=packet['bias_consumption'], assumptions=packet['assumptions'],
             correction_covariance_kind=packet['correction_covariance_kind'],
             correction_covariance_bound=packet['correction_covariance'],
             posterior=packet['posterior'], learning_allowed=False, M6_locked=True)
+        if 'continuity' in packet:details['continuity']=packet['continuity']
         rows.append(dict(Parameter=old['Parameter'], Estimate=old['Estimate'],
             **{'Std (1σ)': _value(np.sqrt(q['variance']) * scale) if q['variance'] is not None else '—'},
             Unit=old['Unit'], Method=method, **{k: old[k] for k in ('Quality', 'Coverage %', 'RMSE', 'Reference',
@@ -94,8 +105,15 @@ def state_table(run, refs, tiers):
 
 
 def notice(run, reference_notes=()):
-    return ' '.join([
-        f"Integrated online B · IMU {run['profile'].imu_rate_hz} Hz · M6 LOCKED, 0 updates.",
+    extra=[]
+    mode='Integrated online B'
+    if run['backend']=='continuous':
+        mode='Continuous online B'
+        extra=['Rejected short wheel samples use prediction for at most 60 ms; measurements remain rejected.',
+            'Large/sustained faults stay unavailable. Nominal-model contradiction latches until a new epoch/session.',
+            'The original-observer monitor shares input signals: it is a diagnostic, not independent evidence.']
+    return ' '.join(extra+[
+        f"{mode} · IMU {run['profile'].imu_rate_hz} Hz · M6 LOCKED, 0 updates.",
         'b_ay is part of the same joint posterior as vy/r/gravity/bank and is used in ay_corr; these are current runtime outputs.',
         'b_r corrects gyro for diagnostics; M3 yaw uses wheel/model information. That corrected gyro is not fused as a second independent wheel-based aid.',
         'b_ax is used in a_x,corr. Grade remains ECU Road slope converted and filtered (not independent grade identification).',

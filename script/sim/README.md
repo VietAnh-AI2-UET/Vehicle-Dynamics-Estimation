@@ -30,6 +30,7 @@ vehicle-reference.csv     Cf0, Cr0, Iz, K_us → tab (a) scoring
                           J_c, B_c, k_tb, T_fric, tau_d → tab (d) scoring
                           J_sw, B_sw, T_fric_sw, k_tbar, trail_m → steering wheel part, for M9
 lane_keep-closed-loop.csv t, T_driver_model, T_EPS, lateral_offset (lane_keep only)
+vehicle-handwheel.csv    versioned SI steering calibration (closed loop only, M9 input)
 ```
 
 Same config and seed always give identical files.

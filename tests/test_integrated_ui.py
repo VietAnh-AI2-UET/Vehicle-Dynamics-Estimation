@@ -35,7 +35,7 @@ def runs():
 
 
 @pytest.mark.parametrize('case', ('combined_drift', 'imu50_step'))
-def test_all_channels_match_targeted_research_and_are_current_runtime_outputs(runs, case):
+def test_lateral_gyro_and_grade_channels_match_targeted_research(runs, case):
     name, _ = dataset(case)
     path = CAPTURES / name / 'capture.csv'
     if not path.exists():
@@ -43,7 +43,7 @@ def test_all_channels_match_targeted_research_and_are_current_runtime_outputs(ru
     expected = list(csv.DictReader(path.open(newline='', encoding='utf-8')))
     run = runs[case]
     aliases = dict(r='yaw', b_r='yaw_bias', b_ax='ax_bias', b_ay='ay_bias')
-    for key in CHANNELS:
+    for key in CHANNELS.keys() - {"b_ax"}:
         ref = aliases.get(key, key)
         np.testing.assert_array_equal(run[key], [float(r[ref]) if r[ref] else np.nan for r in expected])
         assert run['quality'][key] == [r[ref + '_quality'] for r in expected]
@@ -77,7 +77,7 @@ def test_integrated_table_has_no_separate_research_rows_and_shows_actual_methods
     assert 'same joint posterior' in notice and 'M6 LOCKED' in notice and 'upper bounds' in notice
 
 
-def test_real_HTTP_default_mode_and_GT_is_scoring_only(monkeypatch, runs):
+def test_real_HTTP_integrated_option_and_GT_is_scoring_only(monkeypatch, runs):
     import script.app.simulation_online as runtime
     import script.app.simulation_scoring as scoring
     events = []
@@ -103,7 +103,9 @@ def test_real_HTTP_default_mode_and_GT_is_scoring_only(monkeypatch, runs):
             for child in component:
                 found = find(child, wanted)
                 if found: return found
-    assert find(client.get('/_dash-layout').get_json(), 'o-backend')['value'] == 'integrated'
+    backend = find(client.get('/_dash-layout').get_json(), 'o-backend')
+    assert backend['value'] == 'integrated'
+    assert 'continuous' in {option['value'] for option in backend['options']}
     kwargs = inputs() | dict(backend='integrated')
     keys = [layout.upload_id('o', k, 'file') for k, _, _ in layout.O_FILES] + ['o-nominal-file']
     files = {'o-' + k + '-file': kwargs[k] for k in ('ego', 'gt', 'truth', 'reference', 'measured', 'nominal')}

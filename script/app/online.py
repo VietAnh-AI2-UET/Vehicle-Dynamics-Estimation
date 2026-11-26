@@ -29,6 +29,7 @@ from .uploads import Upload
 
 # Nominal-set columns the pipeline needs. ``Iz`` may come from the measured file instead.
 NOMINAL_KEYS: tuple[str, ...] = ("Cf0", "Cr0", "Iz")
+DEFAULT_ONLINE_BACKEND = "integrated"
 
 
 @dataclass
@@ -63,7 +64,8 @@ class OnlineOutput:
 
 def run_online(ego: Upload, gt: Upload, truth: Upload, reference: Upload, measured: Upload,
                nominal: Upload, nominal_from_a: dict | None, thresholds: Thresholds, *,
-               backend: str = 'legacy', imu_rate_hz: int = 100) -> OnlineOutput:
+               backend: str = DEFAULT_ONLINE_BACKEND, imu_rate_hz: int = 100,
+               handwheel: Upload = None, tilt: Upload = None) -> OnlineOutput:
     """Run online: Member B pipeline on one ego log, then plots and tables for (b), (c), (e).
 
     Args:
@@ -75,12 +77,17 @@ def run_online(ego: Upload, gt: Upload, truth: Upload, reference: Upload, measur
         nominal: Nominal set override upload, or None. Wins over ``nominal_from_a``.
         nominal_from_a: ``{"Cf0", "Cr0", "Iz"}`` from the last Run (a), or None.
         thresholds: Sidebar thresholds.
+        backend: Integrated B by default. Select legacy to run the earlier online pipeline.
+        handwheel: Steering calibration from the same closed-loop simulator export.
+        tilt: Optional road-tilt observations for the slow estimator.
 
     Returns:
         Content for the three panels, or only ``error`` when the run is blocked.
     """
     from .callbacks import TabOutput  # callbacks imports this module
 
+    slow = None
+    slow_error = ""
     try:
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
@@ -88,25 +95,40 @@ def run_online(ego: Upload, gt: Upload, truth: Upload, reference: Upload, measur
                 raise ValueError("ego log is required")
             if measured is None:
                 raise ValueError("measured parameters file is required (m, lf, lr, steering_ratio)")
-            if backend not in ('legacy','simulation','bias_comparison','integrated'):
+            if backend not in ('legacy','simulation','bias_comparison','integrated','continuous'):
                 raise ValueError('select a supported online backend')
             nominal_path, source = _nominal_file(nominal, nominal_from_a, folder)
             ego_path=uploads.to_path(ego, folder / 'member-b')
             measured_path=uploads.to_path(measured,folder)
-            if backend in ('simulation','bias_comparison','integrated'):
+            if backend in ('simulation','bias_comparison','integrated','continuous'):
                 from .simulation_online import run_simulation
                 from .simulation_scoring import exact_references
                 options={'bias_comparison':True} if backend=='bias_comparison' else {}
                 if backend=='integrated':options={'integrated':True}
-                run=run_simulation(ego_path,measured_path,nominal_path,source,imu_rate_hz=imu_rate_hz,**options)
+                if backend=='continuous':options={'integrated':True,'continuity':True}
+                run=run_simulation(
+                    ego_path, measured_path, nominal_path, source, imu_rate_hz=imu_rate_hz,
+                    handwheel_path=uploads.to_path(handwheel, folder / 'handwheel'),
+                    hands_on_threshold_nm=thresholds.hands_on,
+                    hands_off_threshold_nm=thresholds.hands_on - thresholds.hysteresis, **options)
+                if tilt is not None:
+                    if backend not in ("integrated", "continuous") or imu_rate_hz != 100:
+                        slow_error = "Chọn B tích hợp hoặc B liên tục và mẫu gốc 100 Hz để chạy bộ tham số chậm."
+                    else:
+                        from .slow_upload import run_uploaded_slow
+                        try:
+                            slow = run | run_uploaded_slow(ego_path, measured_path, nominal_path,
+                                uploads.to_path(tilt, folder / "road-tilt"), folder, run["t"])
+                        except ValueError as err:
+                            slow_error = str(err)
                 # Estimator has finished. Only the scorer receives these files.
                 refs,tiers,reference_notes=exact_references(uploads.to_path(gt,folder/'score-gt'),
                     uploads.to_path(truth,folder/'score-truth'),run['t'])
-                # Raw torque overlays only; this table never enters the estimator.
-                display_ego=uploads.load_pair(ego,None,folder/'display-ego').ego
                 camera=False
             else:
                 run = _run_pipeline(ego_path,measured_path,nominal_path,source,thresholds)
+                if tilt is not None:
+                    slow_error = "Chọn B liên tục hoặc B tích hợp và mẫu gốc 100 Hz để dùng tệp độ nghiêng."
                 log = uploads.load_pair(ego, gt, folder, truth)
                 refs = {k: _on_grid(log.refs, k, run['t']) for k in log.refs if k != 't'}
                 tiers=log.tiers;camera='c0' in log.ego and 'c1' in log.ego
@@ -116,7 +138,7 @@ def run_online(ego: Upload, gt: Upload, truth: Upload, reference: Upload, measur
     except (ValueError, KeyError) as err:
         return OnlineOutput(error=_message(err))
 
-    if backend=='integrated':
+    if backend in ('integrated','continuous'):
         from . import integrated_view
         state=TabOutput(figures=integrated_view.state_figures(run,refs),rows=integrated_view.state_table(run,refs,tiers),
             notice=integrated_view.notice(run,reference_notes))
@@ -130,12 +152,24 @@ def run_online(ego: Upload, gt: Upload, truth: Upload, reference: Upload, measur
             notice=simulation_view.notice(run,reference_notes))
     else:
         state=TabOutput(figures=_state_figures(run,refs),rows=_state_rows(run,refs,tiers),notice=_state_notice(run,camera))
+    if backend == 'legacy':
+        driver = TabOutput(figures=_driver_figures(run, display_ego), rows=_driver_rows(run, refs),
+                           notice=_driver_notice(run))
+    else:
+        from . import driver_view
+        driver = TabOutput(figures=driver_view.plots(run, refs), rows=driver_view.rows(run, refs),
+                           notice=driver_view.notice(run))
+    slow_data = run if slow is None else slow
+    slow_refs = _slow_references(slow_data, refs, ref, measured_values)
+    slow_notice = _slow_notice(slow_data, source)
+    if slow is not None and not all(k in refs for k in ("Cf_m_ref", "Cr_m_ref", "K_us_ref")):
+        slow_notice += " Để chấm theo từng thời điểm, tải sim-truth có Cf_m_ref, Cr_m_ref và K_us_ref."
     return OnlineOutput(tabs={
         "b": state,
-        "c": TabOutput(figures=_slow_figures(run, ref, measured_values),
-                       rows=_slow_rows(run, ref, measured_values), notice=_slow_notice(run, source)),
-        "e": TabOutput(figures=_driver_figures(run, display_ego), rows=_driver_rows(run, refs),
-                       notice=_driver_notice(run)),
+        "c": TabOutput(figures=_slow_figures(slow_data, slow_refs),
+                       rows=_slow_rows(slow_data, slow_refs),
+                       notice=slow_notice, error=slow_error),
+        "e": driver,
     })
 
 
@@ -219,7 +253,7 @@ def _config(state, thresholds: Thresholds) -> OnlineConfig:
     old = config.driver
     driver = DriverTorqueConfig(thresholds.hands_on, thresholds.hands_on - thresholds.hysteresis,
                                 old.max_age_s, old.max_skew_s, old.max_step_s)
-    return replace(config, temporal=temporal, driver=driver)
+    return replace(config, temporal=temporal, driver=driver, driver_actor="simulated_driver")
 
 
 def _counts(values) -> dict[str, int]:
@@ -291,36 +325,72 @@ def _state_notice(run: dict, camera: bool) -> str:
 
 # ---------- (c) Slow ----------
 
-def _slow_figures(run: dict, ref: dict, measured: dict) -> list:
+def _slow_references(run, refs, ref, measured):
+    """Use frame-aligned plant truth for adaptation. Older simulator exports only describe the starting vehicle."""
+    cf, cr = _ratio_refs(ref, measured)
+    scores = {}
+    for key, static in (("Cf_m_ref", cf), ("Cr_m_ref", cr), ("K_us_ref", ref.get("K_us"))):
+        if key in refs:
+            scores[key] = refs[key]
+        elif not run.get("slow_uploaded") and static is not None:
+            scores[key] = _flat(static, run["t"])
+    return scores
+
+
+def _slow_figures(run: dict, refs: dict) -> list:
     t = run["t"]
-    cf_ref, cr_ref = _ratio_refs(ref, measured)
     return [
         figures.flag_strip(t, run["gate"], "Gate open"),
-        figures.estimate_vs_ref(t, run["cf_m"], _flat(cf_ref, t), "Cf/m (N/rad/kg)"),
-        figures.estimate_vs_ref(t, run["cr_m"], _flat(cr_ref, t), "Cr/m (N/rad/kg)"),
-        figures.estimate_vs_ref(t, run["K_us"] * DEG * 9.81, _flat(ref.get("K_us"), t, DEG * 9.81), "K_us (°/g)"),
+        figures.estimate_vs_ref(t, run["cf_m"], refs.get("Cf_m_ref"), "Cf/m (N/rad/kg)"),
+        figures.estimate_vs_ref(t, run["cr_m"], refs.get("Cr_m_ref"), "Cr/m (N/rad/kg)"),
+        figures.estimate_vs_ref(t, run["K_us"] * DEG * 9.81, _ref(refs, "K_us_ref", DEG * 9.81), "K_us (°/g)"),
     ]
 
 
-def _slow_rows(run: dict, ref: dict, measured: dict) -> list[dict]:
-    cf_ref, cr_ref = _ratio_refs(ref, measured)
-    rows = [
-        tables.row("Cf/m", _last(run["cf_m"]), cf_ref, 10),
-        tables.row("Cr/m", _last(run["cr_m"]), cr_ref, 10),
-        tables.row("K_us", _last(run["K_us"]), ref.get("K_us"), 10),
-    ]
+def _slow_rows(run: dict, refs: dict) -> list[dict]:
+    rows = []
+    for label, key, ref_key in (("Cf/m", "cf_m", "Cf_m_ref"), ("Cr/m", "cr_m", "Cr_m_ref"), ("K_us", "K_us", "K_us_ref")):
+        indices = np.flatnonzero(np.isfinite(run[key]))
+        stamp = indices[-1] if indices.size else None
+        truth = refs.get(ref_key)
+        target = truth[stamp] if stamp is not None and truth is not None and np.isfinite(truth[stamp]) else None
+        rows.append(tables.row(label, _last(run[key]), target, 10))
     if run["update_count"] == 0:  # still the start values: nothing was adapted, so nothing to score
         rows = [r | {"Parameter": r["Parameter"] + " (start value, no update)", "Status": ""} for r in rows]
+    detail = []
+    if run.get("slow_uploaded"):
+        detail = [
+            tables.info_row("σ(Cf/m) · σ(Cr/m) [N/(rad·kg)]",
+                            f"{run['sigma_cf'][-1]:.3g} · {run['sigma_cr'][-1]:.3g}"),
+            tables.info_row("M5 mở, tổng thời gian", f"{np.count_nonzero(run['gate']) * .01:.2f} giây"),
+        ]
+        if run["first_applied_t"] is not None:
+            detail.append(tables.info_row("Áp dụng bộ tham số đầu tiên", f"{run['first_applied_t']:.2f} giây"))
+        if run.get("output_fit_updates"):
+            detail.append(tables.info_row("Cập nhật có tinh chỉnh theo tốc độ quay và lực riêng ngang",
+                                          str(run["output_fit_updates"])))
+        if run["slow_gate_reasons"]:
+            detail.append(tables.info_row("Lý do M5 đóng nhiều nhất", "; ".join(
+                f"{reason} ({count} khung)" for reason, count in run["slow_gate_reasons"].most_common(2))))
     return rows + [
         tables.info_row("Gate open", f"{_share(run['gate']):.1f} % of frames"),
         tables.info_row("RLS updates", str(run["update_count"])),
-    ]
+    ] + detail
 
 
 def _slow_notice(run: dict, source: str) -> str:
     text = f"Start values: {source}."
+    if run.get("slow_uploaded"):
+        if run["update_count"]:
+            return (f"Đã ước lượng riêng từ các tệp mô phỏng vừa tải, {run['update_count']} lần cập nhật. "
+                    "M3 dùng tham số danh định. σ là độ bất định có điều kiện.")
+        if run["slow_source_reasons"]["qualified"] == 0:
+            return ("Giữ tham số danh định. Thiếu đoạn nguồn đủ điều kiện hoặc hiệu chuẩn lúc đứng yên "
+                    "cho gia tốc, tốc độ quay và độ nghiêng.")
+        return "Giữ tham số danh định. M5 và các cửa sổ xác nhận chưa đủ điều kiện cho một lần cập nhật."
     if run.get('m6_locked') is True:
-        return text+' M6 LOCKED for simulation verification: 0 updates; nominal version0. Numerical state/correction points are not approved adaptation inputs.'
+        return (text + " M6 LOCKED (M6 đang khóa ở đường chạy trạng thái). Để ước lượng phần (c), tải thêm "
+                "tệp quan sát độ nghiêng mặt đường và chạy B liên tục hoặc B tích hợp ở 100 Hz.")
     if run["update_count"] == 0:
         reasons = ", ".join(name for name, _ in run["reasons"] if not name.startswith("driver_"))
         text += f" No RLS update: the gate never opened ({reasons}). Parameters stay at nominal."

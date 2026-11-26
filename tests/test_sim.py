@@ -3,6 +3,7 @@
 import csv
 import math
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -14,9 +15,9 @@ from script.estimators.nominal.inputs import from_table, load_measured
 from script.estimators.nominal.transient import fit_transient
 from script.log_loader.run import load as load_log
 from script.sim import __main__ as cli
-from script.sim.config import load_config, load_disturbance, load_vehicle
+from script.sim.config import load_config, load_disturbance, load_inputs, load_vehicle
 from script.sim.disturbance import conditions_at
-from script.sim.run import run
+from script.sim.run import run, simulate
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ROOT / "script" / "sim" / "configs"
@@ -100,6 +101,14 @@ def test_step_steer_rise_time_and_steady_state(outputs):
     assert np.mean(ay[held]) == pytest.approx(4.0, rel=0.05)
     assert abs(swa[-1]) < 0.01 * amplitude  # steered back to 0
     assert gt["Ego speed"][-1] * 3.6 == pytest.approx(80.0, abs=1.0)
+
+
+def test_step_steer_allows_standstill_before_steering():
+    config, vehicle, changes = load_inputs(CONFIGS / "step_steer.yaml")
+    config = replace(config, scenario=replace(config.scenario, standstill_s=1.))
+    states, _ = simulate(config, vehicle, changes)
+    assert all(state.vx == 0. for state in states if state.t < 1.)
+    assert states[-1].vx > 8.
 
 
 def test_sine_sweep_frequency_rises(outputs):
