@@ -1,4 +1,4 @@
-"""Builds the gt and sim-truth tables and writes all 5 output files.
+"""Builds the gt, sim-truth and closed-loop tables and writes the output files.
 
 This is the only module that writes files. Column names for ego and gt
 match ``data/motion-signal-list.csv`` exactly.
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .config import SimConfig, Vehicle
+from .config import CLOSED_LOOP_TYPES, SimConfig, Vehicle
 from .disturbance import Conditions
 from .vehicle import State, understeer_gradient
 
@@ -84,7 +84,7 @@ def write_all(
     conditions: list[Conditions],
     ego: dict[str, np.ndarray],
 ) -> list[Path]:
-    """Builds every table and writes the 5 output files.
+    """Builds every table and writes the 5 output files, 6 for a closed-loop scenario.
 
     Args:
         out_dir: Output folder, e.g. ``data/sim/circle``.
@@ -107,6 +107,8 @@ def write_all(
         (out_dir / "vehicle-measured.csv", measured, _write_parameters),
         (out_dir / "vehicle-reference.csv", reference, _write_parameters),
     ]
+    if config.scenario.type in CLOSED_LOOP_TYPES:
+        files.append((out_dir / f"{config.name}-closed-loop.csv", build_closed_loop(states), _write_table))
     for path, content, writer in files:
         writer(content, path)
     return [path for path, _, _ in files]
@@ -180,7 +182,8 @@ def build_sim_truth(states: list[State], conditions: list[Conditions]) -> dict[s
 
     Returns:
         ``t`` + ``beta_ref``, ``vy_ref``, ``bank_ref``, ``grade_ref``,
-        ``b_r_ref``, ``b_ax_ref``, ``b_ay_ref``.
+        ``b_r_ref``, ``b_ax_ref``, ``b_ay_ref``, then the steering torques
+        ``T_sens_ref``, ``T_EPS_ref``, ``T_aligning_ref``, ``T_driver_ref``, ``hands_on_ref``.
     """
     vx, vy = _array(states, "vx"), _array(states, "vy")
     return {
@@ -192,6 +195,28 @@ def build_sim_truth(states: list[State], conditions: list[Conditions]) -> dict[s
         "b_r_ref": _array(conditions, "b_r"),
         "b_ax_ref": _array(conditions, "b_ax"),
         "b_ay_ref": _array(conditions, "b_ay"),
+        "T_sens_ref": _array(states, "T_sens"),
+        "T_EPS_ref": _array(states, "T_EPS"),
+        "T_aligning_ref": _array(states, "T_aligning"),
+        "T_driver_ref": _array(states, "T_driver"),
+        "hands_on_ref": _array(states, "hands_on"),
+    }
+
+
+def build_closed_loop(states: list[State]) -> dict[str, np.ndarray]:
+    """Builds the closed-loop result table (FR-S6), SI units.
+
+    Args:
+        states: True state at every step.
+
+    Returns:
+        ``t``, ``T_driver_model``, ``T_EPS``, ``lateral_offset``.
+    """
+    return {
+        "t": _array(states, "t"),
+        "T_driver_model": _array(states, "T_driver"),
+        "T_EPS": _array(states, "T_EPS"),
+        "lateral_offset": _array(states, "lateral_offset"),
     }
 
 
@@ -204,7 +229,7 @@ def split_vehicle(vehicle: Vehicle) -> tuple[dict[str, float], dict[str, float]]
     Returns:
         ``(measured, reference)``: ``m``, ``lf``, ``lr``, ``steering_ratio``
         and ``Cf0``, ``Cr0``, ``Iz``, ``K_us``, ``J_c``, ``B_c``, ``k_tb``,
-        ``T_fric``, ``tau_d``.
+        ``T_fric``, ``tau_d``, ``J_sw``, ``B_sw``, ``T_fric_sw``, ``k_tbar``, ``trail_m``.
     """
     measured = {"m": vehicle.m, "lf": vehicle.lf, "lr": vehicle.lr, "steering_ratio": vehicle.steering_ratio}
     reference = {
@@ -212,7 +237,8 @@ def split_vehicle(vehicle: Vehicle) -> tuple[dict[str, float], dict[str, float]]
         "Cr0": vehicle.Cr,
         "Iz": vehicle.Iz,
         "K_us": understeer_gradient(vehicle),
-        **{name: getattr(vehicle, name) for name in ("J_c", "B_c", "k_tb", "T_fric", "tau_d")},
+        **{name: getattr(vehicle, name) for name in (
+            "J_c", "B_c", "k_tb", "T_fric", "tau_d", "J_sw", "B_sw", "T_fric_sw", "k_tbar", "trail_m")},
     }
     return measured, reference
 

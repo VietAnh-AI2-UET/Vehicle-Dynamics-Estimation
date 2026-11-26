@@ -49,10 +49,18 @@ class State:
         roll_rate: Body roll rate in rad/s.
         ax: Forward acceleration in m/s².
         ay: Lateral acceleration in m/s².
-        delta_sw: Steering wheel angle in rad.
+        delta_sw: Steering angle that steers the road wheels, at the steering wheel, in rad.
+            Closed loop: the lower column angle.
         delta_sw_cmd: Steering wheel angle requested by the driver in rad.
         accel_pedal: Accelerator pedal position in %.
         motor_torque: Front motor torque in Nm.
+        theta_sw: Steering wheel angle the sensor reads, in rad. Open loop: equals ``delta_sw``.
+        T_sens: Torsion bar torque in Nm. Open loop (hands off): 0.
+        T_EPS: EPS motor torque in Nm.
+        T_aligning: Tyre aligning torque at the steering wheel in Nm. Positive opposes left steering.
+        T_driver: Driver hand torque in Nm. Open loop: 0.
+        hands_on: 1 when the driver holds the wheel, else 0.
+        lateral_offset: Offset left of the lane centre in m. ``lane_keep`` only, else 0.
     """
 
     t: float = 0.0
@@ -70,12 +78,20 @@ class State:
     delta_sw_cmd: float = 0.0
     accel_pedal: float = 0.0
     motor_torque: float = 0.0
+    theta_sw: float = 0.0
+    T_sens: float = 0.0
+    T_EPS: float = 0.0
+    T_aligning: float = 0.0
+    T_driver: float = 0.0
+    hands_on: float = 0.0
+    lateral_offset: float = 0.0
 
 
 def initial_state(config: SimConfig) -> State:
     """State at t = 0: at the origin, moving at ``v_start_kmh``.
 
-    With ``standstill_s > 0`` the car starts at rest instead.
+    With ``standstill_s > 0`` the car starts at rest instead. ``lane_keep``
+    starts ``lane_offset_m`` left of the lane.
 
     Args:
         config: Scenario config.
@@ -84,10 +100,14 @@ def initial_state(config: SimConfig) -> State:
         The initial true state.
     """
     vx = 0.0 if config.scenario.standstill_s > 0 else config.scenario.v_start_kmh / 3.6
-    return State(vx=vx)
+    y = config.scenario.lane_offset_m if config.scenario.type == "lane_keep" else 0.0
+    return State(vx=vx, y=y, lateral_offset=y)
 
 
-def step(state: State, driver: "DriverInput", conditions: Conditions, vehicle: Vehicle, dt: float) -> State:
+def step(
+    state: State, driver: "DriverInput", conditions: Conditions, vehicle: Vehicle, dt: float,
+    delta_sw: float | None = None,
+) -> State:
     """Solves the physics one step forward.
 
     Steering and motor torque are held over the step; the rigid-body states
@@ -99,12 +119,16 @@ def step(state: State, driver: "DriverInput", conditions: Conditions, vehicle: V
         conditions: Conditions active at this step.
         vehicle: True vehicle.
         dt: Step in s.
+        delta_sw: Steering angle from the column (closed loop). None: the
+            steering robot follows ``driver.delta_sw_cmd``.
 
     Returns:
         The true state at ``t + dt``.
     """
     pedal, torque = speed_control(state, driver, vehicle)
-    delta_sw = state.delta_sw + (driver.delta_sw_cmd - state.delta_sw) * (1.0 - math.exp(-dt / STEER_ROBOT_TAU))
+    robot = delta_sw is None
+    if robot:
+        delta_sw = state.delta_sw + (driver.delta_sw_cmd - state.delta_sw) * (1.0 - math.exp(-dt / STEER_ROBOT_TAU))
     loads = axle_loads(state, vehicle, conditions)
 
     def deriv(s: State) -> tuple[list[float], float, float]:
@@ -131,7 +155,26 @@ def step(state: State, driver: "DriverInput", conditions: Conditions, vehicle: V
         new = replace(new, r=r_kin, vy=vehicle.lr * r_kin)
 
     _, ax, ay = deriv(new)
-    return replace(new, ax=ax, ay=ay)
+    new = replace(new, ax=ax, ay=ay, theta_sw=delta_sw if robot else state.theta_sw)
+    return replace(new, T_aligning=aligning_torque(new, vehicle, conditions))
+
+
+def aligning_torque(state: State, vehicle: Vehicle, conditions: Conditions) -> float:
+    """Tyre aligning torque at the steering wheel: ``Fyf · trail / steering_ratio``.
+
+    Positive opposes left steering (pushes the wheel back to centre).
+
+    Args:
+        state: True state (``delta_sw``, ``vx``, ``vy``, ``r``, ``ax``).
+        vehicle: True vehicle.
+        conditions: Active conditions.
+
+    Returns:
+        ``T_aligning`` in Nm.
+    """
+    alpha_f, _ = slip_angles(state, vehicle)
+    Fyf = lateral_force(alpha_f, axle_loads(state, vehicle, conditions)[0], vehicle.Cf, vehicle, conditions.Cf_scale)
+    return Fyf * vehicle.trail_m / vehicle.steering_ratio
 
 
 def _derivatives(

@@ -1,0 +1,63 @@
+"""Closed loop (``lane_keep``): driver M8 + EPS + vehicle on one steering column (FR-S6).
+
+Each step:
+1. Driver looks ahead and sets the arm target (``driver``).
+2. EPS motor command from torsion bar torque and lane offset, ``tau_d`` late (``eps``).
+3. Column moves under hand, motor and tyre torque (``column``).
+4. Vehicle moves with the lower column angle (``vehicle``).
+"""
+
+import math
+from collections import deque
+from dataclasses import replace
+
+from . import column, driver, eps, lane
+from .config import ChangePoint, SimConfig, Vehicle
+from .disturbance import Conditions, conditions_at
+from .scenarios import DriverInput, target_speed
+from .vehicle import State, initial_state, step
+
+
+def simulate(
+    config: SimConfig, vehicle: Vehicle, change_points: list[ChangePoint]
+) -> tuple[list[State], list[Conditions]]:
+    """Steps the closed loop every ``dt`` from 0 to ``duration_s``.
+
+    Args:
+        config: Scenario config (with ``driver`` and ``eps`` settings).
+        vehicle: True vehicle.
+        change_points: Disturbance change points (``hands_on`` schedule).
+
+    Returns:
+        The true state and the active conditions at every step.
+    """
+    sc, d = config.scenario, config.driver
+    n_steps = int(round(config.duration_s / config.dt))
+    delay = deque([0.0] * max(1, int(round(vehicle.tau_d / config.dt))))  # motor commands in flight
+    state, col, delta_arm = initial_state(config), column.Column(), 0.0
+    states: list[State] = []
+    conditions: list[Conditions] = []
+    for k in range(n_steps + 1):
+        active = conditions_at(change_points, k * config.dt)
+        s, offset = lane.project(state.x, state.y, sc)
+        heading_error = math.remainder(state.yaw - lane.point(s, sc)[2], 2 * math.pi)
+        T_sens = column.torsion_torque(col, vehicle)
+
+        def hand(theta_sw: float, omega_sw: float, target: float = delta_arm, on: float = active.hands_on) -> float:
+            return on * driver.arm_torque(target, theta_sw, omega_sw, d)
+
+        state = replace(state, t=k * config.dt, theta_sw=col.theta_sw, T_sens=T_sens, T_EPS=delay[0],
+                        T_driver=hand(col.theta_sw, col.omega_sw), hands_on=active.hands_on, lateral_offset=offset)
+        states.append(state)
+        conditions.append(active)
+        if k == n_steps:
+            break
+
+        col = column.step(col, hand, delay.popleft(), state.T_aligning, vehicle, config.dt)
+        delay.append(eps.controller_torque(T_sens, offset, heading_error, config.eps))
+        delta_arm = driver.arm_lag(delta_arm, driver.wanted_angle(state, sc, d), d, config.dt)
+        if not active.hands_on:
+            delta_arm = col.theta_sw  # hands off: the arm rests at the wheel angle, so grabbing it again is smooth
+        drive = DriverInput(delta_sw_cmd=delta_arm, v_target=target_speed(config, state.t))
+        state = step(state, drive, active, vehicle, config.dt, delta_sw=col.theta_c)
+    return states, conditions

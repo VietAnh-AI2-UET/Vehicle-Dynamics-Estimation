@@ -44,7 +44,7 @@ def outputs(tmp_path_factory) -> Path:
     return out
 
 
-SCENARIOS = ("circle", "straight", "step_steer", "sine_sweep", "slow_ramp")
+SCENARIOS = ("circle", "straight", "step_steer", "sine_sweep", "slow_ramp", "lane_keep")
 
 
 @pytest.mark.parametrize("name", SCENARIOS)
@@ -163,6 +163,63 @@ def test_eps_fit_recovers_column_from_step_sweep_ramp(outputs):
     assert p.tau_d == pytest.approx(ref["tau_d"], abs=0.01)
 
 
+def test_truth_has_steering_torques(outputs):
+    """Handoff to M9: clean T_EPS, T_aligning, T_sens. Open loop is hands off."""
+    ego = _read(outputs / "step_steer" / "step_steer-ego.csv")
+    truth = _read(outputs / "step_steer" / "step_steer-sim-truth.csv")
+    held = (truth["t"] > 5.0) & (truth["t"] < 6.0)
+    assert np.all(truth["T_sens_ref"] == 0) and np.all(truth["T_driver_ref"] == 0)
+    assert np.all(truth["hands_on_ref"] == 0)
+    np.testing.assert_allclose(truth["T_EPS_ref"][held], ego["Steering motor torque"][held], atol=0.1)
+    assert abs(truth["T_aligning_ref"][truth["t"] < 1.5]).max() < 1e-6  # straight: no side force
+    assert truth["T_aligning_ref"][held].mean() > 0  # left turn: pushes the wheel back to centre
+
+
+def _lane_keep(outputs):
+    return _read(outputs / "lane_keep" / "lane_keep-closed-loop.csv"), \
+        _read(outputs / "lane_keep" / "lane_keep-sim-truth.csv")
+
+
+def test_closed_loop_file_columns(outputs):
+    """FR-S6: t, T_driver_model, T_EPS, lateral_offset. Only closed-loop scenarios write it."""
+    closed, truth = _lane_keep(outputs)
+    assert list(closed) == ["t", "T_driver_model", "T_EPS", "lateral_offset"]
+    np.testing.assert_allclose(closed["T_driver_model"], truth["T_driver_ref"])
+    assert not (outputs / "circle" / "circle-closed-loop.csv").exists()
+
+
+def test_closed_loop_is_stable_and_keeps_the_lane(outputs):
+    """AC-10: starts 0.5 m off, corrects, follows the curve; bounded torques, no blow-up."""
+    closed, truth = _lane_keep(outputs)
+    t, offset = closed["t"], closed["lateral_offset"]
+    settled = ((t > 4) & (t < 25)) | (t > 34)  # hands on, 3 s after each correction starts
+    assert offset[0] == pytest.approx(0.5)
+    assert np.abs(offset[settled]).max() < 0.3
+    assert np.abs(offset).max() < 1.5
+    assert np.abs(truth["T_sens_ref"]).max() < 5.0
+    assert np.abs(offset[-100:]).max() < 0.1
+
+
+def test_closed_loop_driver_and_controller_interact(outputs):
+    """AC-10: hands off, the driver torque is 0 and only the lane-keeping stub steers.
+
+    Hands on, the driver holds part of the aligning torque and the EPS the rest.
+    """
+    closed, truth = _lane_keep(outputs)
+    t = closed["t"]
+    off = truth["hands_on_ref"] == 0
+    assert off.any() and np.all(closed["T_driver_model"][off] == 0)
+    curve = (t > 14) & (t < 24)
+    assert closed["T_driver_model"][curve].mean() > 1.0
+    assert closed["T_EPS"][curve].mean() > 0.3
+    # ECU driver torque is the torsion bar torque: close to the truth hands on, not equal.
+    # Hands off it is not 0: the wheel inertia twists the torsion bar.
+    ego = _read(outputs / "lane_keep" / "lane_keep-ego.csv")
+    error = ego["Driver steering torque"] - truth["T_driver_ref"]
+    assert 0 < np.abs(error[curve]).max() < 1.0
+    assert np.abs(ego["Driver steering torque"][off]).max() > 0.1
+
+
 def test_ego_has_bias_and_gravity_leak(outputs):
     """Straight: bank 2°, grade 3 % from t = 30 s; biases from t = 0."""
     ego = _read(outputs / "straight" / "straight-ego.csv")
@@ -195,7 +252,8 @@ def test_measured_and_reference_split(outputs):
         assert [r["parameter"] for r in csv.DictReader(f)] == ["m", "lf", "lr", "steering_ratio"]
     with (outputs / "circle" / "vehicle-reference.csv").open() as f:
         assert [r["parameter"] for r in csv.DictReader(f)] == [
-            "Cf0", "Cr0", "Iz", "K_us", "J_c", "B_c", "k_tb", "T_fric", "tau_d"
+            "Cf0", "Cr0", "Iz", "K_us", "J_c", "B_c", "k_tb", "T_fric", "tau_d",
+            "J_sw", "B_sw", "T_fric_sw", "k_tbar", "trail_m",
         ]
 
 
@@ -218,6 +276,22 @@ def test_missing_yaml_field_names_it(tmp_path):
     (tmp_path / "circle.yaml").write_text(text)
     with pytest.raises(ValueError, match="radius_m"):
         load_config(tmp_path / "circle.yaml")
+
+
+def test_lane_keep_needs_driver_settings(tmp_path):
+    """FR-E1: driver parameters come from the config, so a missing one is an error."""
+    text = (CONFIGS / "lane_keep.yaml").read_text()
+    assert "  k_arm: 30.0" in text
+    (tmp_path / "lane_keep.yaml").write_text(text.replace("  k_arm: 30.0", ""))
+    with pytest.raises(ValueError, match="k_arm"):
+        load_config(tmp_path / "lane_keep.yaml")
+
+
+def test_old_disturbance_file_without_hands_on_still_loads(tmp_path):
+    path = tmp_path / "old-disturbance.csv"
+    path.write_text("t,bank_deg,grade_pct,b_r_degs,b_ax,b_ay,Cf_scale,Cr_scale,m_add_kg,T_hands_Nm\n"
+                    "0,0,0,0,0,0,1,1,0,0\n")
+    assert load_disturbance(path)[0].hands_on == 0.0
 
 
 @pytest.mark.parametrize(

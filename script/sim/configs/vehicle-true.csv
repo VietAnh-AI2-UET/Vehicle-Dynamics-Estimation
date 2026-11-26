@@ -19,3 +19,8 @@ B_c,0.4,Nm·s/rad
 k_tb,2.5,Nm/rad
 T_fric,0.8,Nm
 tau_d,0.03,s
+J_sw,0.03,kg·m²
+B_sw,0.05,Nm·s/rad
+T_fric_sw,0.1,Nm
+k_tbar,115,Nm/rad
+trail_m,0.03,m
