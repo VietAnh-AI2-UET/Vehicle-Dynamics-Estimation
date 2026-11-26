@@ -85,6 +85,7 @@ class DriverSettings:
         k_arm: Arm stiffness in Nm/rad.
         B_arm: Arm damping in Nm·s/rad.
         tau_arm: Arm reaction lag in s.
+        tau_hands: Time constant of grabbing / letting go of the wheel in s.
     """
 
     t_near_s: float
@@ -94,6 +95,7 @@ class DriverSettings:
     k_arm: float
     B_arm: float
     tau_arm: float
+    tau_hands: float
 
 
 @dataclass

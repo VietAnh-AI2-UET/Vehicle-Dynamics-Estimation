@@ -201,14 +201,14 @@ def test_closed_loop_is_stable_and_keeps_the_lane(outputs):
 
 
 def test_closed_loop_driver_and_controller_interact(outputs):
-    """AC-10: hands off, the driver torque is 0 and only the lane-keeping stub steers.
+    """AC-10: hands off, the driver torque fades to 0 and only the lane-keeping stub steers.
 
     Hands on, the driver holds part of the aligning torque and the EPS the rest.
     """
     closed, truth = _lane_keep(outputs)
     t = closed["t"]
-    off = truth["hands_on_ref"] == 0
-    assert off.any() and np.all(closed["T_driver_model"][off] == 0)
+    off = (truth["hands_on_ref"] == 0) & ((t < 3) | (t > 26))  # 1 s after letting go, the grip is gone
+    assert off.any() and np.abs(closed["T_driver_model"][off]).max() < 1e-3
     curve = (t > 14) & (t < 24)
     assert closed["T_driver_model"][curve].mean() > 1.0
     assert closed["T_EPS"][curve].mean() > 0.3
@@ -218,6 +218,16 @@ def test_closed_loop_driver_and_controller_interact(outputs):
     error = ego["Driver steering torque"] - truth["T_driver_ref"]
     assert 0 < np.abs(error[curve]).max() < 1.0
     assert np.abs(ego["Driver steering torque"][off]).max() > 0.1
+
+
+def test_lane_keep_starts_hands_off_and_lets_go_smoothly(outputs):
+    """Scoring needs a hands-off start. Letting go at 25 s must not ring the column (false hands-on)."""
+    _, truth = _lane_keep(outputs)
+    t = truth["t"]
+    assert truth["hands_on_ref"][0] == 0
+    assert set(np.unique(truth["hands_on_ref"])) == {0.0, 1.0}  # schedule stays 0/1, only the grip fades
+    released = (t > 25.3) & (t < 31)
+    assert np.abs(truth["T_sens_ref"][released]).max() < 0.5
 
 
 def test_ego_has_bias_and_gravity_leak(outputs):

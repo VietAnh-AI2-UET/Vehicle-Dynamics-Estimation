@@ -45,7 +45,7 @@ __main__.main
 | Class | File | What it holds |
 |---|---|---|
 | `ScenarioSettings` | `config.py` | Driving input: scenario type, start and end speed, optional `standstill_s`, plus per-type keys (`radius_m`; `ay_target`, `t_start`, `rate_degs`, `hold_s`; `f_start_hz`, `f_end_hz`; `amplitude_deg`; `lane_offset_m`, `curve_start_m`) |
-| `DriverSettings` | `config.py` | Driver model M8 from the `driver:` block: `t_near_s`, `t_far_s`, `k_near`, `k_far`, `k_arm`, `B_arm`, `tau_arm` |
+| `DriverSettings` | `config.py` | Driver model M8 from the `driver:` block: `t_near_s`, `t_far_s`, `k_near`, `k_far`, `k_arm`, `B_arm`, `tau_arm`, `tau_hands` |
 | `EpsSettings` | `config.py` | Closed-loop EPS from the `eps:` block: `assist_gain`, `lka_k_offset`, `lka_k_heading`, `lka_max_Nm` |
 | `SensorSettings` | `config.py` | Noise std per signal, road slope estimate error |
 | `OutputSettings` | `config.py` | Optional outputs `camera_c0c1`, `T_req` |
@@ -152,7 +152,8 @@ __main__.main
 |---|---|
 | `wanted_angle(state, sc, d)` | `δ_des = k_near·θ_near + k_far·θ_far`, angles to lane points `t_near_s`, `t_far_s` ahead |
 | `arm_lag(delta_arm, delta_des, d, dt)` | First-order lag of `δ_des` with `tau_arm` |
-| `arm_torque(delta_arm, theta_sw, omega_sw, d)` | `k_arm·(δ_arm − θ_sw) − B_arm·θ̇_sw` |
+| `grip_lag(grip, hands_on, d, dt)` | First-order lag of the 0/1 `hands_on` schedule with `tau_hands`: the hand grabs and lets go smoothly |
+| `arm_torque(delta_arm, theta_sw, omega_sw, d)` | `k_arm·(δ_arm − θ_sw) − B_arm·θ̇_sw`, before the grip factor |
 | `_angle_to(state, s, sc)` | Angle from the car heading to the lane point at distance `s` |
 
 ### `lane.py`

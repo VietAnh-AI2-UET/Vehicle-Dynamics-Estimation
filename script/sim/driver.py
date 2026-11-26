@@ -4,7 +4,9 @@
    ``t_near_s`` and ``t_far_s`` ahead.
 2. Brain: wanted wheel angle ``δ_des = k_near · θ_near + k_far · θ_far``.
 3. Arm lag: ``δ_arm`` follows ``δ_des`` with time constant ``tau_arm``.
-4. Arm: spring + damper on the wheel, ``T_driver = k_arm · (δ_arm − θ_sw) − B_arm · θ̇_sw``.
+4. Arm: spring + damper on the wheel, ``T_driver = grip · [k_arm · (δ_arm − θ_sw) − B_arm · θ̇_sw]``.
+5. Grip: follows the 0/1 ``hands_on`` schedule with time constant ``tau_hands``, so the
+   hand lets go (or grabs) over a few tenths of a second, not in one step.
 
 Parameters come from the scenario yaml (FR-E1, FR-E2), never from logs.
 """
@@ -35,6 +37,11 @@ def wanted_angle(state: State, sc: ScenarioSettings, d: DriverSettings) -> float
 def arm_lag(delta_arm: float, delta_des: float, d: DriverSettings, dt: float) -> float:
     """``δ_arm`` one step later: first-order lag towards ``δ_des``."""
     return delta_arm + (delta_des - delta_arm) * (1.0 - math.exp(-dt / d.tau_arm))
+
+
+def grip_lag(grip: float, hands_on: float, d: DriverSettings, dt: float) -> float:
+    """Grip one step later: first-order lag towards ``hands_on`` (0 or 1)."""
+    return grip + (hands_on - grip) * (1.0 - math.exp(-dt / d.tau_hands))
 
 
 def arm_torque(delta_arm: float, theta_sw: float, omega_sw: float, d: DriverSettings) -> float:

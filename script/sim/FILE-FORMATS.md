@@ -110,6 +110,7 @@ driver:                        # M8, set here, never fitted to logs (FR-E1, FR-E
   k_arm: 30.0                  # arm stiffness, Nm/rad
   B_arm: 1.0                   # arm damping, Nm·s/rad
   tau_arm: 0.15                # arm reaction lag, s
+  tau_hands: 0.1               # grab / let go of the wheel over ~0.3 s, not in one step
 eps:
   assist_gain: 0.5             # motor Nm per torsion bar Nm
   lka_k_offset: 5.0            # lane-keeping Nm per m of offset
@@ -123,10 +124,13 @@ $$\delta_{des} = k_{near}\,\theta_{near} + k_{far}\,\theta_{far}$$
 
 $$\tau_{arm}\,\dot\delta_{arm} = \delta_{des} - \delta_{arm}$$
 
-$$T_{driver} = \text{hands\_on}\cdot\left[k_{arm}\,(\delta_{arm} - \theta_{sw}) - B_{arm}\,\dot\theta_{sw}\right]$$
+$$\tau_{hands}\,\dot g = \text{hands\_on} - g$$
+
+$$T_{driver} = g\cdot\left[k_{arm}\,(\delta_{arm} - \theta_{sw}) - B_{arm}\,\dot\theta_{sw}\right]$$
 
 - $\theta_{near}$, $\theta_{far}$: angles from the car heading to the lane centre `t_near_s` and `t_far_s` ahead. The near point fixes the offset, the far point anticipates the curve.
 - $k_{arm}$, $B_{arm}$: the arm is a spring and a damper between the wanted angle and the wheel.
+- $g$ is the grip, 0 to 1. It follows the 0/1 `hands_on` schedule with lag `tau_hands`, so the hand lets go over about 0.3 s. Letting go in one step rings the torsion bar at about 10 Hz (up to 3 Nm with no hands on), which M9 would read as hands on. `hands_on_ref` stays the 0/1 schedule: the moment the driver decides.
 - Hands off, $\delta_{arm}$ rests at the wheel angle, so grabbing the wheel again gives no torque step.
 
 The EPS motor command, applied `tau_d` later:
@@ -199,7 +203,7 @@ $$T_{driver} = T_{sens} + J_{sw}\,\ddot\theta_{sw} + B_{sw}\,\dot\theta_{sw} + T
 | `Cf_scale` | – | multiplier on `Cf` (tyre wear, road) | (c) |
 | `Cr_scale` | – | multiplier on `Cr` | (c) |
 | `m_add_kg` | kg | added load (passengers, luggage) | (c) |
-| `hands_on` | 0/1 | driver holds the wheel (closed loop only). Optional column, default 0 | (e) |
+| `hands_on` | 0/1 | driver holds the wheel (closed loop only). Optional column, default 0. `lane_keep`: off 0–3 s, on 3–25 s, off 25–31 s, on from 31 s | (e) |
 
 Example: yaw-rate bias from the start, road bank 2° from t = 30 s.
 

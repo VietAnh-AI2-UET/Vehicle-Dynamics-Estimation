@@ -19,6 +19,7 @@ driver:                        # M8, set here, never fitted to logs (FR-E1, FR-E
   k_arm: 30.0                  # arm stiffness, Nm/rad
   B_arm: 1.0                   # arm damping, Nm·s/rad
   tau_arm: 0.15                # arm reaction lag, s
+  tau_hands: 0.1               # grab / let go of the wheel over ~0.3 s, not in one step
 
 eps:
   assist_gain: 0.5             # motor Nm per torsion bar Nm (above ~0.8 hands-off goes unstable with tau_d = 30 ms)

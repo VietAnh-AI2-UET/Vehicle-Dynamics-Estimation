@@ -35,6 +35,7 @@ def simulate(
     n_steps = int(round(config.duration_s / config.dt))
     delay = deque([0.0] * max(1, int(round(vehicle.tau_d / config.dt))))  # motor commands in flight
     state, col, delta_arm = initial_state(config), column.Column(), 0.0
+    grip = conditions_at(change_points, 0.0).hands_on  # how firmly the hand holds the wheel, 0..1
     states: list[State] = []
     conditions: list[Conditions] = []
     for k in range(n_steps + 1):
@@ -43,7 +44,7 @@ def simulate(
         heading_error = math.remainder(state.yaw - lane.point(s, sc)[2], 2 * math.pi)
         T_sens = column.torsion_torque(col, vehicle)
 
-        def hand(theta_sw: float, omega_sw: float, target: float = delta_arm, on: float = active.hands_on) -> float:
+        def hand(theta_sw: float, omega_sw: float, target: float = delta_arm, on: float = grip) -> float:
             return on * driver.arm_torque(target, theta_sw, omega_sw, d)
 
         state = replace(state, t=k * config.dt, theta_sw=col.theta_sw, T_sens=T_sens, T_EPS=delay[0],
@@ -56,7 +57,8 @@ def simulate(
         col = column.step(col, hand, delay.popleft(), state.T_aligning, vehicle, config.dt)
         delay.append(eps.controller_torque(T_sens, offset, heading_error, config.eps))
         delta_arm = driver.arm_lag(delta_arm, driver.wanted_angle(state, sc, d), d, config.dt)
-        if not active.hands_on:
+        grip = driver.grip_lag(grip, active.hands_on, d, config.dt)
+        if grip < 0.01:
             delta_arm = col.theta_sw  # hands off: the arm rests at the wheel angle, so grabbing it again is smooth
         drive = DriverInput(delta_sw_cmd=delta_arm, v_target=target_speed(config, state.t))
         state = step(state, drive, active, vehicle, config.dt, delta_sw=col.theta_c)
