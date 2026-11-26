@@ -11,7 +11,7 @@ import pytest
 import tests.test_eps as eps_plant
 from script.app import layout, online, tables, uploads
 from script.app.__main__ import create_app
-from script.app.callbacks import _states, run_a, run_d, start_line
+from script.app.callbacks import _states, run_a, run_closed_loop, run_d, start_line
 from script.sim.run import run as run_sim
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -75,6 +75,23 @@ def test_run_a_missing_column_is_named(tmp_path, circle):
     bad.write_text("t,Vehicle speed\n0,36\n0.01,36\n")
     out = run_a({"circle": (_upload(bad), None)}, _upload(circle / "vehicle-measured.csv"), None)
     assert "delta_sw" in out.error
+
+
+# ---------- run_closed_loop ----------
+
+def test_run_closed_loop_on_simulator_lane_keep(tmp_path):
+    run_sim(ROOT / "script" / "sim" / "configs" / "lane_keep.yaml", tmp_path)
+    out = run_closed_loop(_upload(tmp_path / "lane_keep" / "lane_keep-closed-loop.csv"))
+    assert out.error == ""
+    assert [tr.name for tr in out.figures[0].data] == ["T_driver_model", "T_EPS"]
+    assert [tr.name for tr in out.figures[1].data] == ["lateral_offset"]
+
+
+def test_run_closed_loop_errors(tmp_path):
+    assert "no closed-loop file" in run_closed_loop(None).error
+    bad = tmp_path / "bad.csv"
+    bad.write_text("t,T_EPS\n0,0\n")
+    assert "T_driver_model" in run_closed_loop(_upload(bad)).error
 
 
 # ---------- run_d ----------

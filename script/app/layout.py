@@ -168,9 +168,30 @@ def online_view() -> html.Div:
     panels = html.Div(className="online-panels", children=[
         _panel("b", "State estimation", "Simulation: states, bank, grade, biases and corrected AY with quality. Legacy remains selectable.", 4),
         _panel("c", "Slow parameter adaptation", "Online: excitation gate (M5), RLS Cf/m, Cr/m (M6).", 4),
-        _panel("e", "Driver", "Online: T_driver = T_sens − T_EPS − T_aligning, hands-on (M9).", 3),
+        _panel("e", "Driver", "Online: T_driver = T_sens − T_EPS − T_aligning, hands-on (M9).", 3,
+               extra=[closed_loop_block()]),
     ])
     return html.Div(id="online", className="app", style={"display": "none"}, children=[sidebar, panels])
+
+
+def closed_loop_block() -> html.Section:
+    """Tab (e), closed loop: upload the simulator closed-loop file, show torques and lane offset (AC-10).
+
+    Returns:
+        The block.
+    """
+    return html.Section(className="closed-loop", children=[
+        html.H3("Closed loop (simulator)"),
+        html.P("Driver model M8 + EPS + vehicle on one column. File: <scenario>-closed-loop.csv "
+               "(t, T_driver_model, T_EPS, lateral_offset)."),
+        _upload(upload_id("e", "closed", "file"), "Closed-loop result"),
+        html.Button("Show closed loop", id="e-closed-run", className="btn btn-run"),
+        html.P(id="e-closed-error", className="error"),
+        html.Div(className="plots", children=[
+            dcc.Graph(id=f"e-closed-plot-{i}", figure=figures.empty("Upload a closed-loop file"),
+                      className="plot-graph") for i in range(2)
+        ]),
+    ])
 
 
 def table(rows: list[dict]) -> html.Table | None:
@@ -207,8 +228,8 @@ def _group(title: str, hint: str, children: list) -> html.Section:
     ])
 
 
-def _panel(tab: str, title: str, subtitle: str, n_plots: int) -> html.Section:
-    """Panel: heading, error line, notice, plots ``<tab>-plot-<i>``, table ``<tab>-table``."""
+def _panel(tab: str, title: str, subtitle: str, n_plots: int, extra: list | None = None) -> html.Section:
+    """Panel: heading, error line, notice, plots ``<tab>-plot-<i>``, table ``<tab>-table``, then ``extra``."""
     return html.Section(id=f"panel-{tab}", className="panel", children=[
         html.Div(className="panel-head", children=html.Div([html.H2(title), html.P(subtitle)])),
         html.P(id=f"{tab}-error", className="error"),
@@ -219,6 +240,7 @@ def _panel(tab: str, title: str, subtitle: str, n_plots: int) -> html.Section:
             for i in range(n_plots)
         ])),
         html.Div(id=f"{tab}-table", className="table-card"),
+        *(extra or []),
     ])
 
 

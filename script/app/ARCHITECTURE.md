@@ -8,7 +8,7 @@ A thin layer. All the work happens in M12, (a), (d) and Member B's `vde/` online
 script/app/
 ├── __main__.py   # python -m script.app → localhost:8050
 ├── layout.py     # the page: tabs, sidebars, panels (from ui/index.html)
-├── callbacks.py  # Run → run_a / run_d / online.run_online, tab switch
+├── callbacks.py  # Run → run_a / run_d / run_closed_loop / online.run_online, tab switch
 ├── online.py     # Run online: frames → vde OnlinePipeline → panels (b), (c), (e)
 ├── uploads.py    # upload → temp file → log_loader.load
 ├── figures.py    # plotly figures (pure)
@@ -48,6 +48,10 @@ Sidebar O lives once, outside the tabs; selecting (b), (c) or (e) shows it with 
 2. `member_a_adapter.read_ego` turns the raw ego csv into frames with original sample times.
 3. `OnlinePipeline.step` runs once per frame with Member B's experimental config, gate and hands-on thresholds from the sidebar.
 4. M12 loads the same ego/gt/truth only for references. Output packets become arrays → `figures.estimate_vs_ref` / `flag_strip` / `overlay` and `tables.metric_row` / `row`.
+
+## Closed-loop view (tab (e))
+
+Below the online panel (e): upload `<scenario>-closed-loop.csv` from the simulator, press Show closed loop. `run_closed_loop` plots `T_driver_model` with `T_EPS`, and `lateral_offset` (AC-10). Independent of Run online.
 
 ## Rules
 

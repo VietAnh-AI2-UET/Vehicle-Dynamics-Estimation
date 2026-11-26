@@ -9,7 +9,12 @@ UPLOAD (per tab)                          GOES TO
      reference parameters csv ────────► tables.py (error %, status)
 (d)  step / sweep / ramp    ego + gt ──► M12 → EPS.run.identify       (gt → plots only)
      reference parameters csv ────────► tables.py
+(e)  closed-loop result csv ──────────► uploads.read_closed_loop → figures.overlay
 ```
+
+## Closed-loop result (tab (e))
+
+The simulator's `<scenario>-closed-loop.csv`: `t, T_driver_model, T_EPS, lateral_offset`, SI. Format: `script/sim/FILE-FORMATS.md`.
 
 ## ego / gt logs
 

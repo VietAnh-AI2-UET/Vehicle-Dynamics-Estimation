@@ -1,4 +1,4 @@
-"""What happens on Run. ``run_a`` / ``run_d`` / ``online.run_online`` pass data between modules.
+"""What happens on Run. ``run_a`` / ``run_d`` / ``run_closed_loop`` / ``online.run_online`` pass data between modules.
 
 They are plain functions, so tests call them without a browser.
 """
@@ -115,6 +115,27 @@ def run_d(pairs: dict[str, tuple[Upload, Upload]], reference: Upload) -> TabOutp
     )
 
 
+def run_closed_loop(upload: Upload) -> TabOutput:
+    """Tab (e), closed loop: plots of the simulator closed-loop file (FR-S6, AC-10).
+
+    Args:
+        upload: ``<scenario>-closed-loop.csv`` upload, or None.
+
+    Returns:
+        Two figures (torques, lane offset), or only ``error``.
+    """
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            data = uploads.read_closed_loop(uploads.to_path(upload, Path(tmp)))
+    except ValueError as err:
+        return TabOutput(error=str(err))
+    t = data["t"]
+    return TabOutput(figures=[
+        figures.overlay(t, {"T_driver_model": data["T_driver_model"], "T_EPS": data["T_EPS"]}, "Torque (Nm)"),
+        figures.overlay(t, {"lateral_offset": data["lateral_offset"]}, "Lateral offset, left + (m)"),
+    ])
+
+
 def _gt(gt: dict | None, column: str):
     """One gt column, or None when there is no gt log or no such column.
 
@@ -181,6 +202,16 @@ def register(app: Dash) -> None:
         up = _collect(d_keys, values)
         pairs = {k: (up[f"d-{k}-ego"], up[f"d-{k}-gt"]) for k, _ in layout.D_LOGS}
         return _show(run_d(pairs, up["d-reference-file"]), 1)
+
+    closed = {"type": "upload", "index": layout.upload_id("e", "closed", "file")}
+
+    @app.callback(Output("e-closed-plot-0", "figure"), Output("e-closed-plot-1", "figure"),
+                  Output("e-closed-error", "children"), Input("e-closed-run", "n_clicks"),
+                  State(closed, "contents"), State(closed, "filename"), prevent_initial_call=True)
+    def on_run_closed_loop(_, contents, filename):
+        out = run_closed_loop((contents, filename) if contents else None)
+        plots = out.figures or [figures.empty("Run blocked, see the error above")] * 2
+        return (*plots, out.error)
 
     @app.callback(*[o for t, n in ONLINE_PLOTS.items() for o in _outputs(t, n)], Input("o-run", "n_clicks"),
                   *_states(o_keys), State("a-nominal", "data"),
