@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Week 1 · Member A</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+
+<style>
+/* ===========================================
+   THEME
+   Same engineering-paper look as slideshow.html (team deck):
+   off-white sheet, faint grid, ink-navy text,
+   teal accent, signal orange. Change these to restyle.
+   =========================================== */
+:root {
+    --stage-bg: #1b2230;
+    --slide-bg: #f6f4ee;
+    --ink: #15202e;
+    --ink-soft: #4a5566;
+    --ink-faint: #8a93a1;
+    --rule: #d9d5ca;
+    --grid: rgba(21, 32, 46, 0.045);
+    --accent: #0f7c7a;
+    --accent-soft: #dcecea;
+    --signal: #e0602a;
+    --signal-soft: #fbe4d9;
+    --card: #ffffff;
+
+    --font-display: 'Archivo', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+
+    --pad-x: 120px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* ===========================================
+   FIXED 16:9 STAGE (viewport-base.css, full)
+   =========================================== */
+html,
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--stage-bg, #000);
+}
+.deck-viewport {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: var(--stage-bg, #000);
+}
+.deck-stage {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    transform-origin: 0 0;
+    background: var(--slide-bg, #fff);
+}
+.slide {
+    position: absolute;
+    inset: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    display: block;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    background: var(--slide-bg, #fff);
+}
+.slide.active,
+.slide.visible {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 1;
+}
+img, video, canvas, svg { max-width: 100%; max-height: 100%; }
+.deck-controls {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    z-index: 1000;
+}
+@media print {
+    html, body { width: 1920px; height: auto; overflow: visible; background: #fff; }
+    .deck-viewport { position: static; overflow: visible; background: #fff; }
+    .deck-stage { position: static; width: auto; height: auto; transform: none !important; background: none; }
+    .slide {
+        position: relative;
+        display: block !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        width: 1920px;
+        height: 1080px;
+        break-after: page;
+        page-break-after: always;
+    }
+    .slide:last-child { break-after: auto; page-break-after: auto; }
+    .deck-controls { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.2s !important;
+    }
+}
+
+/* ===========================================
+   SHARED SLIDE CHROME
+   No transitions: slides switch instantly, like the team deck.
+   =========================================== */
+.slide {
+    font-family: var(--font-display);
+    color: var(--ink);
+    background-color: var(--slide-bg);
+    background-image:
+        linear-gradient(var(--grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 48px 48px;
+}
+.slide::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 14px;
+    background: var(--accent);
+}
+
+/* Section header: mono index + title + rule */
+.head {
+    position: absolute;
+    left: var(--pad-x);
+    right: var(--pad-x);
+    top: 80px;
+}
+.head .idx {
+    font-family: var(--font-mono);
+    font-size: 24px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+}
+.head h2 {
+    margin-top: 12px;
+    font-size: 76px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1;
+}
+.head h2 small {
+    font-size: 40px;
+    font-weight: 500;
+    color: var(--ink-faint);
+    letter-spacing: 0;
+}
+.head::after {
+    content: '';
+    display: block;
+    margin-top: 28px;
+    height: 2px;
+    background: var(--ink);
+}
+
+/* "View pipeline" button, top right of the header */
+.pipe-btn {
+    position: absolute;
+    right: 0;
+    top: 30px;
+    font-family: var(--font-mono);
+    font-size: 20px;
+    color: var(--accent);
+    border: 1.5px solid var(--accent);
+    background: var(--card);
+    padding: 10px 18px;
+    cursor: zoom-in;
+}
+.pipe-btn:hover { background: var(--accent-soft); }
+
+.foot {
+    position: absolute;
+    left: var(--pad-x);
+    right: var(--pad-x);
+    bottom: 44px;
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 20px;
+    color: var(--ink-faint);
+    letter-spacing: 0.06em;
+}
+
+.body {
+    position: absolute;
+    left: var(--pad-x);
+    right: var(--pad-x);
+    top: 300px;
+    bottom: 110px;
+}
+
+.mono { font-family: var(--font-mono); }
+.t { color: var(--accent); }
+.o { color: var(--signal); }
+
+/* Generic white card with a coloured top edge */
+.card {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-top: 6px solid var(--accent);
+    padding: 22px 28px;
+}
+.card.sig { border-top-color: var(--signal); }
+.card.ink { border-top-color: var(--ink); }
+.card .lbl {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+}
+.card h3 {
+    margin-top: 6px;
+    font-size: 30px;
+    font-weight: 700;
+}
+.card h3 .f {
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-weight: 500;
+    color: var(--accent);
+    margin-left: 10px;
+}
+.card p {
+    margin-top: 8px;
+    font-size: 22px;
+    line-height: 1.4;
+    color: var(--ink-soft);
+}
+
+/* Inline parameter tags */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.chip {
+    font-family: var(--font-mono);
+    font-size: 19px;
+    padding: 3px 10px;
+    background: var(--accent-soft);
+    color: var(--ink);
+}
+.chip.s { background: var(--signal-soft); }
+.chip.g { background: #ecebe6; color: var(--ink-soft); }
+
+/* Right-pointing chevron used between flow blocks */
+.arrow {
+    width: 30px; height: 30px;
+    border-top: 4px solid var(--ink);
+    border-right: 4px solid var(--ink);
+    transform: rotate(45deg);
+    margin: 0 auto;
+}
+
+/* Equation strip */
+.eq {
+    font-family: var(--font-mono);
+    font-size: 28px;
+    background: var(--ink);
+    color: #f6f4ee;
+    padding: 18px 26px;
+    line-height: 1.4;
+}
+.eq .t { color: #7fc8c4; }
+.eq .o { color: #f3a27c; }
+
+/* ===========================================
+   SLIDE 1: TITLE + WEEK OVERVIEW
+   =========================================== */
+.title-slide {
+    background-color: var(--ink);
+    background-image:
+        linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+}
+.title-slide .tag {
+    position: absolute;
+    left: var(--pad-x);
+    top: 110px;
+    font-family: var(--font-mono);
+    font-size: 26px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #7fc8c4;
+}
+.title-slide h1 {
+    position: absolute;
+    left: var(--pad-x);
+    top: 190px;
+    font-size: 150px;
+    font-weight: 800;
+    line-height: 0.94;
+    letter-spacing: -0.035em;
+    color: #f6f4ee;
+}
+.title-slide h1 span { color: #7fc8c4; }
+.title-slide .sub {
+    position: absolute;
+    left: var(--pad-x);
+    top: 500px;
+    width: 1100px;
+    font-size: 32px;
+    line-height: 1.4;
+    color: #b7bfcb;
+}
+.title-slide .foot { color: #6f7b8c; }
+
+/* Overview: the four modules in data-flow order */
+.flow {
+    position: absolute;
+    left: var(--pad-x);
+    right: var(--pad-x);
+    top: 660px;
+    display: grid;
+    grid-template-columns: 1fr 50px 1fr 50px 1fr;
+    align-items: stretch;
+}
+.flow .m {
+    border: 2px solid #3a4759;
+    padding: 24px 28px;
+    color: #f6f4ee;
+}
+.flow .m .n {
+    font-family: var(--font-mono);
+    font-size: 20px;
+    color: #7fc8c4;
+    letter-spacing: 0.08em;
+}
+.flow .m h4 { margin-top: 8px; font-size: 36px; font-weight: 700; }
+.flow .m p { margin-top: 8px; font-size: 22px; line-height: 1.35; color: #9aa4b2; }
+.flow .stack { display: grid; grid-template-rows: 1fr 1fr; gap: 16px; }
+.flow .stack .m { padding: 14px 28px; }
+.flow .stack .m h4 { font-size: 30px; margin-top: 2px; }
+.flow .stack .m p { margin-top: 2px; font-size: 20px; }
+.flow .arrow { align-self: center; border-color: #7fc8c4; width: 24px; height: 24px; }
+.flow .m.sim { border-color: #7fc8c4; }
+
+/* ===========================================
+   SLIDE 2: SIMULATOR (inputs → sim → outputs)
+   =========================================== */
+.sim-grid {
+    display: grid;
+    grid-template-columns: 640px 60px 300px 60px 1fr;
+    height: 100%;
+    align-items: center;
+}
+.col { display: flex; flex-direction: column; gap: 16px; height: 100%; justify-content: center; }
+.col .card { padding: 16px 24px; }
+.col .card h3 { font-size: 26px; }
+.col .card p { font-size: 20px; margin-top: 4px; }
+.col .card .chips { margin-top: 8px; gap: 6px; }
+.col .card .chip { font-size: 17px; }
+.engine {
+    background: var(--ink);
+    color: #f6f4ee;
+    padding: 30px 28px;
+    min-height: 500px;
+    display: flex;
+    flex-direction: column;
+}
+.engine .n { font-family: var(--font-mono); font-size: 20px; color: #7fc8c4; letter-spacing: 0.08em; }
+.engine h3 { margin-top: 10px; font-size: 40px; font-weight: 800; }
+.engine ul { margin-top: 18px; list-style: none; font-size: 21px; line-height: 1.4; color: #b7bfcb; }
+.engine li { padding: 6px 0; border-top: 1px solid #2e3a4b; }
+.engine .rule {
+    margin-top: auto;
+    padding-top: 14px;
+    font-family: var(--font-mono);
+    font-size: 17px;
+    color: #f3a27c;
+    line-height: 1.4;
+}
+.out { display: flex; flex-direction: column; gap: 10px; height: 100%; justify-content: center; }
+.out .row {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-left: 6px solid var(--accent);
+    padding: 12px 20px;
+}
+.out .row.sig { border-left-color: var(--signal); }
+.out .row.gry { border-left-color: var(--ink-faint); }
+.out .row b { font-family: var(--font-mono); font-size: 22px; font-weight: 600; }
+.out .row span { display: block; margin-top: 2px; font-size: 19px; line-height: 1.35; color: var(--ink-soft); }
+.out .who {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin-top: 6px;
+}
+
+/* ===========================================
+   SLIDE 3: LOG LOADER
+   =========================================== */
+.ll-top {
+    display: grid;
+    grid-template-columns: 340px 50px 1fr 50px 380px;
+    align-items: center;
+}
+.ins, .outs { display: flex; flex-direction: column; gap: 10px; }
+.file {
+    display: flex; align-items: center; gap: 16px;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    padding: 12px 18px;
+}
+.file .ic {
+    flex: none;
+    width: 38px; height: 46px;
+    border: 2.5px solid var(--ink);
+    font-family: var(--font-mono);
+    font-size: 11px; font-weight: 600;
+    display: flex; align-items: flex-end; justify-content: center;
+    padding-bottom: 4px;
+}
+.file b { font-family: var(--font-mono); font-size: 21px; font-weight: 600; }
+.file span { display: block; font-size: 17px; color: var(--ink-soft); }
+.file.opt .ic { border-style: dashed; border-color: var(--ink-faint); }
+.file.fo .ic { border-color: var(--accent); color: var(--accent); }
+
+.steps {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+}
+.step {
+    background: var(--ink);
+    color: #f6f4ee;
+    padding: 16px 16px;
+    height: 220px;
+    display: flex; flex-direction: column;
+}
+.step .n { font-family: var(--font-mono); font-size: 17px; color: #7fc8c4; }
+.step h4 { margin-top: 8px; font-family: var(--font-mono); font-size: 22px; font-weight: 600; }
+.step p { margin-top: 8px; font-size: 18px; line-height: 1.35; color: #b7bfcb; }
+
+.ll-bottom {
+    margin-top: 28px;
+    display: grid;
+    grid-template-columns: 1.15fr 1fr 1fr;
+    gap: 24px;
+}
+.ll-bottom .card { padding: 18px 26px; }
+.ll-bottom .card h3 { font-size: 26px; }
+.ll-bottom .card p { font-size: 20px; }
+.mini-tbl { margin-top: 10px; width: 100%; border-collapse: collapse; font-size: 19px; }
+.mini-tbl td { padding: 5px 0; border-bottom: 1px dashed var(--rule); vertical-align: top; }
+.mini-tbl td:first-child { font-family: var(--font-mono); color: var(--accent); width: 46%; }
+.mini-tbl tr:last-child td { border-bottom: none; }
+
+/* ===========================================
+   SLIDE 4: NOMINAL ESTIMATOR (a)
+   =========================================== */
+.two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 40px;
+    height: 100%;
+}
+.panel {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-top: 8px solid var(--accent);
+    padding: 26px 34px;
+    display: flex; flex-direction: column;
+}
+.panel.sig { border-top-color: var(--signal); }
+.panel .ph { display: flex; justify-content: space-between; align-items: baseline; }
+.panel .ph h3 { font-size: 36px; font-weight: 800; }
+.panel .ph .iso { font-family: var(--font-mono); font-size: 20px; color: var(--ink-faint); }
+.panel .io { margin-top: 14px; display: grid; grid-template-columns: 120px 1fr; row-gap: 8px; font-size: 21px; line-height: 1.35; }
+.panel .io dt {
+    font-family: var(--font-mono); font-size: 17px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--ink-faint); padding-top: 3px;
+}
+.panel .eq { margin-top: 18px; font-size: 26px; }
+.panel .note {
+    margin-top: auto;
+    font-size: 20px;
+    line-height: 1.4;
+    color: var(--ink-soft);
+    border-top: 1px dashed var(--rule);
+    padding-top: 12px;
+}
+.panel .note b { color: var(--ink); }
+.plot { margin-top: 16px; display: flex; gap: 26px; align-items: center; }
+.plot svg { width: 330px; height: 210px; flex: none; }
+.plot ul { list-style: none; font-size: 20px; line-height: 1.4; color: var(--ink-soft); }
+.plot li { padding: 5px 0 5px 22px; position: relative; }
+.plot li::before { content: ''; position: absolute; left: 0; top: 15px; width: 10px; height: 10px; background: var(--accent); }
+
+/* Identification loop: guess → model → compare → update */
+.loop {
+    margin-top: 18px;
+    display: grid;
+    grid-template-columns: 1fr 34px 1fr 34px 1fr;
+    align-items: center;
+    position: relative;
+}
+.loop .b {
+    border: 2px solid var(--ink);
+    padding: 12px 14px;
+    font-size: 19px;
+    line-height: 1.35;
+    height: 150px;
+    background: var(--card);
+}
+.loop .b .k {
+    font-family: var(--font-mono); font-size: 15px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--accent); margin-bottom: 4px;
+}
+.loop .b.hot { border-color: var(--signal); }
+.loop .b.hot .k { color: var(--signal); }
+.loop .arrow { width: 18px; height: 18px; border-width: 3px; }
+.loop-back {
+    margin-top: 8px;
+    font-family: var(--font-mono);
+    font-size: 18px;
+    color: var(--signal);
+    text-align: center;
+    border: 2px dashed var(--signal);
+    border-top: none;
+    padding: 6px 0 6px;
+}
+
+/* ===========================================
+   SLIDE 5: EPS ESTIMATOR (d)
+   =========================================== */
+.eps {
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    gap: 40px;
+    height: 100%;
+}
+.eps .left { display: flex; flex-direction: column; }
+.eps .eq { font-size: 27px; }
+.eps .fric { margin-top: 10px; font-size: 20px; color: var(--ink-soft); line-height: 1.4; }
+.ptbl { width: 100%; border-collapse: collapse; background: var(--card); font-size: 21px; }
+.ptbl th, .ptbl td { border: 1px solid var(--rule); padding: 11px 16px; text-align: left; vertical-align: top; }
+.ptbl thead th {
+    background: var(--ink); color: #f6f4ee; font-weight: 600; border-color: #2e3a4b;
+    font-size: 19px;
+}
+.ptbl td:first-child { font-family: var(--font-mono); font-weight: 600; color: var(--accent); white-space: nowrap; }
+.ptbl td:last-child { font-family: var(--font-mono); font-size: 18px; color: var(--ink-soft); }
+.ptbl tr.act td:first-child { color: var(--signal); }
+.ptbl tr.sep td { border-top: 3px solid var(--ink); }
+.eps .right { display: flex; flex-direction: column; }
+.eps .test {
+    margin-top: auto;
+    background: var(--accent-soft);
+    border-left: 6px solid var(--accent);
+    padding: 14px 20px;
+    font-size: 21px;
+    line-height: 1.4;
+}
+.eps .test b { font-family: var(--font-mono); }
+
+/* ===========================================
+   PRESENTER CHROME (outside the stage)
+   =========================================== */
+.progress {
+    position: fixed;
+    left: 0; bottom: 0;
+    height: 4px;
+    background: var(--accent);
+    z-index: 1000;
+}
+/* Full-window pipeline image (click "View pipeline"; click or Esc to close) */
+.zoom {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background: rgba(246, 244, 238, 0.98);
+    display: none;
+    overflow: auto;
+    cursor: zoom-out;
+}
+.zoom.open { display: block; }
+.zoom img { display: block; width: 180vw; max-width: none; max-height: none; margin: 4vh 2vw; }
+
+/* ===========================================
+   INLINE EDITING (outside the stage)
+   Hover the top-left corner or press E to toggle edit mode.
+   Click any text to change it. Ctrl+S saves the HTML file.
+   Shown/hidden by JS classes only (hover chain needs a delay).
+   =========================================== */
+.edit-hotzone {
+    position: fixed; top: 0; left: 0;
+    width: 80px; height: 80px;
+    z-index: 10000;
+    cursor: pointer;
+}
+.edit-bar {
+    position: fixed; top: 14px; left: 22px;
+    z-index: 10001;
+    display: flex; gap: 8px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+}
+.edit-bar.show, .edit-bar.active { opacity: 1; pointer-events: auto; }
+.edit-bar button {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    padding: 7px 12px;
+    border: 1.5px solid var(--accent);
+    background: var(--card);
+    color: var(--accent);
+    cursor: pointer;
+}
+.edit-bar button.primary { background: var(--accent); color: #fff; }
+.edit-bar .extra { display: none; }
+.edit-bar.active .extra { display: inline-block; }
+.edit-bar .status {
+    align-self: center;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: #f6f4ee;
+    background: rgba(21, 32, 46, 0.85);
+    padding: 6px 10px;
+}
+body.editing [contenteditable="true"] {
+    outline: 1.5px dashed rgba(15, 124, 122, 0.45);
+    outline-offset: 3px;
+    cursor: text;
+}
+body.editing [contenteditable="true"]:hover { outline-color: var(--signal); }
+body.editing [contenteditable="true"]:focus { outline: 2px solid var(--signal); background: rgba(224, 96, 42, 0.06); }
+@media print { .edit-hotzone, .edit-bar { display: none !important; } }
+</style>
+</head>
+<body>
+<div class="deck-viewport">
+<main class="deck-stage" id="deckStage">
+
+    <!-- ===== 1. TITLE + OVERVIEW ===== -->
+    <section class="slide title-slide active">
+        <div class="tag">Week 1 · Việt Anh</div>
+        <h1>Week1-summary</h1>
+        <div class="sub">Implemented 4 offline modules</div>
+
+        <div class="flow">
+            <div class="m sim">
+                <div class="n">M10</div>
+                <h4>Simulator</h4>
+                <p>Straight + circle scenarios → logs shaped like real test-vehicle logs</p>
+            </div>
+            <div class="arrow"></div>
+            <div class="m">
+                <div class="n">M12</div>
+                <h4>Log loader</h4>
+                <p>Raw logs → code names, SI units, one 100 Hz grid, scoring refs</p>
+            </div>
+            <div class="arrow"></div>
+            <div class="stack">
+                <div class="m">
+                    <div class="n">M1 · feature (a)</div>
+                    <h4>Nominal estimator</h4>
+                    <p>K<sub>us</sub>, C<sub>f0</sub>, C<sub>r0</sub>, I<sub>z</sub></p>
+                </div>
+                <div class="m">
+                    <div class="n">M7 · feature (d)</div>
+                    <h4>EPS estimator</h4>
+                    <p>J<sub>c</sub>, B<sub>c</sub>, k<sub>tb</sub>, T<sub>fric</sub>, τ<sub>d</sub>, f<sub>bw</sub>, δ<sub>rate</sub></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="foot"><span>Vehicle Dynamics Estimation</span><span>Week 1 report</span></div>
+    </section>
+
+    <!-- ===== 2. SIMULATOR (M10) ===== -->
+    <section class="slide">
+        <div class="head">
+            <div class="idx">01 — M10 · script/sim</div>
+            <h2>Simulator <small>straight &amp; circle</small></h2>
+            <button class="pipe-btn" data-img="../images/simulator-pipeline.png">View pipeline ↗</button>
+        </div>
+        <div class="body">
+            <div class="sim-grid">
+                <!-- Inputs: the three things we choose -->
+                <div class="col">
+                    <div class="card">
+                        <div class="lbl">Vehicle params · vehicle-true.csv</div>
+                        <h3>The true car</h3>
+                        <div class="chips">
+                            <span class="chip">m 1600 kg</span><span class="chip">l<sub>f</sub> 1.2 m</span><span class="chip">l<sub>r</sub> 1.6 m</span><span class="chip">i<sub>s</sub> 15</span>
+                            <span class="chip s">C<sub>f</sub> 80 000</span><span class="chip s">C<sub>r</sub> 90 000</span><span class="chip s">I<sub>z</sub> 2800</span>
+                            <span class="chip g">Pacejka C, D, E</span><span class="chip g">roll stiffness</span><span class="chip g">h<sub>cg</sub></span><span class="chip g">track</span><span class="chip g">wheel r</span><span class="chip g">gear</span>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="lbl">Scenario init · circle.yaml / straight.yaml</div>
+                        <h3>How the car is driven</h3>
+                        <div class="chips">
+                            <span class="chip">circle R 100 m, 20–80 km/h</span><span class="chip">straight 0–100 km/h, 5 s standstill</span>
+                            <span class="chip g">dt 10 ms</span><span class="chip g">60 s</span><span class="chip g">seed</span><span class="chip g">sensor noise σ</span>
+                        </div>
+                    </div>
+                    <div class="card sig">
+                        <div class="lbl">Disturbance · *-disturbance.csv</div>
+                        <h3>What changes over time</h3>
+                        <div class="chips">
+                            <span class="chip s">bank</span><span class="chip s">grade</span><span class="chip s">b<sub>r</sub>, b<sub>ax</sub>, b<sub>ay</sub> biases</span>
+                            <span class="chip s">C<sub>f</sub>, C<sub>r</sub> scale</span><span class="chip s">added mass</span><span class="chip s">T<sub>hands</sub></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="arrow"></div>
+
+                <!-- Engine -->
+                <div class="engine">
+                    <div class="n">every 10 ms</div>
+                    <h3>Physics step</h3>
+                    <ul>
+                        <li>Bicycle model</li>
+                        <li>Pacejka tyres</li>
+                        <li>Roll + road bank</li>
+                        <li>Path controller holds R</li>
+                    </ul>
+                    <div class="rule"><br></div>
+                </div>
+
+                <div class="arrow"></div>
+
+                <!-- Outputs -->
+                <div class="out">
+                    <div class="who">Estimators read</div>
+                    <div class="row"><b>ego.csv · 42 signals</b><span><br></span></div>
+                    <div class="row"><b>vehicle-measured.csv</b><span>m, l<sub>f</sub>, l<sub>r</sub>, i<sub>s</sub>: the params a workshop can measure</span></div>
+                    <div class="who">Scoring only</div>
+                    <div class="row gry"><b>gt.csv · 19 signals</b><span>Reference instrument: no bias, no noise</span></div>
+                    <div class="row sig"><b>sim-truth.csv</b><span>The answers: β, v<sub>y</sub>, bank, grade, injected biases, K<sub>us</sub></span></div>
+                    <div class="row sig"><b>vehicle-reference.csv</b><span>C<sub>f0</sub>, C<sub>r0</sub>, I<sub>z</sub>, K<sub>us</sub>: what (a) must recover</span></div>
+                </div>
+            </div>
+        </div>
+        <div class="foot"><span>Week 1 · Member A</span><span>02 / 05</span></div>
+    </section>
+
+    <!-- ===== 3. LOG LOADER (M12) ===== -->
+    <section class="slide">
+        <div class="head">
+            <div class="idx">02 — M12 · script/log_loader</div>
+            <h2>Log loader <small>one clean format for everyone</small></h2>
+            <button class="pipe-btn" data-img="../images/logloader-pipeline.png">View pipeline ↗</button>
+        </div>
+        <div class="body">
+            <div class="ll-top">
+                <div class="ins">
+                    <div class="file"><div class="ic">CSV</div><div><b>ego</b><span>required · vehicle units, 25/50/100 Hz</span></div></div>
+                    <div class="file opt"><div class="ic">CSV</div><div><b>gt</b><span>optional · reference instrument</span></div></div>
+                    <div class="file opt"><div class="ic">CSV</div><div><b>sim-truth</b><span>optional · simulator answers</span></div></div>
+                </div>
+                <div class="arrow"></div>
+                <div class="steps">
+                    <div class="step"><div class="n">1</div><h4>reader</h4><p>Read each CSV. Non-numeric cell.</p></div>
+                    <div class="step"><div class="n">2</div><h4>convert</h4><p>Rename to code names (v, a_y, r, delta_sw). km/h, deg → SI.</p></div>
+                    <div class="step"><div class="n">3</div><h4>resample</h4><p>One shared 100 Hz time axis, over the time both logs cover</p></div>
+                    <div class="step"><div class="n">4</div><h4>refs</h4><p>Build _ref columns from gt, then sim-truth overrides.</p></div>
+                    <div class="step"><div class="n">5</div><h4>writers</h4><p>Write everything to data/clean/.</p></div>
+                </div>
+                <div class="arrow"></div>
+                <div class="outs">
+                    <div class="file fo"><div class="ic">CSV</div><div><b>&lt;scenario&gt;-ego</b><span>the only file estimators read</span></div></div>
+                    <div class="file fo"><div class="ic">CSV</div><div><b>&lt;scenario&gt;-gt</b><span>scoring</span></div></div>
+                    <div class="file fo"><div class="ic">CSV</div><div><b>&lt;scenario&gt;-refs</b><span>scoring</span></div></div>
+                    <div class="file fo"><div class="ic">CSV</div><div><b>&lt;scenario&gt;-ref-tiers</b><span>where each ref came from</span></div></div>
+                </div>
+            </div>
+
+            <div class="ll-bottom">
+                <div class="card">
+                    <div class="lbl">Why it exists</div>
+                    <h3>The only module that reads raw logs</h3>
+                    <p>No real test log yet, so the raw layout is an assumption. If it changes, only M12 changes. Estimators never see gt or refs.</p>
+                </div>
+                <div class="card ink">
+                    <div class="lbl">Resampling rules</div>
+                    <table class="mini-tbl">
+                        <tbody><tr><td>default</td><td>linear</td></tr>
+                        <tr><td>flag / state / count</td><td>hold last value</td></tr>
+                        <tr><td>gt_yaw</td><td>unwrap, then linear</td></tr>
+                        <tr><td>gap &gt; 0.2 s</td><td>NaN, never filled</td></tr>
+                    </tbody></table>
+                </div>
+                <div class="card sig">
+                    <div class="lbl">Guards</div>
+                    <h3>Fail early, say why</h3>
+                    <p><span class="mono o">--for a</span> checks the ego log has every column feature (a) needs. Missing → stop, naming it. Sim-truth beats gt.</p>
+                </div>
+            </div>
+        </div>
+        <div class="foot"><span>Week 1 · Member A</span><span>03 / 05</span></div>
+    </section>
+
+    <!-- ===== 4. NOMINAL ESTIMATOR (a) ===== -->
+    <section class="slide">
+        <div class="head">
+            <div class="idx">03 — M1 · feature (a) · script/estimators/nominal</div>
+            <h2>Nominal-params estimator</h2>
+            <button class="pipe-btn" data-img="../images/estimate-nominal-pipeline.png">View pipeline ↗</button>
+        </div>
+        <div class="body">
+            <div class="two">
+                <!-- Circle: K_us directly -->
+                <div class="panel">
+                    <div class="ph"><h3>Circle → K<sub>us</sub></h3><span class="iso">ISO 4138 · constant radius</span></div>
+                    <dl class="io">
+                        <dt>In</dt><dd>circle ego log (δ<sub>sw</sub>, a<sub>y</sub>, r, v) + m, l<sub>f</sub>, l<sub>r</sub>, i<sub>s</sub></dd>
+                        <dt>How</dt><dd>Computed directly: no model to simulate</dd>
+                    </dl>
+                    <div class="eq">δ = δ<sub>sw</sub>/i<sub>s</sub> = <span class="t">L/R</span> + <span class="o">K<sub>us</sub></span>·a<sub>y</sub></div>
+                    <div class="plot">
+                        <svg viewBox="0 0 330 210" aria-label="δ against a_y: points on a straight line, slope K_us">
+                            <line x1="40" y1="180" x2="320" y2="180" stroke="#15202e" stroke-width="2"></line>
+                            <line x1="40" y1="180" x2="40" y2="10" stroke="#15202e" stroke-width="2"></line>
+                            <text x="300" y="203" font-family="IBM Plex Mono" font-size="16" fill="#4a5566">a_y</text>
+                            <text x="8" y="22" font-family="IBM Plex Mono" font-size="16" fill="#4a5566">δ</text>
+                            <line x1="40" y1="140" x2="310" y2="40" stroke="#e0602a" stroke-width="3"></line>
+                            <g fill="#0f7c7a">
+                                <circle cx="62" cy="134" r="5"></circle><circle cx="90" cy="120" r="5"></circle><circle cx="118" cy="114" r="5"></circle>
+                                <circle cx="146" cy="99" r="5"></circle><circle cx="174" cy="92" r="5"></circle><circle cx="202" cy="77" r="5"></circle>
+                                <circle cx="230" cy="73" r="5"></circle><circle cx="258" cy="57" r="5"></circle><circle cx="286" cy="51" r="5"></circle>
+                            </g>
+                            <text x="200" y="40" font-family="IBM Plex Mono" font-size="17" fill="#e0602a">slope = K_us</text>
+                            <text x="48" y="160" font-family="IBM Plex Mono" font-size="15" fill="#0f7c7a">L/R</text>
+                        </svg>
+                        <ul>
+                            <li>Steady-state samples only, v &gt; 2 m/s</li>
+                            <li>Least-squares line: slope = K<sub>us</sub></li>
+                            <li>An a<sub>y</sub> bias only moves the intercept</li>
+                            <li>σ from the fit covariance</li>
+                        </ul>
+                    </div>
+                    <div class="note"><b>Status:</b> runs on the simulated circle; checked against K<sub>us</sub> in vehicle-reference.csv.</div>
+                </div>
+
+                <!-- Transient: Cf0, Cr0, Iz by model fit -->
+                <div class="panel sig">
+                    <div class="ph"><h3>Transient → C<sub>f0</sub>, C<sub>r0</sub>, I<sub>z</sub></h3><span class="iso">ISO 7401 · step / sine sweep</span></div>
+                    <dl class="io">
+                        <dt>In</dt><dd>step-steer / sine-sweep ego logs + m, l<sub>f</sub>, l<sub>r</sub>, i<sub>s</sub></dd>
+                        <dt>How</dt><dd>Guess the params, simulate, compare, repeat</dd>
+                    </dl>
+                    <div class="loop">
+                        <div class="b hot"><div class="k">1 · Guess</div>one sample of C<sub>f0</sub>, C<sub>r0</sub>, I<sub>z</sub> (+ b<sub>r</sub>, b<sub>ay</sub> biases)</div>
+                        <div class="arrow"></div>
+                        <div class="b"><div class="k">2 · Simulate</div>linear bicycle model driven by the log's δ<sub>sw</sub>, v</div>
+                        <div class="arrow"></div>
+                        <div class="b"><div class="k">3 · Compare</div>predicted r<sub>pred</sub>, a<sub>y,pred</sub> vs measured r, a<sub>y</sub></div>
+                    </div>
+                    <div class="loop-back">← least squares picks a better guess until the error stops falling</div>
+                    <div class="eq">K<sub>us</sub> = <span class="t">m/L</span>·(l<sub>r</sub>/<span class="o">C<sub>f0</sub></span> − l<sub>f</sub>/<span class="o">C<sub>r0</sub></span>) <span style="color:#8a93a1">→ cross-check</span></div>
+                    <div class="note"><b>Status:</b> fit code done. Week 1 simulator has no step / sweep scenario yet, so this waits on Week 2 logs.</div>
+                </div>
+            </div>
+        </div>
+        <div class="foot"><span>Week 1 · Member A</span><span>04 / 05</span></div>
+    </section>
+
+    <!-- ===== 5. EPS ESTIMATOR (d) ===== -->
+    <section class="slide">
+        <div class="head">
+            <div class="idx">04 — M7 · feature (d) · script/estimators/EPS</div>
+            <h2>EPS-params estimator</h2>
+            <button class="pipe-btn" data-img="../images/estimate-EPS-pipeline.png">View pipeline ↗</button>
+        </div>
+        <div class="body">
+            <div class="eps">
+                <div class="left">
+                    <div class="card" style="border-top-color:var(--ink)">
+                        <div class="lbl">Model · 1-mass steering column</div>
+                        <div class="eq" style="margin-top:12px"><span class="o">J<sub>c</sub></span>·δ̈ = T<sub>EPS</sub>(t − <span class="o">τ<sub>d</sub></span>) + T<sub>sens</sub> − <span class="o">B<sub>c</sub></span>·δ̇ − <span class="o">k<sub>tb</sub></span>·δ + T<sub>f</sub></div>
+                        <div class="fric">T<sub>f</sub>: Coulomb friction of size <span class="mono o">T<sub>fric</sub></span>, with stick: the column stays put while the net torque is below T<sub>fric</sub>.</div>
+                    </div>
+                    <div class="loop" style="margin-top:22px">
+                        <div class="b hot"><div class="k">1 · Guess</div>one sample of J<sub>c</sub>, B<sub>c</sub>, k<sub>tb</sub>, T<sub>fric</sub>, τ<sub>d</sub></div>
+                        <div class="arrow"></div>
+                        <div class="b"><div class="k">2 · Simulate</div>column driven by the log's T<sub>EPS</sub>, T<sub>sens</sub> → δ<sub>pred</sub></div>
+                        <div class="arrow"></div>
+                        <div class="b"><div class="k">3 · Compare</div>predicted δ<sub>pred</sub> vs measured δ<sub>sw</sub></div>
+                    </div>
+                    <div class="loop-back">← least squares over all logs together, within physical bounds</div>
+                    <div class="card" style="margin-top:22px">
+                        <div class="lbl">Input</div>
+                        <p style="margin-top:4px">Any of step / sine-sweep / slow-ramp ego logs (at least one). gt is optional and only used for scoring.</p>
+                    </div>
+                </div>
+
+                <div class="right">
+                    <table class="ptbl">
+                        <thead><tr><th>Param</th><th>What it does</th><th>Best log</th></tr></thead>
+                        <tbody>
+                            <tr><td>J<sub>c</sub></td><td>Column inertia: resists angular acceleration</td><td>step</td></tr>
+                            <tr><td>B<sub>c</sub></td><td>Damping: torque ∝ δ̇</td><td>any</td></tr>
+                            <tr><td>k<sub>tb</sub></td><td>Torsion bar stiffness: torque ∝ δ</td><td>slow ramp</td></tr>
+                            <tr><td>T<sub>fric</sub></td><td>Fixed friction torque against motion</td><td>slow ramp</td></tr>
+                            <tr><td>τ<sub>d</sub></td><td>Actuator latency: delays the input</td><td>step</td></tr>
+                            <tr class="act sep"><td>f<sub>bw</sub></td><td>Bandwidth: where gain falls 3 dB (Welch, coherence ≥ 0.8)</td><td>sine sweep</td></tr>
+                            <tr class="act"><td>δ<sub>rate</sub></td><td>Rate limit: max |δ̇<sub>sw</sub>| seen</td><td>any</td></tr>
+                        </tbody>
+                    </table>
+                    <div class="test"><b>Test:</b> synthetic 1 ms column with known params. The fit recovers all five within 10 %, plus f<sub>bw</sub> (AC-08). Assist map and T<sub>aligning</sub> are P1, not done.</div>
+                </div>
+            </div>
+        </div>
+        <div class="foot"><span>Week 1 · Member A</span><span>05 / 05</span></div>
+    </section>
+
+</main>
+</div>
+
+<!-- Zoomed pipeline image (outside the scaled stage) -->
+<div class="zoom" id="zoom"><img id="zoomImg" src="" alt="Module pipeline diagram"></div>
+<div class="progress" id="progress"></div>
+
+<!-- Inline editing controls -->
+<div class="edit-hotzone" id="editHotzone"></div>
+<div class="edit-bar" id="editBar">
+    <button class="primary" id="editToggle" title="Edit mode (E)">✎ Edit</button>
+    <button class="extra" id="editSave" title="Save HTML file (Ctrl+S)">Save</button>
+    <button class="extra" id="editReset" title="Drop unsaved browser draft and reload">Discard draft</button>
+    <span class="extra status" id="editStatus">Click text to edit · Ctrl+S save · Esc done</span>
+</div>
+
+<script>
+/* ===========================================
+   SLIDE CONTROLLER
+   Instant slide switching (no transition effects).
+   Keys: → ↓ Space PgDn next · ← ↑ PgUp prev · Home/End · F fullscreen
+   "View pipeline" opens the module diagram full-window; Esc closes it.
+   =========================================== */
+class SlidePresentation {
+    constructor() {
+        this.slides = document.querySelectorAll('.slide');
+        this.stage = document.getElementById('deckStage');
+        this.progress = document.getElementById('progress');
+        this.zoom = document.getElementById('zoom');
+        this.zoomImg = document.getElementById('zoomImg');
+        this.current = 0;
+        this.setupStageScale();
+        this.setupKeyboardNav();
+        this.setupTouchNav();
+        this.setupZoom();
+        const fromHash = parseInt(location.hash.slice(1), 10);
+        this.show(Number.isFinite(fromHash) ? fromHash - 1 : 0);
+    }
+
+    setupStageScale() {
+        const scale = () => {
+            const f = Math.min(innerWidth / 1920, innerHeight / 1080);
+            const x = (innerWidth - 1920 * f) / 2;
+            const y = (innerHeight - 1080 * f) / 2;
+            this.stage.style.transform = `translate(${x}px, ${y}px) scale(${f})`;
+        };
+        scale();
+        addEventListener('resize', scale);
+    }
+
+    setupKeyboardNav() {
+        document.addEventListener('keydown', (e) => {
+            if (e.target.isContentEditable) return;   // typing in a text box, not navigating
+            if (this.zoom.classList.contains('open')) {
+                if (e.key === 'Escape' || e.key === 'z') this.zoom.classList.remove('open');
+                return;
+            }
+            if (['ArrowRight', 'ArrowDown', ' ', 'PageDown'].includes(e.key)) { e.preventDefault(); this.show(this.current + 1); }
+            else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); this.show(this.current - 1); }
+            else if (e.key === 'Home') this.show(0);
+            else if (e.key === 'End') this.show(this.slides.length - 1);
+            else if (e.key === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+        });
+    }
+
+    setupTouchNav() {
+        let startX = null;
+        addEventListener('touchstart', (e) => { startX = e.touches[0].clientX; }, { passive: true });
+        addEventListener('touchend', (e) => {
+            if (startX === null || this.zoom.classList.contains('open')) return;
+            const dx = e.changedTouches[0].clientX - startX;
+            if (Math.abs(dx) > 50) this.show(this.current + (dx < 0 ? 1 : -1));
+            startX = null;
+        });
+    }
+
+    setupZoom() {
+        document.querySelectorAll('.pipe-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                this.zoomImg.src = btn.dataset.img;
+                this.zoom.classList.add('open');
+            });
+        });
+        this.zoom.addEventListener('click', () => this.zoom.classList.remove('open'));
+    }
+
+    show(i) {
+        this.current = Math.max(0, Math.min(i, this.slides.length - 1));
+        this.slides.forEach((s, n) => {
+            s.classList.toggle('active', n === this.current);
+            s.classList.toggle('visible', n === this.current);
+        });
+        this.progress.style.width = `${((this.current + 1) / this.slides.length) * 100}%`;
+        history.replaceState(null, '', `#${this.current + 1}`);
+    }
+}
+
+/* ===========================================
+   INLINE EDITOR
+   - Draft auto-saved to localStorage while typing. The draft is
+     only restored if the file on disk is unchanged since.
+   - Save writes the whole page back as an HTML file
+     (Chromium: pick week1-member-A.html once, later saves overwrite
+     it; other browsers: downloads a copy).
+   =========================================== */
+const EDITABLE = [
+    'h1', 'h2', 'h3', 'h4', 'p', 'li', 'th', 'td', 'dt', 'dd',
+    '.tag', '.sub', '.idx', '.lbl', '.chip', '.n', '.eq', '.rule', '.who',
+    '.loop .b', '.loop-back', '.fric', '.test', '.note', '.iso',
+    '.row b', '.row span', '.file b', '.file span', '.foot span'
+].map((s) => '.deck-stage ' + s).join(',');
+
+class InlineEditor {
+    constructor() {
+        this.isActive = false;
+        this.fileHandle = null;
+        this.bar = document.getElementById('editBar');
+        this.stage = document.getElementById('deckStage');
+        this.key = 'vde-week1-member-A-draft';
+        this.sig = this.hash(this.stage.innerHTML);
+        this.restoreDraft();
+        this.setupControls();
+    }
+
+    hash(str) {
+        let h = 0;
+        for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+        return String(h);
+    }
+
+    restoreDraft() {
+        try {
+            const d = JSON.parse(localStorage.getItem(this.key) || 'null');
+            if (d && d.sig === this.sig) this.stage.innerHTML = d.html;
+        } catch (_) { /* storage blocked: start from the file */ }
+    }
+
+    saveDraft() {
+        try {
+            const html = this.cleanStageHTML();
+            localStorage.setItem(this.key, JSON.stringify({ sig: this.sig, html }));
+        } catch (_) { /* ignore */ }
+    }
+
+    clearDraft() {
+        try { localStorage.removeItem(this.key); } catch (_) { /* ignore */ }
+    }
+
+    // Leaf text elements only: skip anything inside an already-editable element
+    targets() {
+        const all = Array.from(document.querySelectorAll(EDITABLE));
+        const set = new Set(all);
+        return all.filter((el) => {
+            for (let p = el.parentElement; p; p = p.parentElement) if (set.has(p)) return false;
+            return true;
+        });
+    }
+
+    toggleEditMode(force) {
+        this.isActive = force === undefined ? !this.isActive : force;
+        document.body.classList.toggle('editing', this.isActive);
+        this.bar.classList.toggle('active', this.isActive);
+        document.getElementById('editToggle').textContent = this.isActive ? '✓ Done' : '✎ Edit';
+        this.targets().forEach((el) => {
+            if (this.isActive) el.setAttribute('contenteditable', 'true');
+            else el.removeAttribute('contenteditable');
+        });
+        if (!this.isActive) {
+            if (document.activeElement) document.activeElement.blur();
+            this.bar.classList.remove('show');
+        }
+    }
+
+    cleanStageHTML() {
+        const clone = this.stage.cloneNode(true);
+        clone.querySelectorAll('[contenteditable]').forEach((el) => el.removeAttribute('contenteditable'));
+        return clone.innerHTML;
+    }
+
+    // Whole page as it should sit on disk: no edit state, first slide active
+    serialize() {
+        const doc = document.documentElement.cloneNode(true);
+        doc.querySelectorAll('[contenteditable]').forEach((el) => el.removeAttribute('contenteditable'));
+        doc.querySelector('body').classList.remove('editing');
+        doc.querySelector('#deckStage').removeAttribute('style');
+        doc.querySelector('#progress').removeAttribute('style');
+        doc.querySelector('#zoom').classList.remove('open');
+        doc.querySelector('#zoomImg').setAttribute('src', '');
+        const bar = doc.querySelector('#editBar');
+        bar.classList.remove('active', 'show');
+        doc.querySelector('#editToggle').textContent = '✎ Edit';
+        doc.querySelectorAll('.slide').forEach((s, i) => {
+            s.classList.toggle('active', i === 0);
+            s.classList.remove('visible');
+        });
+        if (!doc.querySelector('body').getAttribute('class')) doc.querySelector('body').removeAttribute('class');
+        return '<!DOCTYPE html>\n' + doc.outerHTML + '\n';
+    }
+
+    async saveFile() {
+        const html = this.serialize();
+        const status = document.getElementById('editStatus');
+        try {
+            if (window.showSaveFilePicker) {
+                if (!this.fileHandle) {
+                    this.fileHandle = await showSaveFilePicker({
+                        suggestedName: 'week1-member-A.html',
+                        types: [{ description: 'HTML', accept: { 'text/html': ['.html'] } }]
+                    });
+                }
+                const w = await this.fileHandle.createWritable();
+                await w.write(html);
+                await w.close();
+            } else {
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+                a.download = 'week1-member-A.html';
+                a.click();
+                URL.revokeObjectURL(a.href);
+            }
+            this.clearDraft();
+            status.textContent = 'Saved ✓';
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;   // picker cancelled
+            status.textContent = 'Save failed: ' + err.message;
+        }
+        setTimeout(() => { status.textContent = 'Click text to edit · Ctrl+S save · Esc done'; }, 2500);
+    }
+
+    setupControls() {
+        const hotzone = document.getElementById('editHotzone');
+        let hideTimeout = null;
+        const show = () => { clearTimeout(hideTimeout); this.bar.classList.add('show'); };
+        const hideSoon = () => {
+            hideTimeout = setTimeout(() => { if (!this.isActive) this.bar.classList.remove('show'); }, 400);
+        };
+        hotzone.addEventListener('mouseenter', show);
+        hotzone.addEventListener('mouseleave', hideSoon);
+        this.bar.addEventListener('mouseenter', show);
+        this.bar.addEventListener('mouseleave', hideSoon);
+        hotzone.addEventListener('click', () => this.toggleEditMode());
+
+        document.getElementById('editToggle').addEventListener('click', () => this.toggleEditMode());
+        document.getElementById('editSave').addEventListener('click', () => this.saveFile());
+        document.getElementById('editReset').addEventListener('click', () => {
+            if (confirm('Discard all unsaved text changes in this browser?')) { this.clearDraft(); location.reload(); }
+        });
+
+        // Typing: keep a draft so a reload loses nothing
+        let draftTimer = null;
+        this.stage.addEventListener('input', () => {
+            clearTimeout(draftTimer);
+            draftTimer = setTimeout(() => this.saveDraft(), 400);
+        });
+        // Paste as plain text so slide styling is not broken
+        this.stage.addEventListener('paste', (e) => {
+            if (!e.target.closest('[contenteditable="true"]')) return;
+            e.preventDefault();
+            document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); this.saveFile(); return; }
+            if (e.key === 'Escape' && this.isActive) { this.toggleEditMode(false); return; }
+            if ((e.key === 'e' || e.key === 'E') && !e.target.isContentEditable && !e.ctrlKey && !e.metaKey) {
+                this.toggleEditMode();
+            }
+        });
+    }
+}
+
+// Editor first: it may restore a draft into the stage before navigation binds
+const editor = new InlineEditor();
+new SlidePresentation();
+</script>
+
+
+</body></html>

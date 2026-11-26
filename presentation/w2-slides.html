@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="vi"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vehicle Dynamics Estimation — W2</title>
+
+<!-- Fonts: Archivo (display) + Be Vietnam Pro (body, full Vietnamese support) + STIX Two Text (equations) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800;900&amp;family=Be+Vietnam+Pro:wght@300;400;600&amp;family=STIX+Two+Text:ital@0;1&amp;display=swap" rel="stylesheet">
+
+<style>
+/* ===========================================
+   THEME — Swiss Modern, minimal
+   Change these to restyle the whole deck
+   =========================================== */
+:root {
+    --ink: #111111;
+    --paper: #ffffff;
+    --muted: #8a8a8a;
+    --line: #e4e4e4;
+    --accent: #ff3300;
+
+    --font-display: 'Archivo', sans-serif;
+    --font-body: 'Be Vietnam Pro', sans-serif;
+    --font-math: 'STIX Two Text', serif;
+
+    --pad: 140px;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+    --stage-bg: #f2f2f2;
+    --slide-bg: var(--paper);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* ===========================================
+   FIXED 16:9 STAGE: MANDATORY BASE STYLES
+   =========================================== */
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-viewport { position: fixed; inset: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; background: var(--slide-bg, #fff); }
+.slide { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden; display: block; visibility: hidden; opacity: 0; pointer-events: none; background: var(--slide-bg, #fff); }
+.slide.active, .slide.visible { visibility: visible; opacity: 1; pointer-events: auto; z-index: 1; }
+img, video, canvas, svg { max-width: 100%; max-height: 100%; }
+.deck-controls { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 1000; }
+@media print {
+    html, body { width: 1920px; height: auto; overflow: visible; background: #fff; }
+    .deck-viewport { position: static; overflow: visible; background: #fff; }
+    .deck-stage { position: static; width: auto; height: auto; transform: none !important; background: none; }
+    .slide { position: relative; display: block !important; visibility: visible !important; opacity: 1 !important; pointer-events: auto !important; width: 1920px; height: 1080px; break-after: page; page-break-after: always; }
+    .slide:last-child { break-after: auto; page-break-after: auto; }
+    .deck-controls { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.2s !important; }
+}
+
+/* ===========================================
+   SLIDE CHROME — thin grid line, section tag, page number
+   =========================================== */
+.slide { font-family: var(--font-body); color: var(--ink); }
+.slide::before {               /* left vertical rule: the Swiss grid */
+    content: ''; position: absolute; left: 96px; top: 0; bottom: 0;
+    width: 1px; background: var(--line);
+}
+.tag {
+    position: absolute; top: 72px; left: var(--pad);
+    font: 600 22px/1 var(--font-body); letter-spacing: 0.18em;
+    text-transform: uppercase; color: var(--muted);
+}
+.tag b { color: var(--accent); font-weight: 600; }
+.pno {
+    position: absolute; bottom: 64px; right: 96px;
+    font: 500 22px/1 var(--font-display); color: var(--muted);
+}
+.body { position: absolute; left: var(--pad); right: var(--pad); top: 160px; bottom: 140px; display: flex; flex-direction: column; justify-content: center; }
+
+/* ===========================================
+   TYPOGRAPHY
+   =========================================== */
+h1 { font: 900 150px/0.95 var(--font-display); letter-spacing: -0.03em; }
+h2 { font: 800 88px/1.02 var(--font-display); letter-spacing: -0.02em; margin-bottom: 64px; }
+h3 { font: 800 40px/1.15 var(--font-display); margin-bottom: 16px; }
+p, li { font-size: 34px; line-height: 1.45; font-weight: 300; }
+.lead { font-size: 40px; color: #333; max-width: 1300px; }
+.dim { color: var(--muted); }
+.red { color: var(--accent); }
+em, .m { font-family: var(--font-math); font-style: italic; font-weight: 400; }
+
+/* ===========================================
+   ANIMATION — staggered rise on the active slide
+   =========================================== */
+.reveal { opacity: 0; transform: translateY(28px); transition: opacity .7s var(--ease), transform .7s var(--ease); }
+.slide.visible .reveal { opacity: 1; transform: none; }
+.slide.visible .reveal:nth-child(2) { transition-delay: .08s; }
+.slide.visible .reveal:nth-child(3) { transition-delay: .16s; }
+.slide.visible .reveal:nth-child(4) { transition-delay: .24s; }
+.slide.visible .reveal:nth-child(5) { transition-delay: .32s; }
+.slide.visible .reveal:nth-child(6) { transition-delay: .40s; }
+
+/* ===========================================
+   COMPONENTS
+   =========================================== */
+/* Red square marker — the deck's one graphic device */
+.sq { display: inline-block; width: 28px; height: 28px; background: var(--accent); }
+
+/* Title slide */
+.title-wrap { position: absolute; left: var(--pad); bottom: 180px; }
+.title-wrap .sq { margin-bottom: 56px; width: 56px; height: 56px; }
+.title-wrap p { margin-top: 48px; font-size: 36px; color: var(--muted); }
+
+/* Section divider: giant number */
+.section .num {
+    position: absolute; right: 60px; bottom: -90px;
+    font: 900 600px/1 var(--font-display); color: var(--accent); letter-spacing: -0.05em;
+}
+.section .title-wrap { bottom: 220px; }
+.section h1 { font-size: 140px; }
+
+/* Agenda */
+.agenda { list-style: none; }
+.agenda li { display: flex; align-items: baseline; gap: 56px; padding: 40px 0; border-bottom: 1px solid var(--line); }
+.agenda li span { font: 800 40px var(--font-display); color: var(--accent); width: 80px; }
+.agenda li strong { font: 800 72px var(--font-display); }
+
+/* Numbered columns (steps) */
+.cols { display: grid; gap: 56px; }
+.cols.c2 { grid-template-columns: 1fr 1fr; gap: 96px; }
+.cols.c4 { grid-template-columns: repeat(4, 1fr); }
+.cols.c3 { grid-template-columns: repeat(3, 1fr); gap: 72px; }
+.col { border-top: 6px solid var(--ink); padding-top: 32px; }
+.col .n { font: 800 26px var(--font-display); color: var(--accent); display: block; margin-bottom: 20px; }
+.col p { font-size: 30px; color: #444; }
+.col.hi { border-top-color: var(--accent); }
+
+/* Equation block */
+.eq {
+    font-family: var(--font-math); font-size: 54px; line-height: 1.4;
+    padding: 44px 0 44px 56px; border-left: 6px solid var(--accent);
+    margin: 0 0 28px;
+}
+.eq sub { font-size: 0.6em; }
+.eq .lbl { display: block; font: 600 20px var(--font-body); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; font-style: normal; }
+
+/* Step focus: dim the other steps, highlight one, formula pinned to the bottom */
+.cols.focus .col { opacity: .28; transition: opacity .5s var(--ease); }
+.cols.focus .col.on { opacity: 1; border-top-color: var(--accent); }
+/* Step slides (5–7): top-align so the pinned formula has room */
+.slide:has(.c4) .body { justify-content: flex-start; padding-top: 30px; }
+.slide:has(.c4) h2 { margin-bottom: 48px; }
+.step-eq { position: absolute; left: var(--pad); right: var(--pad); bottom: 150px; margin: 0; }
+/* Formula left, symbol legend right */
+.step-eq { display: flex; align-items: center; gap: 72px; font-size: 50px; bottom: 80px; padding-top: 20px; padding-bottom: 20px; }
+.legend { border-left: 1px solid var(--line); padding-left: 40px; font-family: var(--font-body); font-style: normal; }
+.legend.two { display: grid; grid-template-columns: auto auto; column-gap: 48px; }
+.legend div { display: flex; gap: 16px; align-items: baseline; font-size: 24px; line-height: 1.7; }
+.legend dt { font: italic 30px var(--font-math); min-width: 90px; }
+.legend dt sub { font-size: .6em; }
+.legend dd { color: #555; font-weight: 300; }
+
+/* Big criterion value (steady-state slide) */
+.col .crit { font: 400 60px/1.2 var(--font-math); font-style: italic; margin-top: 8px; }
+/* Plain bullet list */
+.bullets { padding-left: 40px; }
+.bullets li { font-size: 34px; margin-bottom: 20px; }
+.bullets.wide { max-width: 1500px; }
+.bullets.wide > li { margin-bottom: 28px; }
+.bullets ul { padding-left: 44px; margin-top: 12px; list-style: "– "; }
+.bullets ul li { font-family: var(--font-math); font-style: italic; font-size: 38px; margin-bottom: 6px; }
+.bullets ul.eqline { list-style: none; padding-left: 0; margin: 16px 0 8px; }
+.bullets ul.eqline li { font-size: 50px; }
+.bullets ul.defs li { font-family: var(--font-body); font-style: normal; font-size: 28px; color: #555; }
+.bullets ul.defs i { font: italic 34px var(--font-math); color: var(--ink); margin-right: 12px; }
+.ddot { position: relative; }
+.ddot::after { content: "\02D9"; position: absolute; left: 0.18em; top: -0.42em; font-style: normal; }
+.dddot { position: relative; }
+.dddot::after { content: "\00A8"; position: absolute; left: 0.12em; top: -0.42em; font-style: normal; }
+/* EPS slides: compact 7-row table, big param names in columns */
+table.tight td { padding: 16px 0; font-size: 30px; }
+table.tight td:first-child { font-size: 40px; width: 220px; }
+.col .pm { font: italic 400 52px/1.2 var(--font-math); margin-bottom: 20px; }
+.col .pm sub { font-size: .6em; }
+
+/* Horizontal pipeline (Log Loader) */
+.pipe { display: flex; align-items: stretch; }
+.pipe .st { flex: 1; padding: 40px 28px 0 0; border-top: 6px solid var(--ink); position: relative; }
+.pipe .st::after { content: ''; position: absolute; top: -17px; right: 28px; width: 28px; height: 28px; background: var(--paper); border: 6px solid var(--ink); border-radius: 50%; }
+.pipe .st:last-child::after { background: var(--accent); border-color: var(--accent); }
+.pipe .st .n { font: 800 26px var(--font-display); color: var(--accent); }
+.pipe .st p { font-size: 32px; margin-top: 16px; font-weight: 400; }
+.pipe .st small { display: block; font-size: 24px; color: var(--muted); margin-top: 10px; }
+
+/* Simple table */
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font: 600 22px var(--font-body); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); padding: 0 0 20px; border-bottom: 2px solid var(--ink); }
+td { font-size: 34px; padding: 30px 0; border-bottom: 1px solid var(--line); font-weight: 300; }
+td:first-child { font: 400 44px var(--font-math); font-style: italic; width: 300px; }
+
+/* Loop diagram (circular argument) */
+.loop { display: flex; align-items: center; gap: 0; margin-top: 24px; }
+.loop .box { border: 3px solid var(--ink); padding: 32px 36px; font-size: 30px; min-width: 300px; text-align: center; }
+.loop .box.hi { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.loop .arr { font: 400 44px var(--font-display); padding: 0 28px; color: var(--muted); }
+
+/* Big tag chips */
+.chips { display: flex; gap: 20px; flex-wrap: wrap; }
+.chip { font-size: 28px; padding: 14px 28px; border: 2px solid var(--ink); }
+.chip.hi { background: var(--ink); color: var(--paper); }
+
+/* ===========================================
+   PROGRESS BAR + EDIT MODE (outside the stage)
+   =========================================== */
+.progress { position: fixed; left: 0; top: 0; height: 4px; background: var(--accent); transition: width .4s var(--ease); z-index: 1000; }
+.edit-hotzone { position: fixed; top: 0; left: 0; width: 80px; height: 80px; z-index: 10000; cursor: pointer; }
+.edit-toggle { position: fixed; top: 16px; left: 16px; z-index: 10001; width: 44px; height: 44px; border: 0; background: var(--ink); color: #fff; font-size: 20px; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+.edit-toggle.show, .edit-toggle.active { opacity: 1; pointer-events: auto; }
+.edit-toggle.active { background: var(--accent); }
+[contenteditable="true"] { outline: 2px dashed rgba(255, 51, 0, .35); outline-offset: 4px; }
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<div class="edit-hotzone"></div>
+<button class="edit-toggle" id="editToggle" title="Edit mode (E)" aria-label="Toggle edit mode">✎</button>
+
+<div class="deck-viewport">
+<main class="deck-stage" id="deckStage">
+
+<!-- ========== 1. TITLE ========== -->
+<section class="slide">
+    <div class="title-wrap">
+        <div class="sq reveal"></div>
+        <h1 class="reveal">Vehicle Dynamics<br>Estimation</h1>
+        <p class="reveal">Báo cáo kỹ thuật · Tuần 2</p>
+    </div>
+</section>
+
+<!-- ========== 2. AGENDA ========== -->
+<section class="slide">
+    <div class="tag">Nội dung</div>
+    <div class="body">
+        <ul class="agenda">
+            <li class="reveal"><span>01</span><strong>Simulator</strong></li>
+            <li class="reveal"><span>02</span><strong>Log Loader</strong></li>
+            <li class="reveal"><span>03</span><strong>Nominal Estimator</strong></li>
+        </ul>
+    </div>
+</section>
+
+<!-- ========== 3. SECTION 01 ========== -->
+<section class="slide section">
+    <div class="num">01</div>
+    <div class="title-wrap">
+        <div class="sq reveal"></div>
+        <h1 class="reveal">Simulator</h1>
+        <p class="reveal">Sinh sensor log từ chuyển động thật của xe</p>
+    </div>
+</section>
+
+<!-- ========== 4. TWO LOOPS ========== -->
+<section class="slide">
+    <div class="tag"><b>01</b> &nbsp;Simulator</div>
+    <div class="body">
+        <h2 class="reveal">Hai vòng chạy</h2>
+        <div class="cols c2">
+            <div class="col reveal">
+                <span class="n">VÒNG 1 · MỖI 10 MS</span>
+                <h3>Chuyển động thật</h3>
+                <p>Tích phân động lực học xe → bảng trạng thái theo thời gian.</p>
+            </div>
+            <div class="col hi reveal">
+                <span class="n">VÒNG 2 · CHẠY 1 LẦN</span>
+                <h3>Sensor log</h3>
+                <p>Đọc cả bảng trạng thái → sinh <span class="red">42</span> sensor log.</p>
+            </div>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 5. LOOP 1 STEPS ========== -->
+<section class="slide">
+    <div class="tag"><b>01</b> &nbsp;Simulator · Vòng 1</div>
+    <div class="body">
+        <h2 class="reveal">Mỗi bước 10 ms</h2>
+        <div class="cols c4">
+            <div class="col reveal"><span class="n">01</span><h3>Lệnh lái và môi trường</h3><p>Kịch bản ISO → góc vô lăng, tốc độ. Delay ~0,05 s. Road bank / grade</p></div>
+            <div class="col reveal"><span class="n">02</span><h3>SideSlip</h3><p>Tính góc lệch&nbsp;<em>α&nbsp;</em>giữa hướng lốp chỉ và hướng lốp đi. Dùng để tính lực hướng tâm.</p></div>
+            <div class="col reveal"><span class="n">03</span><h3>Lực lốp = Lực hướng tâm</h3><p>Pacejka: <em>α</em> → lực hướng tâm&nbsp;<em>F<sub>y</sub></em>.</p></div>
+            <div class="col reveal"><span class="n">04</span><h3>Chuyển động</h3><p>Lực → <em>v<sub>y</sub></em>, <em>r</em>. Tích phân RK4.</p></div>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 6. LOOP 1 STEPS — focus step 03 + Pacejka ==========
+     Same layout as slide 5 (no re-animation); only the formula animates in -->
+<section class="slide">
+    <div class="tag"><b>01</b> &nbsp;Simulator · Vòng 1</div>
+    <div class="body">
+        <h2>Mỗi bước 10 ms</h2>
+        <div class="cols c4 focus">
+            <div class="col"><span class="n">01</span><h3></h3><h3>Lệnh lái và môi trường</h3><p>Kịch bản ISO → góc vô lăng, tốc độ. Delay ~0,05 s. Road bank / grade</p></div>
+            <div class="col"><span class="n">02</span><h3>SideSlip</h3><p>Tính góc lệch&nbsp;<em>α&nbsp;</em>giữa hướng lốp chỉ và hướng lốp đi. Dùng để tính lực hướng tâm.</p></div>
+            <div class="col on"><span class="n">03</span><h3>Lực lốp = Lực hướng tâm</h3><p>Pacejka: <em>α</em> → lực hướng tâm&nbsp;<em>F<sub>y</sub></em>.</p></div>
+            <div class="col"><span class="n">04</span><h3>Chuyển động</h3><p>Lực → <em>v<sub>y</sub></em>, <em>r</em>. Tích phân RK4.</p></div>
+        </div>
+    </div>
+    <div class="eq step-eq reveal">
+        <div class="f">
+            <span class="lbl">Bước 3 · Pacejka</span>
+            F<sub>y</sub> = D·F<sub>z</sub>·sin(C·atan(Bα − E(Bα − atan Bα)))
+        </div>
+        <!-- Short legend for the symbols -->
+        <dl class="legend">
+            <div><dt>F<sub>y</sub></dt><dd>lực ngang lốp (hướng tâm)</dd></div>
+            <div><dt>F<sub>z</sub></dt><dd>tải thẳng đứng</dd></div>
+            <div><dt>α</dt><dd>góc trượt</dd></div>
+            <div><dt>B, C, D, E</dt><dd>hệ số hình dạng</dd></div>
+        </dl>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 7. LOOP 1 STEPS — focus step 04 + bicycle model ========== -->
+<section class="slide">
+    <div class="tag"><b>01</b> &nbsp;Simulator · Vòng 1</div>
+    <div class="body">
+        <h2>Mỗi bước 10 ms</h2>
+        <div class="cols c4 focus">
+            <div class="col"><span class="n">01</span><h3>Lệnh lái và môi trường</h3><p>Kịch bản ISO → góc vô lăng, tốc độ. Delay ~0,05 s. Road bank / grade</p></div>
+            <div class="col"><span class="n">02</span><h3>SideSlip</h3><p>Tính góc lệch&nbsp;<em>α&nbsp;</em>giữa hướng lốp chỉ và hướng lốp đi. Dùng để tính lực hướng tâm.</p></div>
+            <div class="col"><span class="n">03</span><h3>Lực lốp = Lực hướng tâm</h3><p>Pacejka: <em>α</em> → lực hướng tâm&nbsp;<em>F<sub>y</sub></em>.</p></div>
+            <div class="col on"><span class="n">04</span><h3>Chuyển động</h3><p>Lực → <em>v<sub>y</sub></em>, <em>r</em>. Tích phân RK4.</p></div>
+        </div>
+    </div>
+    <div class="eq step-eq reveal">
+        <div class="f">
+            <span class="lbl">Bước 4 · Bicycle model</span>
+            m(v̇<sub>y</sub> + v<sub>x</sub>r) = F<sub>yf</sub> + F<sub>yr</sub><br>
+            I<sub>z</sub>ṙ = l<sub>f</sub>F<sub>yf</sub> − l<sub>r</sub>F<sub>yr</sub>
+        </div>
+        <!-- Short legend for the symbols -->
+        <dl class="legend two">
+            <div><dt>m</dt><dd>khối lượng xe</dd></div>
+            <div><dt>v<sub>x</sub>, v<sub>y</sub></dt><dd>vận tốc dọc / ngang</dd></div>
+            <div><dt>r</dt><dd>yaw rate</dd></div>
+            <div><dt>F<sub>yf</sub>, F<sub>yr</sub></dt><dd>lực lốp trước / sau</dd></div>
+            <div><dt>I<sub>z</sub></dt><dd>quán tính quay</dd></div>
+            <div><dt>l<sub>f</sub>, l<sub>r</sub></dt><dd>trọng tâm → cầu trước / sau</dd></div>
+        </dl>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 7. LOOP 2 ========== -->
+<section class="slide">
+    <div class="tag"><b>01</b> &nbsp;Simulator · Vòng 2</div>
+    <div class="body">
+        <h2 class="reveal">Bảng trạng thái → <span class="red">42</span> log</h2>
+        <!-- Four signal groups (inline grid, not .c4, so the slide stays vertically centered) -->
+        <div class="cols reveal" style="grid-template-columns: repeat(4, 1fr)">
+            <div class="col"><span class="n">TRỰC TIẾP</span><h3>Lấy thẳng</h3><p><em>v<sub>x</sub></em>, <em>δ<sub>sw</sub></em>, chân ga, mô-men motor</p></div>
+            <div class="col"><span class="n">BÁNH XE</span><h3>Tốc độ bánh</h3><p><em>v<sub>x</sub></em> ∓ <em>r</em>·track/2 → odometer, standstill</p></div>
+            <div class="col"><span class="n">IMU</span><h3><em>a<sub>x</sub></em>, <em>a<sub>y</sub></em>, <em>r</em></h3><p>Thật + độ dốc + bias + nhiễu, lọc 2 Hz</p></div>
+            <div class="col"><span class="n">LÁI</span><h3>Cột lái</h3><p>Tốc độ vô lăng = đạo hàm; mô-men motor giải ngược</p></div>
+        </div>
+        <p class="dim reveal" style="margin-top:72px; font-size:30px">Cuối cùng: cộng nhiễu · lấy mẫu 50 / 25 Hz · đổi đơn vị · ghi CSV</p>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 8. MODULE (d) PROBLEM ========== -->
+<section class="slide">
+    <div class="tag"><b>01</b> &nbsp;Simulator · Vấn đề module (d)</div>
+    <div class="body">
+        <h2 class="reveal">Kết quả “quá khớp”</h2>
+        <div class="loop reveal">
+            <div class="box">5 tham số EPS</div>
+            <div class="arr">→ <em>f</em> →</div>
+            <div class="box">Sensor log</div>
+            <div class="arr">→ <em>f</em> →</div>
+            <div class="box hi">Module (d)</div>
+        </div>
+        <p class="lead reveal" style="margin-top:56px">Sinh data và ước lượng dùng <span class="red">cùng một</span> công thức <em>f</em>.<br>Phương trình Newton II cho chuyển động xoay.</p>
+        <div class="eq reveal" style="font-size:44px; margin-top:48px">
+            J<sub>c</sub>δ̈<sub>sw</sub> + B<sub>c</sub>δ̇<sub>sw</sub> + k<sub>tb</sub>δ<sub>sw</sub> + T<sub>fric</sub>sign(δ̇<sub>sw</sub>) = T<sub>motor</sub>(t − τ<sub>d</sub>) + T<sub>driver</sub>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 9. SECTION 02 ========== -->
+<section class="slide section">
+    <div class="num">02</div>
+    <div class="title-wrap">
+        <div class="sq reveal"></div>
+        <h1 class="reveal">Log Loader</h1>
+        <p class="reveal">Tiền xử lý sensor log cho mọi module</p>
+    </div>
+</section>
+
+<!-- ========== 10. LOG LOADER PIPELINE ========== -->
+<section class="slide">
+    <div class="tag"><b>02</b> &nbsp;Log Loader</div>
+    <div class="body">
+        <h2 class="reveal">Log thô → log sạch</h2>
+        <div class="pipe reveal" style="margin-top:40px">
+            <div class="st"><span class="n">01</span><p>Đổi tên</p><small>→ <em>v</em>, <em>a<sub>y</sub></em>, <em>δ<sub>sw</sub></em></small></div>
+            <div class="st"><span class="n">02</span><p>Đơn vị SI</p><small>km/h → m/s, deg → rad</small></div>
+            <div class="st"><span class="n">03</span><p>Resample</p><small>chung lưới 100 Hz</small></div>
+            <div class="st"><span class="n">04</span><p>Bỏ cột</p><small>ngoài signal list, Target</small></div>
+            <div class="st"><span class="n">05</span><p>Kiểm tra</p><small>thiếu cột → dừng, báo tên</small></div>
+        </div>
+        <div class="chips reveal" style="margin-top:120px">
+            <span class="chip hi">ego_log</span>
+            <span class="chip hi">gt_log</span>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 11. SECTION 03 ========== -->
+<section class="slide section">
+    <div class="num">03</div>
+    <div class="title-wrap">
+        <div class="sq reveal"></div>
+        <h1 class="reveal">Nominal<br>Estimator</h1>
+        <p class="reveal">Chạy offline một lần cho mỗi loại xe</p>
+    </div>
+</section>
+
+<!-- ========== 12. INPUT / OUTPUT ========== -->
+<section class="slide">
+    <div class="tag"><b>03</b> &nbsp;Nominal Estimator</div>
+    <div class="body">
+        <h2 class="reveal">Vào &amp; ra</h2>
+        <div class="cols c2">
+            <div class="col reveal">
+                <span class="n">ĐẦU VÀO</span>
+                <p>Thông số đo sẵn: <em>m, l<sub>f</sub>, l<sub>r</sub></em></p>
+                <p>Sensor log ISO 4138 / 7401 đã qua Log Loader</p>
+                <p class="dim">gt_log — tùy chọn, để đối chiếu</p>
+            </div>
+            <div class="col hi reveal">
+                <span class="n">ĐẦU RA</span>
+                <p>nominal-set.csv</p>
+                <p>fit-report.csv <span class="dim">— sai số, độ bất định</span></p>
+                <p>&lt;test&gt;-predicted.csv <span class="dim">— <em>r, v<sub>y</sub>, a<sub>y</sub></em></span></p>
+            </div>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 13. PARAMETER TABLE ========== -->
+<section class="slide">
+    <div class="tag"><b>03</b> &nbsp;Nominal Estimator</div>
+    <div class="body">
+        <h2 class="reveal">Tham số cần ước lượng</h2>
+        <table class="reveal">
+            <thead><tr><th>Tham số</th><th>Ý nghĩa</th><th>Bài test</th></tr></thead>
+            <tbody>
+                <tr><td>K<sub>us</sub></td><td>Hệ số understeer</td><td>ISO 4138 · Circle</td></tr>
+                <tr><td>C<sub>f0</sub>, C<sub>r0</sub></td><td>Độ cứng lốp trước / sau</td><td>ISO 7401 · Step-steer, Sine-sweep</td></tr>
+                <tr><td>I<sub>z</sub></td><td>Mô-men quán tính trục đứng <span class="dim">(nếu chưa đo)</span></td><td>ISO 7401 · Step-steer, Sine-sweep</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 13b. WHY Kus FROM ISO 4138 ========== -->
+<section class="slide">
+    <div class="tag"><b>03</b> &nbsp;Nominal Estimator · Chọn bài test</div>
+    <div class="body">
+        <h2 class="reveal"><em style="font-weight:400">K<sub>us</sub></em> ← ISO 4138 <span class="dim" style="font-size:.5em">Circle</span></h2>
+        <ul class="bullets wide reveal">
+            <li>Lý thuyết: <em>K<sub>us</sub> = m/L·(l<sub>r</sub>/C<sub>f</sub> − l<sub>f</sub>/C<sub>r</sub>)</em> — nhưng cần biết <em>C<sub>f</sub>, C<sub>r</sub></em>, chính là ẩn</li>
+            <li><div>Dùng định nghĩa: <em>K<sub>us</sub> = dδ/da<sub>y</sub></em> — tức là ay tăng 1 m/s² thì phải lái thêm bao nhiêu</div><div>→&nbsp;không cần <em>C<sub>f</sub>, C<sub>r</sub></em></div></li>
+            <li>Chạy vòng tròn ổn định ở nhiều tốc độ → fit <em>δ</em> theo <em>a<sub>y</sub></em></li>
+            <li><span class="red">Hạn chế:</span>&nbsp;Sau khi thực hiện ISO 4130, công thức trên vẫn còn 2 ẩn&nbsp;<em><sub>&nbsp;</sub></em>→ ISO 4138 là chưa đủ để tính&nbsp;&nbsp;<em>C<sub>f</sub>, C<sub>r</sub></em></li>
+        </ul>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 13c. WHY Cf0, Cr0 FROM ISO 7401 ========== -->
+<section class="slide">
+    <div class="tag"><b>03</b> &nbsp;Nominal Estimator · Chọn bài test</div>
+    <div class="body">
+        <h2 class="reveal"><em style="font-weight:400">C<sub>f0</sub>, C<sub>r0</sub></em> ← ISO 7401 <span class="dim" style="font-size:.5em">Step-steer · Sine-sweep</span></h2>
+        <ul class="bullets wide reveal">
+            <li><em>C<sub>f</sub>, C<sub>r</sub></em>: Độ cứng của lốp, cho biết lốp trượt ngang 1 rad → bao nhiêu N lực ngang (ma sát)</li>
+            <li><em>C<sub>f</sub>, C<sub>r</sub></em> lớn → xe phản ứng nhanh: yaw rate<em>&nbsp;r</em> tăng nhanh</li>
+            <li>Yaw rate r chỉ được thấy trong <span class="red">đoạn chuyển tiếp</span> (~1 s đầu sau khi đánh lái)</li>
+            <li>ISO 7401 tạo nhiều đoạn chuyển tiếp: Step-steer đánh lái đột ngột, Sine-sweep tần số tăng dần</li>
+            <li>Chuyển tiếp phụ thuộc từng <em>C<sub>f</sub>, C<sub>r</sub></em> (và <em>I<sub>z</sub></em>) → tách được; <em>K<sub>us</sub></em> từ ISO 4138 làm điểm xuất phát</li>
+        </ul>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 14. Kus ========== -->
+<section class="slide">
+    <div class="tag"><b>03</b> &nbsp;Nominal Estimator · Cách ước lượng</div>
+    <div class="body" style="display:grid; grid-template-columns: 1fr 820px; gap: 96px; align-items:center">
+        <div>
+            <h2 class="reveal"><em style="font-weight:400">K<sub>us</sub></em></h2>
+            <p class="lead reveal">Lấy các đoạn chạy ổn định, fit đường thẳng giữa <em>δ</em> và <em>a<sub>y</sub></em>.</p>
+            <p class="lead reveal" style="margin-top:32px">Độ dốc = <span class="red"><em>K<sub>us</sub></em></span></p>
+        </div>
+        <!-- Illustrative scatter + fitted line -->
+        <svg class="reveal" viewBox="0 0 820 620" width="820" height="620" aria-label="Fit δ theo a_y">
+            <line x1="60" y1="560" x2="800" y2="560" stroke="#111" stroke-width="3"></line>
+            <line x1="60" y1="560" x2="60" y2="20" stroke="#111" stroke-width="3"></line>
+            <text x="790" y="604" text-anchor="end" font-family="STIX Two Text" font-style="italic" font-size="34" fill="#111">a<tspan font-size="22" dy="6">y</tspan></text>
+            <text x="20" y="40" font-family="STIX Two Text" font-style="italic" font-size="34" fill="#111">δ</text>
+            <line x1="60" y1="520" x2="780" y2="90" stroke="#ff3300" stroke-width="5"></line>
+            <g fill="#111">
+                <circle cx="130" cy="470" r="9"></circle><circle cx="190" cy="452" r="9"></circle><circle cx="250" cy="400" r="9"></circle>
+                <circle cx="320" cy="372" r="9"></circle><circle cx="380" cy="320" r="9"></circle><circle cx="440" cy="300" r="9"></circle>
+                <circle cx="510" cy="242" r="9"></circle><circle cx="570" cy="226" r="9"></circle><circle cx="640" cy="164" r="9"></circle>
+                <circle cx="710" cy="140" r="9"></circle>
+            </g>
+        </svg>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 14c. WHY SLOPE = Kus — duplicate of Kus slide, bullets instead of text ========== -->
+<section class="slide">
+    <div class="tag"><b>03</b> &nbsp;Nominal Estimator · Cách ước lượng</div>
+    <div class="body" style="display:grid; grid-template-columns: 1fr 820px; gap: 96px; align-items:center">
+        <ul class="bullets reveal">
+            <li>Công thức Ackerman - Xe chạy đều:<ul class="eqline"><li>δ = L/R + K<sub>us</sub>·a<sub>y</sub></li></ul>
+            </li>
+            <li>Ký hiệu:
+                <ul class="defs">
+                    <li><i>δ</i> góc lái bánh trước</li>
+                    <li><i>a<sub>y</sub></i> gia tốc hướng tâm</li>
+                    <li><i>L/R</i> chiều dài cơ sở / bán kính cua</li>
+                    <li><i>K<sub>us</sub></i> hệ số thiếu lái</li>
+                </ul>
+            </li>
+            <li>Trong bài Circle, khi gia tốc hướng tâm là&nbsp;a<sub>y</sub>&nbsp;thì bánh trước phải đánh lái góc&nbsp;δ(a<sub>y</sub>) thì&nbsp;R mới không đổi</li>
+            <li><em>dδ/da<sub>y</sub> = K<sub>us</sub></em> → độ dốc đường fit</li>
+        </ul>
+        <svg class="reveal" viewBox="0 0 820 620" width="820" height="620" aria-label="Fit δ theo a_y">
+            <line x1="60" y1="560" x2="800" y2="560" stroke="#111" stroke-width="3"></line>
+            <line x1="60" y1="560" x2="60" y2="20" stroke="#111" stroke-width="3"></line>
+            <text x="790" y="604" text-anchor="end" font-family="STIX Two Text" font-style="italic" font-size="34" fill="#111">a<tspan font-size="22" dy="6">y</tspan></text>
+            <text x="20" y="40" font-family="STIX Two Text" font-style="italic" font-size="34" fill="#111">δ</text>
+            <line x1="60" y1="520" x2="780" y2="90" stroke="#ff3300" stroke-width="5"></line>
+            <g fill="#111">
+                <circle cx="130" cy="470" r="9"></circle><circle cx="190" cy="452" r="9"></circle><circle cx="250" cy="400" r="9"></circle>
+                <circle cx="320" cy="372" r="9"></circle><circle cx="380" cy="320" r="9"></circle><circle cx="440" cy="300" r="9"></circle>
+                <circle cx="510" cy="242" r="9"></circle><circle cx="570" cy="226" r="9"></circle><circle cx="640" cy="164" r="9"></circle>
+                <circle cx="710" cy="140" r="9"></circle>
+            </g>
+        </svg>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 14b. STEADY-STATE CRITERIA — duplicate of Kus slide, bullets instead of text ==========
+     Thresholds match script/estimators/nominal/circle.py -->
+<section class="slide">
+    <div class="tag"><b>03</b> &nbsp;Nominal Estimator · Cách ước lượng</div>
+    <div class="body" style="display:grid; grid-template-columns: 1fr 820px; gap: 96px; align-items:center">
+        <!-- Same layout as the Kus slide: bullets left, same picture right -->
+        <ul class="bullets reveal">
+            <li>Record ổn định khi:
+                <ul>
+                    <li>|<span class="ddot">δ</span><sub>sw</sub>| &lt; 0,05 rad/s</li>
+                    <li>|a<sub>x</sub>| &lt; 0,5 m/s²</li>
+                    <li>|ṙ| &lt; 0,02 rad/s²</li>
+                    <li>v<sub>x</sub> &gt; 2 m/s</li>
+                </ul>
+            </li>
+            <li>Bias &amp; nhiễu có thể đẩy tín hiệu vượt ngưỡng</li>
+            <li>Khử nhiễu: trung bình 1 s (100 mẫu) quanh mỗi record</li>
+        </ul>
+        <svg class="reveal" viewBox="0 0 820 620" width="820" height="620" aria-label="Fit δ theo a_y">
+            <line x1="60" y1="560" x2="800" y2="560" stroke="#111" stroke-width="3"></line>
+            <line x1="60" y1="560" x2="60" y2="20" stroke="#111" stroke-width="3"></line>
+            <text x="790" y="604" text-anchor="end" font-family="STIX Two Text" font-style="italic" font-size="34" fill="#111">a<tspan font-size="22" dy="6">y</tspan></text>
+            <text x="20" y="40" font-family="STIX Two Text" font-style="italic" font-size="34" fill="#111">δ</text>
+            <line x1="60" y1="520" x2="780" y2="90" stroke="#ff3300" stroke-width="5"></line>
+            <g fill="#111">
+                <circle cx="130" cy="470" r="9"></circle><circle cx="190" cy="452" r="9"></circle><circle cx="250" cy="400" r="9"></circle>
+                <circle cx="320" cy="372" r="9"></circle><circle cx="380" cy="320" r="9"></circle><circle cx="440" cy="300" r="9"></circle>
+                <circle cx="510" cy="242" r="9"></circle><circle cx="570" cy="226" r="9"></circle><circle cx="640" cy="164" r="9"></circle>
+                <circle cx="710" cy="140" r="9"></circle>
+            </g>
+        </svg>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 15. Cf0, Cr0 ========== -->
+<section class="slide">
+    <div class="tag"><b>03</b> &nbsp;Nominal Estimator · Cách ước lượng</div>
+    <div class="body">
+        <h2 class="reveal"><em style="font-weight:400">C<sub>f0</sub>, C<sub>r0</sub></em></h2>
+        <div class="loop reveal">
+            <div class="box">Đoán <em>C<sub>f</sub>, C<sub>r</sub></em></div>
+            <div class="arr">→</div>
+            <div class="box">Chạy lại bài test</div>
+            <div class="arr">→</div>
+            <div class="box">So <em>r, a<sub>y</sub></em> với log</div>
+            <div class="arr">↺</div>
+            <div class="box hi">Chỉnh đến khớp nhất</div>
+        </div>
+        <p class="lead reveal" style="margin-top:96px"><br></p>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 16. Iz ========== -->
+<section class="slide">
+    <div class="tag"><b>03</b> &nbsp;Nominal Estimator · Cách ước lượng</div>
+    <div class="body">
+        <h2 class="reveal"><em style="font-weight:400">I<sub>z</sub></em></h2>
+        <p class="lead reveal">Chỉ ảnh hưởng lúc <span class="red">mới đánh lái</span>. Vào cua ổn định thì không còn tác dụng.</p>
+        <div class="cols c2 reveal" style="margin-top:72px">
+            <div class="col hi"><span class="n">FIT TỪ</span><p>Đầu bài Step-steer · tần số cao của Sine-sweep — fit chung với <em>C<sub>f</sub>, C<sub>r</sub></em></p></div>
+            <div class="col"><span class="n">ĐÃ ĐO?</span><p>Giữ nguyên giá trị đo</p></div>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 18. SECTION 04 — EPS ESTIMATOR ========== -->
+<section class="slide section">
+    <div class="num">04</div>
+    <div class="title-wrap">
+        <div class="sq reveal"></div>
+        <h1 class="reveal">EPS<br>Estimator</h1>
+        <p class="reveal">Cột lái phản ứng thế nào khi có mô-men · offline, mỗi loại xe một lần</p>
+    </div>
+</section>
+
+<!-- ========== 19. EPS INPUT / OUTPUT ========== -->
+<section class="slide">
+    <div class="tag"><b>04</b> &nbsp;EPS Estimator</div>
+    <div class="body">
+        <h2 class="reveal">Vào &amp; ra</h2>
+        <div class="cols c2">
+            <div class="col reveal">
+                <span class="n">ĐẦU VÀO</span>
+                <p>Log ≥ 1 bài: Step · Sine-sweep · Slow-ramp</p>
+                <p><em>δ<sub>sw</sub>, <span class="ddot">δ</span><sub>sw</sub>, T<sub>sens</sub>, T<sub>EPS</sub>, v</em></p>
+                <p class="dim">+ <em>T<sub>req</sub></em> nếu có — càng tốt</p>
+            </div>
+            <div class="col hi reveal">
+                <span class="n">ĐẦU RA</span>
+                <p>eps-parameters.csv</p>
+                <p>fit-report.csv <span class="dim">— sai số, độ bất định</span></p>
+                <p>&lt;test&gt;-predicted.csv <span class="dim">— <em>δ<sub>sw,pred</sub></em></span></p>
+            </div>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 20. EPS PARAMETER TABLE ========== -->
+<section class="slide">
+    <div class="tag"><b>04</b> &nbsp;EPS Estimator</div>
+    <div class="body">
+        <h2 class="reveal">Tham số cần ước lượng</h2>
+        <table class="tight reveal">
+            <thead><tr><th>Tham số</th><th>Ý nghĩa</th><th>Lấy từ</th></tr></thead>
+            <tbody>
+                <tr><td>J<sub>c</sub></td><td>Quán tính cột lái</td><td rowspan="5" style="vertical-align:middle; border-left:1px solid var(--line); padding-left:32px">Fit mô hình cột lái</td></tr>
+                <tr><td>B<sub>c</sub></td><td>Giảm chấn <span class="dim">— cản theo tốc độ quay</span></td></tr>
+                <tr><td>k<sub>tb</sub></td><td>Độ cứng thanh xoắn <span class="dim">— kéo về theo góc</span></td></tr>
+                <tr><td>T<sub>fric</sub></td><td>Ma sát khô <span class="dim">— mô-men tối thiểu để nhúc nhích</span></td></tr>
+                <tr><td>τ<sub>d</sub></td><td>Độ trễ actuator</td></tr>
+                <tr><td>f<sub>bw</sub></td><td>Băng thông actuator</td><td style="border-left:1px solid var(--line); padding-left:32px">Sine-sweep</td></tr>
+                <tr><td>δ<sub>rate</sub></td><td>Tốc độ quay vô lăng lớn nhất</td><td style="border-left:1px solid var(--line); padding-left:32px">max |<em><span class="ddot">δ</span><sub>sw</sub></em>|</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 21. STEERING COLUMN MODEL ========== -->
+<section class="slide">
+    <div class="tag"><b>04</b> &nbsp;EPS Estimator · Mô hình cột lái</div>
+    <div class="body">
+        <h2 class="reveal">Cột lái 1 khối lượng</h2>
+        <div class="eq reveal">
+            <span class="lbl">Newton II cho chuyển động quay</span>
+            J<sub>c</sub><span class="dddot">δ</span><sub>sw</sub> = T<sub>in</sub>(t − τ<sub>d</sub>) + T<sub>sens</sub> − B<sub>c</sub><span class="ddot">δ</span><sub>sw</sub> − k<sub>tb</sub>δ<sub>sw</sub> − T<sub>fric</sub>
+        </div>
+        <ul class="bullets wide reveal" style="margin-top:40px">
+            <li><em>T<sub>in</sub></em> = <em>T<sub>req</sub></em> nếu mọi log đều có, không thì <em>T<sub>EPS</sub></em></li>
+            <li><em>T<sub>sens</sub></em>: mô-men tay người lái <span class="dim">(= 0 khi buông vô lăng)</span></li>
+            <li>Ma sát 2 trạng thái: <span class="red">đang quay</span> → ngược chiều, độ lớn <em>T<sub>fric</sub></em>; <span class="red">đứng yên</span> → giữ nguyên đến khi tổng mô-men &gt; <em>T<sub>fric</sub></em></li>
+        </ul>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 22. EPS FIT LOOP ========== -->
+<section class="slide">
+    <div class="tag"><b>04</b> &nbsp;EPS Estimator · Cách ước lượng</div>
+    <div class="body">
+        <h2 class="reveal">Fit 5 tham số <span class="dim" style="font-size:.5em">giống <em>C<sub>f</sub>, C<sub>r</sub></em></span></h2>
+        <div class="loop reveal">
+            <div class="box">Bộ điển hình</div>
+            <div class="arr">→</div>
+            <div class="box">Tích phân 10 ms</div>
+            <div class="arr">→</div>
+            <div class="box">So <em>δ<sub>sw,pred</sub></em> ↔ <em>δ<sub>sw</sub></em></div>
+            <div class="arr">↺</div>
+            <div class="box hi">Least squares</div>
+        </div>
+        <div class="chips reveal" style="margin-top:88px">
+            <span class="chip"><em>J<sub>c</sub></em> = 0,05 kg·m²</span>
+            <span class="chip"><em>B<sub>c</sub></em> = 0,5 Nm·s/rad</span>
+            <span class="chip"><em>k<sub>tb</sub></em> = 2 Nm/rad</span>
+            <span class="chip"><em>T<sub>fric</sub></em> = 1 Nm</span>
+            <span class="chip"><em>τ<sub>d</sub></em> = 0,02 s</span>
+        </div>
+        <p class="lead reveal dim" style="margin-top:40px">std mỗi tham số ← Jacobian tại nghiệm</p>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 23. WHICH TEST GIVES WHICH PARAMETER ========== -->
+<section class="slide">
+    <div class="tag"><b>04</b> &nbsp;EPS Estimator · Chọn bài test</div>
+    <div class="body">
+        <h2 class="reveal">Bài test → tham số</h2>
+        <div class="cols c3">
+            <div class="col reveal">
+                <span class="n">SLOW-RAMP</span>
+                <div class="pm">k<sub>tb</sub>, T<sub>fric</sub></div>
+                <p>Lái rất chậm → <em>J<sub>c</sub>, B<sub>c</sub></em> không ảnh hưởng. Góc theo mô-men: độ dốc = <em>k<sub>tb</sub></em>, nửa độ rộng vòng trễ = <em>T<sub>fric</sub></em></p>
+            </div>
+            <div class="col hi reveal">
+                <span class="n">STEP</span>
+                <div class="pm">τ<sub>d</sub>, J<sub>c</sub>, B<sub>c</sub></div>
+                <p>Mô-men đổi → góc bắt đầu đổi = <em>τ<sub>d</sub></em>. Vọt lố &amp; dao động → <em>J<sub>c</sub>, B<sub>c</sub></em></p>
+            </div>
+            <div class="col reveal">
+                <span class="n">SINE-SWEEP</span>
+                <div class="pm">J<sub>c</sub>, B<sub>c</sub>, f<sub>bw</sub></div>
+                <p>Bổ sung <em>J<sub>c</sub>, B<sub>c</sub></em> ở tần số cao; tần số EPS còn theo kịp = <em>f<sub>bw</sub></em></p>
+            </div>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 17. END ========== -->
+<section class="slide">
+    <div class="title-wrap">
+        <div class="sq reveal"></div>
+        <h1 class="reveal">Thank you.</h1>
+        <p class="reveal"><br></p>
+    </div>
+</section>
+
+</main>
+</div>
+
+<script>
+/* ===========================================
+   SLIDE PRESENTATION CONTROLLER
+   Stage scaling, keyboard / wheel / touch nav, progress bar
+   =========================================== */
+class SlidePresentation {
+    constructor() {
+        this.slides = document.querySelectorAll('.slide');
+        this.stage = document.getElementById('deckStage');
+        this.progress = document.getElementById('progress');
+        this.current = 0;
+        this.wheelLock = false;
+        this.setupStageScale();
+        this.setupNav();
+        this.show(0);
+    }
+    setupStageScale() {
+        const scale = () => {
+            const f = Math.min(innerWidth / 1920, innerHeight / 1080);
+            const x = (innerWidth - 1920 * f) / 2, y = (innerHeight - 1080 * f) / 2;
+            this.stage.style.transform = `translate(${x}px, ${y}px) scale(${f})`;
+        };
+        scale();
+        addEventListener('resize', scale);
+    }
+    setupNav() {
+        document.addEventListener('keydown', e => {
+            if (e.target.isContentEditable) return;
+            if (['ArrowRight', 'ArrowDown', ' ', 'PageDown'].includes(e.key)) { e.preventDefault(); this.show(this.current + 1); }
+            if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); this.show(this.current - 1); }
+            if (e.key === 'Home') this.show(0);
+            if (e.key === 'End') this.show(this.slides.length - 1);
+        });
+        addEventListener('wheel', e => {
+            if (this.wheelLock || Math.abs(e.deltaY) < 20) return;
+            this.wheelLock = true;
+            this.show(this.current + (e.deltaY > 0 ? 1 : -1));
+            setTimeout(() => this.wheelLock = false, 700);
+        }, { passive: true });
+        let sx = 0;
+        addEventListener('touchstart', e => sx = e.touches[0].clientX, { passive: true });
+        addEventListener('touchend', e => {
+            const dx = e.changedTouches[0].clientX - sx;
+            if (Math.abs(dx) > 50) this.show(this.current + (dx < 0 ? 1 : -1));
+        });
+    }
+    show(i) {
+        this.current = Math.max(0, Math.min(i, this.slides.length - 1));
+        this.slides.forEach((s, k) => {
+            s.classList.toggle('active', k === this.current);
+            s.classList.toggle('visible', k === this.current);
+        });
+        this.progress.style.width = `${(this.current + 1) / this.slides.length * 100}%`;
+    }
+}
+const deck = new SlidePresentation();
+
+/* Auto page numbers: fill every .pno with its slide index */
+document.querySelectorAll('.slide').forEach((s, i) => {
+    const p = s.querySelector('.pno');
+    if (p) p.textContent = String(i + 1).padStart(2, '0');
+});
+
+/* ===========================================
+   INLINE EDITING — hover top-left or press E; Ctrl+S saves HTML
+   =========================================== */
+const editor = {
+    isActive: false,
+    btn: document.getElementById('editToggle'),
+    targets: () => document.querySelectorAll('.slide h1, .slide h2, .slide h3, .slide p, .slide li, .slide td, .slide .box, .slide .chip, .slide small'),
+    toggleEditMode() {
+        this.isActive = !this.isActive;
+        this.targets().forEach(el => el.contentEditable = this.isActive);
+        this.btn.classList.toggle('active', this.isActive);
+        if (!this.isActive) this.save();
+    },
+    save() {
+        try { localStorage.setItem('w2-slides', document.getElementById('deckStage').innerHTML); } catch (e) {}
+    },
+    download() {
+        // Save a clean copy: strip edit attributes and runtime state set by the controller
+        const doc = document.documentElement.cloneNode(true);
+        doc.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
+        doc.querySelectorAll('.slide').forEach(el => el.classList.remove('active', 'visible'));
+        doc.querySelector('#deckStage').removeAttribute('style');
+        doc.querySelector('#progress').removeAttribute('style');
+        doc.querySelector('#editToggle').classList.remove('show', 'active');
+        doc.querySelectorAll('.pno').forEach(el => el.textContent = '');
+        const html = '<!DOCTYPE html>\n' + doc.outerHTML;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+        a.download = 'w2-slides.html';
+        a.click();
+    }
+};
+const hotzone = document.querySelector('.edit-hotzone');
+let hideTimeout = null;
+const hideLater = () => { hideTimeout = setTimeout(() => { if (!editor.isActive) editor.btn.classList.remove('show'); }, 400); };
+hotzone.addEventListener('mouseenter', () => { clearTimeout(hideTimeout); editor.btn.classList.add('show'); });
+hotzone.addEventListener('mouseleave', hideLater);
+editor.btn.addEventListener('mouseenter', () => clearTimeout(hideTimeout));
+editor.btn.addEventListener('mouseleave', hideLater);
+hotzone.addEventListener('click', () => editor.toggleEditMode());
+editor.btn.addEventListener('click', () => editor.toggleEditMode());
+document.addEventListener('keydown', e => {
+    if ((e.key === 'e' || e.key === 'E') && !e.target.isContentEditable) editor.toggleEditMode();
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); editor.save(); editor.download(); }
+});
+</script>
+
+
+</body></html>

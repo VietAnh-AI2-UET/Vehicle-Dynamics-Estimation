@@ -1,2 +1,13 @@
 .claude/
 __pycache__/
+.venv/
+
+# Data
+/data/*
+!/data/motion-signal-list.csv
+
+# Archify artifact
+/.archify/*
+
+# Research
+/researching/*

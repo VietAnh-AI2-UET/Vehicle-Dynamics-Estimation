@@ -1,0 +1,9 @@
+# Qualified direct dependencies for the reproducible Member B baseline/tests.
+# Keep the shared application requirements and add tested pins for review.
+-r requirements.txt
+-r requirements-dev.txt
+PyYAML==6.0.3
+scipy==1.15.3
+dash==4.5.0
+plotly==7.1.0
+matplotlib==3.10.8

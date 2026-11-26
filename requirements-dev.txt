@@ -1,0 +1,2 @@
+# Tested development dependency; runtime gate uses the Python standard library.
+pytest==9.0.3

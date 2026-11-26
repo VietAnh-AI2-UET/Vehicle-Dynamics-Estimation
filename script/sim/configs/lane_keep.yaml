@@ -1,0 +1,42 @@
+# Closed-loop lane keeping: driver M8 + EPS + vehicle on one column (FR-S6, AC-10). See script/sim/FILE-FORMATS.md.
+seed: 13
+dt: 0.01
+duration_s: 40
+
+scenario:
+  type: lane_keep
+  v_start_kmh: 80
+  v_end_kmh: 80
+  lane_offset_m: 0.5           # start 0.5 m left of the lane centre
+  curve_start_m: 250           # straight lane, then a left curve from here on
+  radius_m: 300
+
+driver:                        # M8, set here, never fitted to logs (FR-E1, FR-E2)
+  t_near_s: 0.5                # near preview point, s ahead
+  t_far_s: 2.0                 # far preview point, s ahead
+  k_near: 6.0                  # wheel angle per rad of near-point angle
+  k_far: 4.0                   # wheel angle per rad of far-point angle
+  k_arm: 30.0                  # arm stiffness, Nm/rad
+  B_arm: 1.0                   # arm damping, Nm·s/rad
+  tau_arm: 0.15                # arm reaction lag, s
+  tau_hands: 0.1               # grab / let go of the wheel over ~0.3 s, not in one step
+
+eps:
+  assist_gain: 0.5             # motor Nm per torsion bar Nm (above ~0.8 hands-off goes unstable with tau_d = 30 ms)
+  lka_k_offset: 5.0            # lane-keeping Nm per m of offset
+  lka_k_heading: 40.0          # lane-keeping Nm per rad of heading error
+  lka_max_Nm: 5.0
+
+sensors:
+  noise_std:
+    yaw_rate_degs: 0.05
+    ay: 0.05
+    ax: 0.05
+    speed_kmh: 0.1
+    swa_deg: 0.1
+    torque_Nm: 0.02
+  road_slope_error_pct: 0.5
+
+outputs:
+  camera_c0c1: false
+  T_req: false

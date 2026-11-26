@@ -1,0 +1,24 @@
+# Straight-line scenario: standstill, then a slow speed ramp. See script/sim/FILE-FORMATS.md.
+seed: 7
+dt: 0.01
+duration_s: 60
+
+scenario:
+  type: straight
+  v_start_kmh: 0
+  v_end_kmh: 100
+  standstill_s: 5              # at rest first, so bias removal has data to work with
+
+sensors:
+  noise_std:
+    yaw_rate_degs: 0.05
+    ay: 0.05
+    ax: 0.05
+    speed_kmh: 0.1
+    swa_deg: 0.1
+    torque_Nm: 0.02             # steering torque sensors, Nm
+  road_slope_error_pct: 0.5
+
+outputs:
+  camera_c0c1: false
+  T_req: false

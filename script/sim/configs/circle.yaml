@@ -1,0 +1,25 @@
+# Circle scenario (ISO 4138 constant radius). See script/sim/FILE-FORMATS.md.
+seed: 42                       # same seed → identical files (FR-S5)
+dt: 0.01                       # 10 ms step
+duration_s: 60
+
+scenario:
+  type: circle                 # straight | circle | step_steer | sine_sweep
+  radius_m: 100                # a simple path controller steers to hold it
+  v_start_kmh: 20
+  v_end_kmh: 80                # speed ramps up slowly (quasi steady state)
+  standstill_s: 0              # seconds at rest before the ramp
+
+sensors:                       # noise only; biases are in circle-disturbance.csv
+  noise_std:
+    yaw_rate_degs: 0.05
+    ay: 0.05                   # m/s²
+    ax: 0.05                   # m/s²
+    speed_kmh: 0.1
+    swa_deg: 0.1
+    torque_Nm: 0.02             # steering torque sensors, Nm
+  road_slope_error_pct: 0.5    # ECU road slope estimate error (std)
+
+outputs:
+  camera_c0c1: false           # FR-S7: not modelled yet
+  T_req: false

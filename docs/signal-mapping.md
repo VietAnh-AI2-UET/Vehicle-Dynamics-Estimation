@@ -1,6 +1,6 @@
 # Signal Mapping
 
-Maps the test-vehicle signal list (`motion-signal-list.csv`) onto parts (a)–(e). The planned M12 Log Loader implements these rules.
+Maps the test-vehicle signal list (`../data/motion-signal-list.csv`) onto parts (a)–(e). The planned M12 Log Loader implements these rules.
 
 - **72 signals:** 42 `ego` (production sensors), 30 `gt` (ground truth), of which 11 target signals are out of scope.
 - **No real log yet:** this is a list of signals, so the file format in Section 3 is an assumption.
