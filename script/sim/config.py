@@ -11,7 +11,7 @@ from pathlib import Path
 import yaml
 
 # Scenario types this simulator can drive.
-SCENARIO_TYPES: tuple[str, ...] = ("straight", "circle", "step_steer", "sine_sweep", "slow_ramp")
+SCENARIO_TYPES: tuple[str, ...] = ("straight", "circle", "step_steer", "sine_sweep", "slow_ramp", "lane_keep")
 
 # Extra scenario keys each type needs, on top of type and the speeds.
 SCENARIO_KEYS: dict[str, tuple[str, ...]] = {
@@ -20,10 +20,14 @@ SCENARIO_KEYS: dict[str, tuple[str, ...]] = {
     "step_steer": ("ay_target", "t_start", "rate_degs", "hold_s"),
     "sine_sweep": ("ay_target", "t_start", "f_start_hz", "f_end_hz"),
     "slow_ramp": ("amplitude_deg", "rate_degs", "t_start"),
+    "lane_keep": ("lane_offset_m", "curve_start_m", "radius_m"),
 }
 
 # Open-loop scenarios: steering is a function of time only.
 OPEN_LOOP_TYPES: tuple[str, ...] = ("step_steer", "sine_sweep", "slow_ramp")
+
+# Closed-loop scenarios: driver model (M8) + EPS + vehicle on one column (FR-S6).
+CLOSED_LOOP_TYPES: tuple[str, ...] = ("lane_keep",)
 
 # Keys of sensors.noise_std in the yaml, in the yaml units.
 NOISE_KEYS: tuple[str, ...] = ("yaw_rate_degs", "ay", "ax", "speed_kmh", "swa_deg", "torque_Nm")
@@ -35,7 +39,7 @@ class ScenarioSettings:
 
     Attributes:
         type: Scenario name, one of ``SCENARIO_TYPES``.
-        radius_m: Circle radius in m. ``circle`` only.
+        radius_m: Circle radius in m. ``circle``, and the lane curve radius for ``lane_keep``.
         v_start_kmh: Speed at the start of the ramp in km/h.
         v_end_kmh: Speed at the end of the run in km/h.
         standstill_s: Seconds held at standstill before the ramp starts
@@ -49,6 +53,8 @@ class ScenarioSettings:
         f_start_hz: Sweep start frequency in Hz. ``sine_sweep`` only.
         f_end_hz: Sweep end frequency in Hz, reached at ``duration_s``. ``sine_sweep`` only.
         amplitude_deg: Steering wheel amplitude of the triangle in deg. ``slow_ramp`` only.
+        lane_offset_m: Start position left of the lane centre in m. ``lane_keep`` only.
+        curve_start_m: Distance along the lane where the left curve starts in m. ``lane_keep`` only.
     """
 
     type: str
@@ -63,6 +69,50 @@ class ScenarioSettings:
     f_start_hz: float = 0.0
     f_end_hz: float = 0.0
     amplitude_deg: float = 0.0
+    lane_offset_m: float = 0.0
+    curve_start_m: float = 0.0
+
+
+@dataclass
+class DriverSettings:
+    """Driver model M8: two-point preview + arm (FR-E1, FR-E2). Set here, never fitted to logs.
+
+    Attributes:
+        t_near_s: Near preview point, seconds ahead at the current speed.
+        t_far_s: Far preview point, seconds ahead.
+        k_near: Steering wheel angle per rad of near-point angle.
+        k_far: Steering wheel angle per rad of far-point angle.
+        k_arm: Arm stiffness in Nm/rad.
+        B_arm: Arm damping in Nm·s/rad.
+        tau_arm: Arm reaction lag in s.
+        tau_hands: Time constant of grabbing / letting go of the wheel in s.
+    """
+
+    t_near_s: float
+    t_far_s: float
+    k_near: float
+    k_far: float
+    k_arm: float
+    B_arm: float
+    tau_arm: float
+    tau_hands: float
+
+
+@dataclass
+class EpsSettings:
+    """EPS controller in closed loop: assist + lane-keeping stub.
+
+    Attributes:
+        assist_gain: Motor torque per Nm of torsion bar torque.
+        lka_k_offset: Lane-keeping torque per m of lane offset in Nm/m.
+        lka_k_heading: Lane-keeping torque per rad of heading error in Nm/rad.
+        lka_max_Nm: Limit of the lane-keeping torque in Nm.
+    """
+
+    assist_gain: float
+    lka_k_offset: float
+    lka_k_heading: float
+    lka_max_Nm: float
 
 
 @dataclass
@@ -104,6 +154,8 @@ class SimConfig:
         scenario: Driving input settings.
         sensors: Sensor noise settings.
         outputs: Optional output switches.
+        driver: Driver model settings. Closed-loop scenarios only.
+        eps: EPS controller settings. Closed-loop scenarios only.
     """
 
     name: str
@@ -113,6 +165,8 @@ class SimConfig:
     scenario: ScenarioSettings
     sensors: SensorSettings
     outputs: OutputSettings
+    driver: DriverSettings | None = None
+    eps: EpsSettings | None = None
 
 
 @dataclass
@@ -140,11 +194,16 @@ class Vehicle:
         track: Track width in m.
         wheel_radius: Wheel radius in m.
         gear_ratio: Front motor to wheel gear ratio.
-        J_c: Steering column inertia in kg·m².
-        B_c: Steering column damping in Nm·s/rad.
-        k_tb: Steering column stiffness (torsion bar stand-in) in Nm/rad.
-        T_fric: Steering column Coulomb friction in Nm.
+        J_c: Steering column inertia in kg·m². Closed loop: lower column (below the torsion bar).
+        B_c: Steering column damping in Nm·s/rad. Closed loop: lower column.
+        k_tb: 1-mass column stiffness in Nm/rad (open-loop stand-in for torsion bar + aligning).
+        T_fric: Steering column Coulomb friction in Nm. Closed loop: lower column.
         tau_d: EPS motor torque delay in s.
+        J_sw: Steering wheel inertia (above the torsion bar) in kg·m².
+        B_sw: Steering wheel damping in Nm·s/rad.
+        T_fric_sw: Steering wheel Coulomb friction in Nm.
+        k_tbar: Torsion bar stiffness in Nm/rad.
+        trail_m: Front tyre trail (pneumatic + caster) in m, for the aligning torque.
     """
 
     m: float
@@ -167,6 +226,11 @@ class Vehicle:
     k_tb: float
     T_fric: float
     tau_d: float
+    J_sw: float
+    B_sw: float
+    T_fric_sw: float
+    k_tbar: float
+    trail_m: float
 
 
 @dataclass
@@ -183,7 +247,7 @@ class ChangePoint:
         Cf_scale: Multiplier on ``Cf``.
         Cr_scale: Multiplier on ``Cr``.
         m_add_kg: Added load in kg.
-        T_hands_Nm: Driver hand torque on the column in Nm.
+        hands_on: 1 when the driver holds the wheel, else 0. Optional column, default 0.
     """
 
     t: float
@@ -195,7 +259,7 @@ class ChangePoint:
     Cf_scale: float
     Cr_scale: float
     m_add_kg: float
-    T_hands_Nm: float
+    hands_on: float = 0.0
 
 
 def load_inputs(config_path: Path) -> tuple[SimConfig, Vehicle, list[ChangePoint]]:
@@ -261,6 +325,10 @@ def load_config(path: Path) -> SimConfig:
     )
     if settings.type in OPEN_LOOP_TYPES:
         _check_open_loop(settings, float(data["duration_s"]), str(path))
+    driver = eps = None
+    if settings.type in CLOSED_LOOP_TYPES:
+        driver = DriverSettings(**_block(data, "driver", DriverSettings, str(path)))
+        eps = EpsSettings(**_block(data, "eps", EpsSettings, str(path)))
 
     return SimConfig(
         name=path.stem,
@@ -273,6 +341,8 @@ def load_config(path: Path) -> SimConfig:
             road_slope_error_pct=float(sensors["road_slope_error_pct"]),
         ),
         outputs=outputs,
+        driver=driver,
+        eps=eps,
     )
 
 
@@ -287,7 +357,17 @@ _OPTIONAL_SCENARIO_KEYS: tuple[str, ...] = (
     "f_start_hz",
     "f_end_hz",
     "amplitude_deg",
+    "lane_offset_m",
+    "curve_start_m",
 )
+
+
+def _block(data: dict, key: str, cls: type, source: str) -> dict[str, float]:
+    """Reads one yaml block whose keys are the fields of ``cls``, as floats."""
+    block = data.get(key) or {}
+    names = [f.name for f in fields(cls)]
+    _require(block, names, f"{source} ({key})")
+    return {name: float(block[name]) for name in names}
 
 
 def _check_open_loop(sc: ScenarioSettings, duration_s: float, source: str) -> None:
@@ -349,14 +429,15 @@ def load_disturbance(path: Path) -> list[ChangePoint]:
         Change points sorted by ``t``. The first one starts at t = 0.
 
     Raises:
-        ValueError: If a column is missing, or there is no row at t = 0.
+        ValueError: If a required column is missing, or there is no row at t = 0.
     """
     path = Path(path)
     names = [f.name for f in fields(ChangePoint)]
     with path.open(newline="") as f:
         reader = csv.DictReader(f)
-        _require(dict.fromkeys(reader.fieldnames or []), names, str(path))
-        change_points = [ChangePoint(**{n: float(row[n]) for n in names}) for row in reader]
+        _require(dict.fromkeys(reader.fieldnames or []), names[:-1], str(path))  # hands_on is optional
+        change_points = [ChangePoint(**{n: float(row[n]) for n in names if row.get(n) is not None})
+                         for row in reader]
     change_points.sort(key=lambda p: p.t)
     if not change_points or change_points[0].t != 0.0:
         raise ValueError(f"{path}: needs a change point at t = 0")

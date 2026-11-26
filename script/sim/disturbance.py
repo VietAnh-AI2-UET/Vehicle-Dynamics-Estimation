@@ -1,4 +1,4 @@
-"""Conditions active at time t: bank, grade, sensor biases, Cf/Cr scale, added mass, hand torque.
+"""Conditions active at time t: bank, grade, sensor biases, Cf/Cr scale, added mass, hands on.
 
 Values hold from one change point until the next and are converted to SI.
 """
@@ -23,7 +23,7 @@ class Conditions:
         Cf_scale: Multiplier on ``Cf``.
         Cr_scale: Multiplier on ``Cr``.
         m_add: Added load in kg.
-        T_hands: Driver hand torque on the column in Nm.
+        hands_on: 1 when the driver holds the wheel, else 0.
     """
 
     bank: float = 0.0
@@ -34,7 +34,7 @@ class Conditions:
     Cf_scale: float = 1.0
     Cr_scale: float = 1.0
     m_add: float = 0.0
-    T_hands: float = 0.0
+    hands_on: float = 0.0
 
 
 def conditions_at(change_points: list[ChangePoint], t: float) -> Conditions:
@@ -74,5 +74,5 @@ def _to_si(point: ChangePoint) -> Conditions:
         Cf_scale=point.Cf_scale,
         Cr_scale=point.Cr_scale,
         m_add=point.m_add_kg,
-        T_hands=point.T_hands_Nm,
+        hands_on=point.hands_on,
     )

@@ -24,6 +24,9 @@ __main__.main
             ├── EPS.run.identify
             ├── figures.output_error
             └── tables.eps_rows
+        on Show closed loop (e) → run_closed_loop
+            ├── uploads.read_closed_loop
+            └── figures.overlay ×2
 ```
 
 ## Types
@@ -64,7 +67,8 @@ __main__.main
 | `table(rows)` | `tables` rows → html table; Status cell gets `pass` / `fail` class |
 | `_sidebar(tab, run_label, groups)` | Upload groups + Run button `<tab>-run` |
 | `_group(title, hint, children)` | One sidebar section |
-| `_panel(tab, title, subtitle, n_plots)` | Heading, `<tab>-error`, `<tab>-notice`, `<tab>-plot-<i>`, `<tab>-table` |
+| `_panel(tab, title, subtitle, n_plots, extra)` | Heading, `<tab>-error`, `<tab>-notice`, `<tab>-plot-<i>`, `<tab>-table`, then `extra` |
+| `closed_loop_block()` | Tab (e) closed loop: upload `e-closed-file`, button `e-closed-run`, `e-closed-error`, `e-closed-plot-0/1` |
 | `_pair(tab, log, title)` | ego + optional gt upload |
 | `_upload(component_id, label)` | One csv upload box |
 
@@ -74,6 +78,7 @@ __main__.main
 |---|---|
 | `run_a(pairs, measured, reference)` | Run (a) → `TabOutput` |
 | `run_d(pairs, reference)` | Run (d) → `TabOutput`, with the no-`T_req` notice |
+| `run_closed_loop(upload)` | Tab (e) closed loop → `TabOutput`: `T_driver_model` + `T_EPS` plot, `lateral_offset` plot |
 | `register(app)` | Wires both Run buttons and the file-name display |
 | `_gt(gt, column)` | One gt column, or None |
 | `_outputs(tab, n_plots)`, `_states(keys)` | Dash outputs / upload states of one tab |
@@ -87,6 +92,7 @@ __main__.main
 | `to_path(upload, folder)` | Upload → file in the temp folder |
 | `load_pair(ego, gt, folder)` | Upload pair → `log_loader.run.load` → `Log` |
 | `read_parameters(path)` | `parameter, value` csv → dict |
+| `read_closed_loop(path)` | Simulator closed-loop csv → dict of arrays (`CLOSED_LOOP_COLUMNS`) |
 
 ### `figures.py`
 

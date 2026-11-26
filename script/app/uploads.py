@@ -4,10 +4,15 @@ import base64
 import csv
 from pathlib import Path
 
+import numpy as np
+
 from script.log_loader.run import Log, load
 
 # One upload as Dash gives it: (base64 data URL, file name). None when the box is empty.
 Upload = tuple[str, str] | None
+
+# Columns of the simulator closed-loop result file (FR-S6).
+CLOSED_LOOP_COLUMNS: tuple[str, ...] = ("t", "T_driver_model", "T_EPS", "lateral_offset")
 
 
 def to_path(upload: Upload, folder: Path) -> Path | None:
@@ -72,3 +77,30 @@ def read_parameters(path: Path | None) -> dict[str, float]:
             except (KeyError, TypeError, ValueError):
                 raise ValueError(f"{Path(path).name}: bad row {row}") from None
     return values
+
+
+def read_closed_loop(path: Path | None) -> dict[str, np.ndarray]:
+    """Reads the simulator closed-loop result file (``CLOSED_LOOP_COLUMNS``).
+
+    Args:
+        path: The csv, or None.
+
+    Returns:
+        Column name → values.
+
+    Raises:
+        ValueError: If there is no file, a column is missing, or a value is not a number.
+    """
+    if path is None:
+        raise ValueError("no closed-loop file: upload <scenario>-closed-loop.csv from the simulator")
+    with Path(path).open(newline="") as f:
+        reader = csv.DictReader(f)
+        missing = [c for c in CLOSED_LOOP_COLUMNS if c not in (reader.fieldnames or [])]
+        if missing:
+            raise ValueError(f"{Path(path).name}: missing columns {', '.join(missing)}")
+        try:
+            rows = [[float(row[c]) for c in CLOSED_LOOP_COLUMNS] for row in reader]
+        except ValueError:
+            raise ValueError(f"{Path(path).name}: a value is not a number") from None
+    data = np.array(rows, dtype=float).reshape(-1, len(CLOSED_LOOP_COLUMNS))
+    return {c: data[:, i] for i, c in enumerate(CLOSED_LOOP_COLUMNS)}

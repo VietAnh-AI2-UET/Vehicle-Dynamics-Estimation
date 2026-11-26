@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
+from . import closed_loop, eps, sensors, writers
 from . import config as config_io
-from . import sensors, writers
-from .config import ChangePoint, SimConfig, Vehicle
+from .config import CLOSED_LOOP_TYPES, ChangePoint, SimConfig, Vehicle
 from .disturbance import Conditions, conditions_at
 from .scenarios import driver_input
 from .vehicle import State, initial_state, step
@@ -34,7 +34,8 @@ def simulate(
     """Steps the physics every ``dt`` from 0 to ``duration_s``.
 
     Each step: driver input (scenarios) → active conditions (disturbance)
-    → next true state (vehicle).
+    → next true state (vehicle). Then the hands-off EPS torque (eps).
+    Closed-loop scenarios go to ``closed_loop.simulate`` instead.
 
     Args:
         config: Scenario config.
@@ -44,6 +45,8 @@ def simulate(
     Returns:
         The true state and the active conditions at every step.
     """
+    if config.scenario.type in CLOSED_LOOP_TYPES:
+        return closed_loop.simulate(config, vehicle, change_points)
     n_steps = int(round(config.duration_s / config.dt))
     state = initial_state(config)
     states: list[State] = []
@@ -55,4 +58,4 @@ def simulate(
         conditions.append(active)
         if k < n_steps:
             state = step(state, driver_input(config, vehicle, state), active, vehicle, config.dt)
-    return states, conditions
+    return eps.fill_hands_off(states, vehicle, config.dt), conditions

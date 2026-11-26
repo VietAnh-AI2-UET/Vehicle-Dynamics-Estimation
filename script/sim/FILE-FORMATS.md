@@ -5,7 +5,8 @@ circle.yaml ─────────────┐           		   ┌──�
 vehicle-true.csv ────────┼─► simulation-module ───► circle-ego.csv         42 cols, true + bias + bank/grade + noise
 circle-disturbance.csv ──┘         			   ├──► circle-sim-truth.csv   answers for scoring (simulator only)
 			                                   ├──► vehicle-measured.csv   m, lf, lr, i_s → input of tab (a)
-			                                   └──► vehicle-reference.csv  Cf0, Cr0, Iz, K_us, J_c, B_c, k_tb, T_fric, tau_d → scoring of tabs (a), (d)
+			                                   ├──► vehicle-reference.csv  Cf0, Cr0, Iz, K_us, J_c, B_c, k_tb, T_fric, tau_d, J_sw, … → scoring of tabs (a), (d)
+			                                   └──► lane_keep-closed-loop.csv  t, T_driver_model, T_EPS, lateral_offset (closed loop only)
 ```
 
 Steps inside simulate.py:
@@ -93,6 +94,51 @@ scenario:                      # sine_sweep.yaml
   f_end_hz: 2.0                # reached at duration_s
 ```
 
+```yaml
+scenario:                      # lane_keep.yaml, closed loop: driver + EPS + vehicle (FR-S6)
+  type: lane_keep
+  v_start_kmh: 80
+  v_end_kmh: 80
+  lane_offset_m: 0.5           # start left of the lane centre
+  curve_start_m: 250           # straight lane, then a left curve from here on
+  radius_m: 300
+driver:                        # M8, set here, never fitted to logs (FR-E1, FR-E2)
+  t_near_s: 0.5                # near preview point, s ahead
+  t_far_s: 2.0                 # far preview point, s ahead
+  k_near: 6.0                  # wheel angle per rad of near-point angle
+  k_far: 4.0                   # wheel angle per rad of far-point angle
+  k_arm: 30.0                  # arm stiffness, Nm/rad
+  B_arm: 1.0                   # arm damping, Nm·s/rad
+  tau_arm: 0.15                # arm reaction lag, s
+  tau_hands: 0.1               # grab / let go of the wheel over ~0.3 s, not in one step
+eps:
+  assist_gain: 0.5             # motor Nm per torsion bar Nm
+  lka_k_offset: 5.0            # lane-keeping Nm per m of offset
+  lka_k_heading: 40.0          # lane-keeping Nm per rad of heading error
+  lka_max_Nm: 5.0
+```
+
+How the driver steers, from the eyes to the hands:
+
+$$\delta_{des} = k_{near}\,\theta_{near} + k_{far}\,\theta_{far}$$
+
+$$\tau_{arm}\,\dot\delta_{arm} = \delta_{des} - \delta_{arm}$$
+
+$$\tau_{hands}\,\dot g = \text{hands\_on} - g$$
+
+$$T_{driver} = g\cdot\left[k_{arm}\,(\delta_{arm} - \theta_{sw}) - B_{arm}\,\dot\theta_{sw}\right]$$
+
+- $\theta_{near}$, $\theta_{far}$: angles from the car heading to the lane centre `t_near_s` and `t_far_s` ahead. The near point fixes the offset, the far point anticipates the curve.
+- $k_{arm}$, $B_{arm}$: the arm is a spring and a damper between the wanted angle and the wheel.
+- $g$ is the grip, 0 to 1. It follows the 0/1 `hands_on` schedule with lag `tau_hands`, so the hand lets go over about 0.3 s. Letting go in one step rings the torsion bar at about 10 Hz (up to 3 Nm with no hands on), which M9 would read as hands on. `hands_on_ref` stays the 0/1 schedule: the moment the driver decides.
+- Hands off, $\delta_{arm}$ rests at the wheel angle, so grabbing the wheel again gives no torque step.
+
+The EPS motor command, applied `tau_d` later:
+
+$$T_{EPS} = \text{assist\_gain}\cdot T_{sens} + \mathrm{clip}\left(-k_{off}\,y - k_{\psi}\,\psi_{err},\ \pm\text{lka\_max\_Nm}\right)$$
+
+With `tau_d = 30 ms`, `assist_gain` above about 0.8 makes the hands-off column unstable.
+
 ### vehicle-true.csv
 - The full true vehicle. The simulator needs all of it; estimators never read it.
 - `vehicle-measured.csv` and `vehicle-reference.csv` are cut out of this file.
@@ -120,6 +166,26 @@ scenario:                      # sine_sweep.yaml
 | `k_tb` | 2.5 | Nm/rad |
 | `T_fric` | 0.8 | Nm |
 | `tau_d` | 0.03 | s |
+| `J_sw` | 0.03 | kg·m² |
+| `B_sw` | 0.05 | Nm·s/rad |
+| `T_fric_sw` | 0.1 | Nm |
+| `k_tbar` | 115 | Nm/rad |
+| `trail_m` | 0.03 | m |
+
+Two column models use these numbers:
+
+- **Open loop (1 mass, `eps.py`):** `J_c`, `B_c`, `k_tb`, `T_fric`, `tau_d`. `k_tb` is a spring to ground that stands in for torsion bar + tyre. Tab (d) fits this model.
+- **Closed loop (2 masses, `column.py`):** the steering wheel sits above the torsion bar, the lower column (motor, rack) below it. `J_c`, `B_c`, `T_fric` are the lower part. `k_tb` is not used.
+
+$$J_{sw}\,\ddot\theta_{sw} = T_{driver} - T_{sens} - B_{sw}\,\dot\theta_{sw} - T_{fric,sw}\,\mathrm{sign}(\dot\theta_{sw})$$
+
+$$J_c\,\ddot\theta_c = T_{sens} + T_{EPS} - T_{aligning} - B_c\,\dot\theta_c - T_{fric}\,\mathrm{sign}(\dot\theta_c)$$
+
+$$T_{sens} = k_{tbar}\,(\theta_{sw} - \theta_c), \qquad T_{aligning} = \frac{F_{yf}\cdot \text{trail}}{i_s}$$
+
+The first line gives M9 the driver torque from the steering wheel part alone:
+
+$$T_{driver} = T_{sens} + J_{sw}\,\ddot\theta_{sw} + B_{sw}\,\dot\theta_{sw} + T_{fric,sw}\,\mathrm{sign}(\dot\theta_{sw})$$
 
 ### circle-disturbance.csv
 - Conditions over time: road, sensor biases, parameter changes, driver hands.
@@ -137,12 +203,12 @@ scenario:                      # sine_sweep.yaml
 | `Cf_scale` | – | multiplier on `Cf` (tyre wear, road) | (c) |
 | `Cr_scale` | – | multiplier on `Cr` | (c) |
 | `m_add_kg` | kg | added load (passengers, luggage) | (c) |
-| `T_hands_Nm` | Nm | driver hand torque injected on the column | (e), W3 |
+| `hands_on` | 0/1 | driver holds the wheel (closed loop only). Optional column, default 0. `lane_keep`: off 0–3 s, on 3–25 s, off 25–31 s, on from 31 s | (e) |
 
 Example: yaw-rate bias from the start, road bank 2° from t = 30 s.
 
 ```
-t,bank_deg,grade_pct,b_r_degs,b_ax,b_ay,Cf_scale,Cr_scale,m_add_kg,T_hands_Nm
+t,bank_deg,grade_pct,b_r_degs,b_ax,b_ay,Cf_scale,Cr_scale,m_add_kg,hands_on
 0.0,0.0,0.0,0.3,0.02,0.05,1.0,1.0,0,0
 30.0,2.0,0.0,0.3,0.02,0.05,1.0,1.0,0,0
 ```
@@ -193,11 +259,11 @@ Common rules:
 | 25 | `Yaw rate, raw` | deg/s | 100 | true `r` + `b_r` + noise | W1 |
 | 26 | `Yaw rate, filtered` | deg/s | 100 | low-pass of #25 | W1 |
 | 27 | `Road slope` | % | 50 | true grade + `road_slope_error_pct` (ECU estimate) | W1 |
-| 28 | `Steering wheel angle` | deg | 100 | `δ_sw` + noise | W1 |
-| 29 | `Steering wheel speed` | deg/s | 100 | derivative of `δ_sw` | W1 |
-| 30 | `Steering torque` | Nm | 100 | torsion bar torque: 0 + noise (hands off) | W2 |
-| 31 | `Driver steering torque` | Nm | 50 | ECU estimate of driver torque: 0 (hands off) | W2 |
-| 32 | `Steering motor torque` | Nm | 50 | `T_EPS` from `eps.py` + noise | W2 |
+| 28 | `Steering wheel angle` | deg | 100 | `θ_sw` + noise | W1 |
+| 29 | `Steering wheel speed` | deg/s | 100 | derivative of `θ_sw` | W1 |
+| 30 | `Steering torque` | Nm | 100 | torsion bar torque `T_sens` + noise (0 in open loop: hands off) | W2, W3 |
+| 31 | `Driver steering torque` | Nm | 50 | ECU estimate of driver torque = `T_sens`. A baseline, not the truth: no wheel inertia, damping or friction | W2, W3 |
+| 32 | `Steering motor torque` | Nm | 50 | `T_EPS` + noise. Open loop from `eps.py`, closed loop from the EPS controller | W2, W3 |
 | 33 | `Accelerator pedal position` | % | 100 | from the speed controller | W1 |
 | 34 | `Brake pedal position` | % | 50 | 0 (no braking in circle) | W1 |
 | 35 | `Brake pedal travel` | mm | 50 | 0 | W1 |
@@ -256,8 +322,23 @@ Week 1 priority: #1–5, #20, #21, #23, #25, #27, #28 (needed by (a) and (b)). T
 | 8 | `Cf_m_ref` | N/rad/kg | true `Cf/m` at time t | disturbance + vehicle | (c) | W2 |
 | 9 | `Cr_m_ref` | N/rad/kg | true `Cr/m` at time t | disturbance + vehicle | (c) | W2 |
 | 10 | `K_us_ref` | rad/(m/s²) | true `K_us` at time t | physics | (c) | W2 |
-| 11 | `T_driver_ref` | Nm | true driver hand torque | disturbance / driver model | (e) | W3 |
-| 12 | `hands_on_ref` | 0/1 | driver holding the wheel | disturbance / driver model | (e) | W3 |
+| 11 | `T_sens_ref` | Nm | true torsion bar torque | physics | (e) | W3 |
+| 12 | `T_EPS_ref` | Nm | true motor torque, as applied (after `tau_d`) | `eps.py` | (e) | W3 |
+| 13 | `T_aligning_ref` | Nm | tyre aligning torque at the steering wheel, positive opposes left steering | physics | (e) | W3 |
+| 14 | `T_driver_ref` | Nm | true driver hand torque (0 in open loop) | driver model | (e) | W3 |
+| 15 | `hands_on_ref` | 0/1 | driver holding the wheel (0 in open loop) | disturbance | (e) | W3 |
+
+Open loop is the 1-mass column: `T_aligning_ref` is the real tyre torque, but `eps.py` does not use it (its `k_tb·δ` stands in for it), so `T_EPS_ref` and `T_aligning_ref` do not balance there. They balance in closed loop.
+
+### lane_keep-closed-loop.csv
+- Closed-loop result (FR-S6, AC-10), closed-loop scenarios only. SI units, 100 Hz.
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `t` | s | time |
+| `T_driver_model` | Nm | driver hand torque from the driver model (= `T_driver_ref`) |
+| `T_EPS` | Nm | motor torque, as applied |
+| `lateral_offset` | m | offset left of the lane centre |
 
 Not here on purpose: the excitation gate. It is a decision made by the estimator (B), not a physical quantity, so it has no true value.
 
@@ -292,6 +373,13 @@ Same instant in the other files: gt `Ego yaw rate` = 9.55 deg/s; ego `Yaw rate, 
 | `k_tb` | 2.5 | simulator |
 | `T_fric` | 0.8 | simulator |
 | `tau_d` | 0.03 | simulator |
+| `J_sw` | 0.03 | simulator |
+| `B_sw` | 0.05 | simulator |
+| `T_fric_sw` | 0.1 | simulator |
+| `k_tbar` | 115 | simulator |
+| `trail_m` | 0.03 | simulator |
+
+`J_sw`, `B_sw`, `T_fric_sw` are what M9 needs for the steering wheel part (see vehicle-true.csv).
 
 ### Small explaination
 - About Circle-gt.csv and circle-sim-truth.csv

@@ -637,3 +637,7 @@ td.fail { color: var(--fail); font-weight: 600; }
 .start-line { margin-bottom: 8px; font-size: 12px; color: var(--muted); }
 .start-line b { color: var(--text); }
 .field input[type="number"] { color: var(--text); background: var(--bg); border: 1px solid var(--line); }
+.closed-loop { display: grid; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.closed-loop h3 { font-size: 15px; font-weight: 600; }
+.closed-loop p { color: var(--muted); font-size: 13px; }
+.closed-loop .btn-run { justify-self: start; }

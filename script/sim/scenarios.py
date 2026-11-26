@@ -2,7 +2,7 @@
 
 ``straight`` and ``circle`` (ISO 4138) use the current state; ``step_steer``,
 ``sine_sweep`` (ISO 7401) and ``slow_ramp`` (EPS) are open loop and depend
-on time only.
+on time only. ``lane_keep`` is driven by ``closed_loop.py`` instead.
 """
 
 import math
@@ -69,7 +69,7 @@ def _straight(config: SimConfig, state: State) -> DriverInput:
     Returns:
         Steering command (0) and target speed.
     """
-    return DriverInput(delta_sw_cmd=0.0, v_target=_target_speed(config, state.t))
+    return DriverInput(delta_sw_cmd=0.0, v_target=target_speed(config, state.t))
 
 
 def _circle(config: SimConfig, vehicle: Vehicle, state: State) -> DriverInput:
@@ -99,7 +99,7 @@ def _circle(config: SimConfig, vehicle: Vehicle, state: State) -> DriverInput:
     course_error = math.atan2(math.sin(tangent - course), math.cos(tangent - course))
 
     delta = feed_forward + K_RADIUS * radius_error + K_COURSE * course_error
-    return DriverInput(delta_sw_cmd=delta * vehicle.steering_ratio, v_target=_target_speed(config, state.t))
+    return DriverInput(delta_sw_cmd=delta * vehicle.steering_ratio, v_target=target_speed(config, state.t))
 
 
 def _step_steer(config: SimConfig, vehicle: Vehicle, state: State) -> DriverInput:
@@ -119,7 +119,7 @@ def _step_steer(config: SimConfig, vehicle: Vehicle, state: State) -> DriverInpu
     """
     sc = config.scenario
     t = state.t
-    v = _target_speed(config, t)
+    v = target_speed(config, t)
     amplitude = _steady_state_swa(vehicle, v, sc.ay_target)
     t_ramp = amplitude / math.radians(sc.rate_degs)
     t_release = sc.t_start + t_ramp + sc.hold_s
@@ -146,7 +146,7 @@ def _sine_sweep(config: SimConfig, vehicle: Vehicle, state: State) -> DriverInpu
         Steering command and target speed.
     """
     sc = config.scenario
-    v = _target_speed(config, state.t)
+    v = target_speed(config, state.t)
     tau = state.t - sc.t_start
     if tau <= 0:
         return DriverInput(delta_sw_cmd=0.0, v_target=v)
@@ -175,7 +175,7 @@ def _slow_ramp(config: SimConfig, state: State) -> DriverInput:
     A = math.radians(sc.amplitude_deg)
     s = max(state.t - sc.t_start, 0.0) * math.radians(sc.rate_degs) % (4 * A)  # angle travelled in this cycle
     delta = s if s < A else 2 * A - s if s < 3 * A else s - 4 * A
-    return DriverInput(delta_sw_cmd=delta, v_target=_target_speed(config, state.t))
+    return DriverInput(delta_sw_cmd=delta, v_target=target_speed(config, state.t))
 
 
 def _steady_state_swa(vehicle: Vehicle, v: float, ay: float) -> float:
@@ -197,7 +197,7 @@ def _steady_state_swa(vehicle: Vehicle, v: float, ay: float) -> float:
     return delta * vehicle.steering_ratio
 
 
-def _target_speed(config: SimConfig, t: float) -> float:
+def target_speed(config: SimConfig, t: float) -> float:
     """Linear speed ramp from ``v_start_kmh`` to ``v_end_kmh`` over the run.
 
     Zero during the first ``standstill_s`` seconds; the ramp covers the rest.
