@@ -11,6 +11,13 @@ _LOOK = dict(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor
              margin=dict(l=50, r=20, t=30, b=40), legend=dict(orientation="h", y=1.08))
 
 
+def _titled(text: str) -> dict:
+    """``_LOOK`` for a figure with a title: title at the top, legend just above the plot, no overlap."""
+    return _LOOK | dict(margin=dict(l=50, r=20, t=80, b=40),
+                        legend=dict(orientation="h", y=1.01, yanchor="bottom"),
+                        title=dict(text=text, y=0.98, yanchor="top", font=dict(size=13)))
+
+
 def empty(message: str = "Run to see results") -> go.Figure:
     """A blank figure with a centred message.
 
@@ -93,7 +100,7 @@ def estimate_vs_ref(t: np.ndarray, estimate: np.ndarray, ref: np.ndarray | None,
     fig = go.Figure(go.Scatter(x=t, y=estimate, name="Estimate", line=dict(color="#2bb3a8")))
     if ref is not None:
         fig.add_trace(go.Scatter(x=t, y=ref, name="Reference", line=dict(color="#dfe5eb", dash="dash")))
-    fig.update_layout(**_LOOK, title=dict(text=title, font=dict(size=13)), xaxis_title="Time (s)")
+    fig.update_layout(**_titled(title), xaxis_title="Time (s)")
     values = np.concatenate([estimate, ref if ref is not None else []]).astype(float)
     values = values[np.isfinite(values)]
     if values.size:
@@ -118,7 +125,7 @@ def flag_strip(t: np.ndarray, flag: np.ndarray, title: str) -> go.Figure:
     """
     fig = go.Figure(go.Scatter(x=t, y=flag, name=title, line=dict(color="#e0b44c", shape="hv"),
                                fill="tozeroy"))
-    fig.update_layout(**_LOOK, title=dict(text=title + " (gap = unknown)", font=dict(size=13)),
+    fig.update_layout(**_titled(title + " (gap = unknown)"),
                       yaxis=dict(range=[-0.1, 1.1], tickvals=[0, 1]), xaxis_title="Time (s)")
     return fig
 
@@ -140,5 +147,5 @@ def overlay(t: np.ndarray, signals: dict[str, np.ndarray | None], title: str, no
         return empty(f"{title}: no data in log")
     fig = go.Figure([go.Scatter(x=t, y=v, name=k) for k, v in shown.items()])
     text = title + (f"<br><sup>{note}</sup>" if note else "")
-    fig.update_layout(**_LOOK, title=dict(text=text, font=dict(size=13)), xaxis_title="Time (s)")
+    fig.update_layout(**_titled(text), xaxis_title="Time (s)")
     return fig
