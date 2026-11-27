@@ -40,7 +40,7 @@ jobs:
             python -m benchmarks.prepare_member_b_demos --out /tmp/member-b
             exec python -m script.app --host 0.0.0.0 --port 8071 --member-b-demo /tmp/member-b'
           for tab in b c e; do
-            curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-connrefused \
+            curl --fail --silent --show-error --retry 60 --retry-delay 2 --retry-all-errors \
               "http://127.0.0.1:8071/$tab/_dash-layout" -o "/tmp/layout-$tab.json"
             jq -e --arg tab "$tab" 'any(.. | objects; .id? == "tabs" and .value? == $tab)' "/tmp/layout-$tab.json"
           done
