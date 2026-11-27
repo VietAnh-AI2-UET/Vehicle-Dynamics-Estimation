@@ -122,8 +122,8 @@ def output_error_pct(predicted: np.ndarray, gt: np.ndarray) -> float:
 
 
 def _measured_row(name: str, value: float) -> dict:
-    """A measured parameter: shown, never scored."""
-    return {"Parameter": name, "Reference": "—", "Estimate": _fmt(value), "Error %": "—",
+    """A measured parameter: a known input, shown under Reference, never scored."""
+    return {"Parameter": name, "Reference": _fmt(value), "Estimate": "—", "Error %": "—",
             "Target": "—", "Tier": "Measured", "Status": ""}
 
 
