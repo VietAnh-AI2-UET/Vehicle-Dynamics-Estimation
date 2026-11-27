@@ -19,13 +19,21 @@ python -m script.sim script/sim/configs/<scenario>.yaml
 | --- | --- | --- |
 | `straight.yaml` | Straight line | (b) |
 | `circle.yaml` | ISO 4138 constant circle | (a) |
-| `step_steer.yaml` | ISO 7401 sudden steer | (a), (d) |
+| `step_steer.yaml` | ISO 7401 sudden steer | (a), (b), (d) |
 | `sine_sweep.yaml` | ISO 7401 wavy steer, slow to fast | (a), (d) |
 | `slow_ramp.yaml` | Slow steering back and forth | (d) |
 | `lane_keep.yaml` | Driver + EPS keep a lane (closed loop) | (e) |
-| `online-demo/*` | Tyre-grip drop and control cases | (b), (c) |
+| `driver_override.yaml` | Lane keep; driver pulls 1.6 m left (10–13 s), then right (21–24 s) | (e) override |
+| `online-demo/cf-drop-1676106/` | Wavy steer; front grip drops 10 % at 17.85 s | (b), (c) |
+| `online-demo/cr-drop-1676107/` | Wavy steer; rear grip drops 10 % at 17.85 s | (b), (c) |
+| `online-demo/ac06-iz-short-1666206/` | Wavy steer; front grip drops 10 % at 20.16 s | (b), (c) |
+| `online-demo/straight-1676505/` | Straight line, no grip change (control case) | (b), (c) |
+
+11 scenarios in total. The app's simulator tab runs all of them with `--slow-inputs` on.
 
 ## Output (`data/sim/<scenario>/`)
+
+One folder per scenario, named after the config file. `online-demo` cases are not nested: `online-demo/cf-drop-1676106/` writes to `data/sim/cf-drop-1676106/`.
 
 | File | What | Who reads it |
 | --- | --- | --- |
@@ -34,9 +42,17 @@ python -m script.sim script/sim/configs/<scenario>.yaml
 | `<scenario>-sim-truth.csv` | The answer key | Scoring (simulator only) |
 | `vehicle-measured.csv` | `m`, `lf`, `lr`, `steering_ratio` | Tab (a) input |
 | `vehicle-reference.csv` | True values of what (a) and (d) estimate | Scoring |
-| `<scenario>-closed-loop.csv` | Driver torque, motor torque, lane offset | Tab (e), `lane_keep` only |
-| `vehicle-handwheel.csv` | Steering-wheel calibration | (e), `lane_keep` only |
+| `<scenario>-closed-loop.csv` | Driver torque, motor torque, lane offset | Tab (e), `lane_keep` and `driver_override` only |
+| `vehicle-handwheel.csv` | Steering-wheel calibration | (e), `lane_keep` and `driver_override` only |
 | `vehicle-nominal.csv`, `road-tilt-observations.csv` | Start values, road tilt | (c), with `--slow-inputs` |
+
+Files per scenario (with `--slow-inputs`):
+
+| Scenario folder | Files |
+| --- | --- |
+| `straight`, `circle`, `step_steer`, `sine_sweep`, `slow_ramp` | 7: ego, gt, sim-truth, measured, reference, nominal, road-tilt |
+| `lane_keep`, `driver_override` | 9: the 7 above + closed-loop, handwheel |
+| `cf-drop-1676106`, `cr-drop-1676107`, `ac06-iz-short-1666206`, `straight-1676505` | 7: same as the first row |
 
 Same config + same seed → identical files.
 
