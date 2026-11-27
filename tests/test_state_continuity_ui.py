@@ -14,7 +14,7 @@ def test_continuity_UI_uses_live_runtime_and_preserves_lock(portable, monkeypatc
     def forbidden(*a, **kw): raise AssertionError('M6 must stay unconstructed')
     monkeypatch.setattr(CorneringRLS, '__init__', forbidden)
     out=online.run_online(**(inputs(portable)|dict(backend='continuous',imu_rate_hz=rate)))
-    assert not out.error and [len(out.tabs[k].figures) for k in 'bce']==[4,4,3]
+    assert not out.error and [len(out.tabs[k].figures) for k in 'bce']==[4,4,4]
     assert '60 ms' in out.tabs['b'].notice and 'not independent evidence' in out.tabs['b'].notice
     assert 'M6 LOCKED' in out.tabs['c'].notice
     assert len(out.tabs['b'].rows)==11

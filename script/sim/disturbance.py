@@ -35,6 +35,7 @@ class Conditions:
     Cr_scale: float = 1.0
     m_add: float = 0.0
     hands_on: float = 0.0
+    driver_target_offset_m: float = 0.0
 
 
 def conditions_at(change_points: list[ChangePoint], t: float) -> Conditions:
@@ -75,4 +76,5 @@ def _to_si(point: ChangePoint) -> Conditions:
         Cr_scale=point.Cr_scale,
         m_add=point.m_add_kg,
         hands_on=point.hands_on,
+        driver_target_offset_m=point.driver_target_offset_m,
     )

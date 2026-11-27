@@ -64,7 +64,7 @@ def test_simulation_run_never_constructs_M6_and_displays_all_state_outputs(monke
     monkeypatch.setattr(CorneringRLS,'__init__',forbidden)
     _,_,kwargs=inputs();out=online.run_online(**kwargs)
     assert out.error==''
-    assert [len(out.tabs[t].figures) for t in 'bce']==[4,4,3]
+    assert [len(out.tabs[t].figures) for t in 'bce']==[4,4,4]
     rows={r['Parameter']:r for r in out.tabs['b'].rows}
     for key in ('φ_b','θ_g','b_ax','b_ay','a_y,corr'):
         assert rows[key]['Estimate'] not in ('Not estimated','Unavailable')

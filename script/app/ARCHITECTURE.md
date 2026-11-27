@@ -1,73 +1,56 @@
-# UI architecture, M11
+# UI architecture (M11)
 
-A thin layer. All the work happens in M12, (a), (d) and Member B's `vde/` online pipeline; the app only moves data and draws it.
+The app is thin: it moves data and draws it. All estimation lives in the estimators and `vde/`; all cleaning in the Log Loader.
 
-## Folder layout
-
-```
-script/app/
-├── __main__.py   # python -m script.app → localhost:8050
-├── layout.py     # the page: tabs, sidebars, panels (from ui/index.html)
-├── callbacks.py  # Run → run_a / run_d / run_closed_loop / online.run_online, tab switch
-├── online.py     # Run online: frames → vde OnlinePipeline → panels (b), (c), (e)
-├── uploads.py    # upload → temp file → log_loader.load
-├── figures.py    # plotly figures (pure)
-├── tables.py     # table rows: estimate, reference, error %, status (pure)
-└── assets/
-    └── styles.css  # ui/styles.css without the :checked state rules
-```
-
-## Data flow (tab (a); (d) is the same with EPS)
+## Offline tabs (a), (d)
 
 ```mermaid
 flowchart LR
-    UP["dcc.Upload<br/>ego, gt, measured, reference"] --> UPL["uploads.py<br/>temp file → log_loader.load"]
-    UPL -->|Log| CB["callbacks.run_a"]
-    CB -->|Log.ego| FT["nominal.inputs.from_table"]
-    FT -->|EgoLog| ID["nominal.run.identify"]
-    ID -->|NominalResult| CB
-    CB --> FIG["figures.py"]
-    CB --> TAB["tables.py"]
-    UPL -->|Log.gt| FIG
-    FIG --> PAGE["panel A"]
-    TAB --> PAGE
+    UP["Upload"] --> LD["uploads.py<br/>→ Log Loader"]
+    LD -->|ego| EST["estimator<br/>run.identify"]
+    EST --> FIG["figures.py / tables.py"]
+    LD -->|gt| FIG
+    FIG --> PAGE["Tab panel"]
 ```
 
 1. User uploads files and presses Run.
-2. `uploads.py` writes each upload to a temp folder and runs M12 on each ego/gt pair.
-3. `from_table` turns `Log.ego` into the estimator's own log type.
-4. `identify` runs (a) or (d) in memory. Nothing is written to `data/`.
-5. `figures.py` and `tables.py` turn the result (and `Log.gt`) into plots and rows.
-6. Any `ValueError` (missing column, missing measured row, no log) becomes a red error line. Nothing else is shown.
+2. Each ego/gt pair goes through the Log Loader.
+3. The estimator gets `ego` only and runs in memory. Nothing is written to disk.
+4. Results and `gt` become plots and table rows.
+5. Any error (missing column, missing row) shows as one red line.
 
-## Online flow (tabs (b), (c), (e))
+## Online tabs (b), (c), (e)
 
-Sidebar O lives once, outside the tabs; selecting (b), (c) or (e) shows it with that tab's panel.
+One shared sidebar (O) for all three.
 
-1. `member_a_adapter.read_nominal` combines the measured file with the nominal set (override upload, else the `a-nominal` store from the last Run (a)).
-2. `member_a_adapter.read_ego` turns the raw ego csv into frames with original sample times.
-3. `OnlinePipeline.step` runs once per frame with Member B's experimental config, gate and hands-on thresholds from the sidebar.
-4. M12 loads the same ego/gt/truth only for references. Output packets become arrays → `figures.estimate_vs_ref` / `flag_strip` / `overlay` and `tables.metric_row` / `row`.
+1. Combine the measured file with the nominal set (upload, or last Run (a)).
+2. Feed the ego log, frame by frame, to the selected backend in `vde/`.
+3. For (c), run the packaged slow-parameter code in a separate process.
+4. Load `gt` / truth afterwards, only for references.
+5. Draw plots and tables.
 
-## Closed-loop view (tab (e))
+The (e) closed-loop view just plots the simulator's closed-loop file. It is independent of Run online.
 
-Below the online panel (e): upload `<scenario>-closed-loop.csv` from the simulator, press Show closed loop. `run_closed_loop` plots `T_driver_model` with `T_EPS`, and `lateral_offset` (AC-10). Independent of Run online.
+## Files
+
+| File | Job |
+| --- | --- |
+| `__main__.py` | Start the app |
+| `layout.py` | Page: tabs, sidebars, panels |
+| `callbacks.py` | Run buttons → (a), (d), closed loop |
+| `online.py` | Run online → (b), (c), (e) |
+| `simulator_run.py` | Run simulator → every scenario into `data/sim/` |
+| `*_view.py`, `*_online.py` | Per-backend plots and runners |
+| `slow_upload*.py`, `slow_output_fit.py` | (c) slow-parameter runner |
+| `uploads.py` | Upload → temp file → Log Loader |
+| `figures.py`, `tables.py` | Plots and rows (pure functions) |
 
 ## Rules
 
-- **No logic in the app.** Estimation lives in the estimators, cleaning in M12.
-- **Estimators get `Log.ego` only.** `Log.gt` goes to the plots, never to `identify` (FR-U8).
-- **Pure where possible.** `figures.py`, `tables.py`, `run_a`, `run_d` have no Dash state, so tests call them directly.
+- **No estimation logic in the app.**
+- **Estimators get `ego` only.** `gt` goes to plots (FR-U8).
+- **Keep figures and tables pure**, so tests can call them directly.
 
-## Requirements covered
+## Requirements
 
-| ID | Where |
-|---|---|
-| FR-U1, FR-U2 | `layout.py`, `uploads.py` |
-| FR-U8 | `uploads.load_pair`, `callbacks.run_a` / `run_d` |
-| FR-U9 | `figures.output_error` |
-| FR-U12 | `callbacks.run_d` notice |
-| FR-U4 | `callbacks.start_line`, `a-nominal` store |
-| FR-U5 | Sidebar O thresholds → `online._config` |
-| FR-U10 | `figures.overlay` note on `T_driver_ecu` |
-| FR-U11 | `online._state_notice` |
+FR-U1, U2 (`layout.py`, `uploads.py`) · FR-U4 (start-values line) · FR-U5 (sidebar thresholds) · FR-U8 (`uploads.py`, `callbacks.py`) · FR-U9 (`figures.output_error`) · FR-U10 (ECU overlay) · FR-U11 (state notice) · FR-U12 (EPS notice).

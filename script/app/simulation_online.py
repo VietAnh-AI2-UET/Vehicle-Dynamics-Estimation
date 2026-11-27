@@ -10,7 +10,9 @@ from benchmarks.member_a_adapter import (
     simulator_manifest, torque_display,
 )
 from vde.bias_removal import Signal
-from vde.driver_torque import HandwheelTorqueEstimator
+from vde.driver_torque import HandsOnState, HandwheelTorqueEstimator
+from vde.hands_on_m10 import classify_replay
+from vde.driver_override import DriverOverrideDetector
 from vde.simulation_session import SimulationProfile,SimulationSession
 from vde.simulation_ui_adapter import to_ui_packet
 
@@ -79,10 +81,14 @@ def run_simulation(ego_path, measured_path, nominal_path, source, *, imu_rate_hz
     t=[];native=[];reasons={};last=None
     auxiliary={key:[] for key in ('gyro_corr','ax_corr')} if integrated else {}
     driver_results = []
+    wheel_speed = []
     overlays = []
     for sample,slope,row in frames:
         if driver is not None:
-            driver_results.append(driver.step(handwheel_frame(row, sample.raw.t, manifest['session_id'])))
+            frame = handwheel_frame(row, sample.raw.t, manifest['session_id'])
+            driver_results.append(driver.step(frame))
+            speed_signal = frame.omega_sw.signal
+            wheel_speed.append(speed_signal.value if speed_signal is not None else None)
         overlays.append(torque_display(row))
         result=session.step(sample,slope);packet=to_ui_packet(result,session.parameters)
         if integrated:
@@ -109,6 +115,18 @@ def run_simulation(ego_path, measured_path, nominal_path, source, *, imu_rate_hz
             v=packet['state'][name];q=packet['quality'][name]
             values[key].append(np.nan if v is None else float(v));quality[key].append(q['quality'])
             for s in support[key]:support[key][s].append(q[s])
+    learned_driver = bool(driver_results) and (hands_on_threshold_nm, hands_off_threshold_nm) == (.5, .25)
+    if learned_driver:
+        torque = np.asarray([p.driver_torque_nm for p in driver_results], dtype=float)
+        flags = classify_replay(torque, np.asarray(wheel_speed, dtype=float),
+                                [p.valid and p.hands_on is not None for p in driver_results])
+        states = (HandsOnState.HANDS_OFF, HandsOnState.HANDS_ON)
+        driver_results = [replace(p, hands_on_state=states[flag]) if flag >= 0 else p
+                          for p, flag in zip(driver_results, flags)]
+    override_detector = DriverOverrideDetector()
+    driver_results = [replace(point, override=override_detector.step(
+        point.t, point.hands_on, point.driver_torque_nm, overlay["T_LKA"]))
+        for point, overlay in zip(driver_results, overlays)]
     result={k:np.asarray(v,dtype=float) for k,v in values.items()};n=len(t);p=nominal.parameters
     result.update(t=np.asarray(t),state_valid=np.asarray(native,dtype=bool),backend='simulation',
         quality=quality,support=support,last_packet=last,profile=profile,
@@ -118,7 +136,9 @@ def run_simulation(ego_path, measured_path, nominal_path, source, *, imu_rate_hz
         fallback=np.ones(n,dtype=bool),
         T_driver=np.asarray([point.driver_torque_nm for point in driver_results] or [None] * n, dtype=float),
         hands_on=np.asarray([point.hands_on for point in driver_results] or [None] * n, dtype=float),
+        override=np.asarray([point.override for point in driver_results] or [None] * n, dtype=float),
         driver_actor=driver_actor, driver_results=driver_results, driver_reason=driver_reason,
+        driver_classifier="M9 · M10 100 Hz" if learned_driver else "M9 · torque hysteresis",
         driver_ego={key: np.asarray([row[key] for row in overlays], dtype=float) for key in overlays[0]},
         reasons=[('simulation_M6_locked',n)],state_reasons=reasons,
         start_mode='level_startup' if frames[0][0].raw.ego.standstill.value is True else 'awaiting_level_calibration')

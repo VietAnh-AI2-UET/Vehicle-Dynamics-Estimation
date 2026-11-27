@@ -87,6 +87,7 @@ def run_online(ego: Upload, gt: Upload, truth: Upload, reference: Upload, measur
     from .callbacks import TabOutput  # callbacks imports this module
 
     slow = None
+    motion_rows = []
     slow_error = ""
     try:
         with tempfile.TemporaryDirectory() as tmp:
@@ -122,8 +123,13 @@ def run_online(ego: Upload, gt: Upload, truth: Upload, reference: Upload, measur
                         except ValueError as err:
                             slow_error = str(err)
                 # Estimator has finished. Only the scorer receives these files.
-                refs,tiers,reference_notes=exact_references(uploads.to_path(gt,folder/'score-gt'),
+                gt_path = uploads.to_path(gt, folder/'score-gt')
+                refs,tiers,reference_notes=exact_references(gt_path,
                     uploads.to_path(truth,folder/'score-truth'),run['t'])
+                if slow is not None and gt_path is not None:
+                    from .slow_upload import paired_motion_rows
+                    gt_only = exact_references(gt_path, None, run["t"])[0] if truth else refs
+                    motion_rows = paired_motion_rows(folder, run["t"], gt_only)
                 camera=False
             else:
                 run = _run_pipeline(ego_path,measured_path,nominal_path,source,thresholds)
@@ -167,7 +173,7 @@ def run_online(ego: Upload, gt: Upload, truth: Upload, reference: Upload, measur
     return OnlineOutput(tabs={
         "b": state,
         "c": TabOutput(figures=_slow_figures(slow_data, slow_refs),
-                       rows=_slow_rows(slow_data, slow_refs),
+                       rows=_slow_rows(slow_data, slow_refs) + motion_rows,
                        notice=slow_notice, error=slow_error),
         "e": driver,
     })
@@ -413,6 +419,7 @@ def _driver_figures(run: dict, ego: dict) -> list:
         figures.estimate_vs_ref(t, run["T_driver"], None, "T_driver (Nm)"),
         figures.overlay(ego["t"], overlay, "Torque (Nm)", note="T_driver_ecu: ECU baseline, not reference"),
         figures.flag_strip(t, run["hands_on"], "Hands-on"),
+        figures.empty("Override · Unknown. Cần replay M10 có lệnh LKA đồng bộ."),
     ]
 
 

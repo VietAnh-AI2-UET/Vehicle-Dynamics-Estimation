@@ -75,7 +75,7 @@ def upload_id(tab: str, log: str, kind: str) -> str:
     return f"{tab}-{log}-{kind}"
 
 
-def build_layout(state_replay_url: str | None = None) -> html.Div:
+def build_layout(state_replay_url: str | None = None, *, driver_demo=None, demo_tab="e") -> html.Div:
     """The whole page: one tab per feature, then the online view shared by (b), (c), (e).
 
     Tabs (a) and (d) hold their own sidebar and panel. Tabs (b), (c), (e) are empty: the
@@ -87,14 +87,28 @@ def build_layout(state_replay_url: str | None = None) -> html.Div:
     """
     return html.Div([
         dcc.Store(id="a-nominal"),
-        dcc.Tabs(id="tabs", value="a", parent_style={"borderBottom": "1px solid var(--line)"}, children=[
+        sim_bar(),
+        dcc.Tabs(id="tabs", value=demo_tab if driver_demo else "a", parent_style={"borderBottom": "1px solid var(--line)"}, children=[
             tab_a(),
             _online_tab("b", "(b) State"),
             _online_tab("c", "(c) Slow"),
             tab_d(),
             _online_tab("e", "(e) Driver"),
         ]),
-        online_view(state_replay_url),
+        online_view(state_replay_url, driver_demo),
+    ])
+
+
+def sim_bar() -> html.Div:
+    """Bar above the tabs: "Run simulator" makes every scenario's logs in ``data/sim``.
+
+    Returns:
+        The bar.
+    """
+    return html.Div(className="sim-bar", children=[
+        html.Button("Run simulator", id="sim-run", className="btn btn-run"),
+        html.Small("Runs every scenario in script/sim/configs and writes the logs to data/sim.", className="hint"),
+        dcc.Loading(html.Div(id="sim-status", className="sim-status")),
     ])
 
 
@@ -145,7 +159,7 @@ def _online_tab(tab: str, label: str) -> dcc.Tab:
     return dcc.Tab(label=label, value=tab, style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE)
 
 
-def online_view(state_replay_url: str | None = None) -> html.Div:
+def online_view(state_replay_url: str | None = None, driver_demo=None) -> html.Div:
     """Sidebar O and panels B, C, E. Hidden until tab (b), (c) or (e) is selected.
 
     One Run online fills all three panels; ``callbacks`` shows the panel of the selected tab.
@@ -157,12 +171,14 @@ def online_view(state_replay_url: str | None = None) -> html.Div:
         html.P(id="o-mode-summary", className="start-line",
                children=f"{ONLINE_BACKENDS[DEFAULT_ONLINE_BACKEND]} · 100 Hz"),
     ])
-    files = [_group(title, hint, [_upload(upload_id("o", key, "file"), "csv")]) for key, title, hint in O_FILES]
+    preset = driver_demo or {}
+    files = [_group(title, hint, [_upload(upload_id("o", key, "file"), "csv", preset.get(key))])
+             for key, title, hint in O_FILES]
     start = _group("Start values", "Nominal set: from the last Run (a), or the override file below (wins).", [
         html.P("Vehicle nominal: not run, upload a nominal set below", id="o-start", className="start-line"),
-        _upload(upload_id("o", "nominal", "file"), "Nominal set (override): Cf0, Cr0, Iz"),
+        _upload(upload_id("o", "nominal", "file"), "Nominal set (override): Cf0, Cr0, Iz", preset.get("nominal")),
     ])
-    thresholds = _group("Ngưỡng tùy chỉnh", "Hands-on và hysteresis áp dụng cho M9. Ngưỡng gate dành cho bộ cũ.", [
+    thresholds = _group("Ngưỡng tùy chỉnh", "M9 dùng mô hình M10 ở ngưỡng mặc định. Đổi ngưỡng hands-on hoặc hysteresis để dùng bộ phân loại theo mô-men.", [
         html.Div(className="two", children=[
             html.Label(className="field", children=[
                 html.Span(label), dcc.Input(id=tid, type="number", value=value, step=0.05,
@@ -203,7 +219,9 @@ def online_view(state_replay_url: str | None = None) -> html.Div:
     panels = html.Div(className="online-panels", children=[
         state,
         slow,
-        _panel("e", "Driver", "M9 estimates handwheel torque and hands-on from closed-loop steering samples.", 3,
+        _panel("e", "Driver", "Mô-men ước lượng được đối chiếu với T_driver_ref. Đồ thị thứ hai hiển thị tín hiệu lái và trợ lực EPS. "
+               "Ở đồ thị Hands-on, nét vàng là dự đoán, nét đứt là lịch đặt tay, đường chấm là mức lực giữ mô phỏng. "
+               "Dấu × đỏ là mẫu báo ON sau khi lịch đã chuyển sang OFF. Đồ thị Override so cờ can thiệp với lịch đổi mục tiêu lái.", 4,
                extra=[closed_loop_block()]),
     ])
     return html.Div(id="online", className="app", style={"display": "none"}, children=[sidebar, panels])
@@ -297,7 +315,7 @@ def _pair(tab: str, log: str, title: str) -> html.Div:
     ])
 
 
-def _upload(component_id: str, label: str) -> html.Div:
+def _upload(component_id: str, label: str, preset=None) -> html.Div:
     """One csv upload box with a label. Shows the file name once chosen.
 
     Args:
@@ -313,6 +331,7 @@ def _upload(component_id: str, label: str) -> html.Div:
             id={"type": "upload", "index": component_id},
             accept=".csv",
             className="upload",
-            children=html.Div("Choose csv…", id={"type": "upload-name", "index": component_id}),
+            contents=preset[0] if preset else None, filename=preset[1] if preset else None,
+            children=html.Div(preset[1] if preset else "Choose csv…", id={"type": "upload-name", "index": component_id}),
         ),
     ])

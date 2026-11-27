@@ -1,33 +1,29 @@
 # EPS identification file formats (d), M7
 
-All csv, header row, SI units.
+All CSV, header row, SI units.
 
 ```
-INPUT                          OUTPUT (data/eps/)
-step  ego csv ──┐          ┌──► eps-parameters.csv
-sweep ego csv ──┼─► (d) ───┼──► fit-report.csv
-ramp  ego csv ──┘          └──► <name>-predicted.csv   one per log
+IN                     OUT (data/eps/)
+step  ego ──┐      ┌─► eps-parameters.csv
+sweep ego ──┼─► ───┼─► fit-report.csv
+ramp  ego ──┘      └─► <name>-predicted.csv
 ```
 
-## Input: cleaned ego log
-
-One per manoeuvre (`step`, `sweep`, `ramp`). Already cleaned by M12: short names, SI, 100 Hz. Other columns are ignored.
+## Input: cleaned `ego` log
 
 | Column | Unit | Required |
-|---|---|---|
+| --- | --- | --- |
 | `t` | s | Yes |
 | `delta_sw` | rad | Yes |
 | `delta_sw_dot` | rad/s | Yes |
 | `T_sens` | Nm | Yes |
 | `T_EPS` | Nm | Yes |
 | `v` | m/s | Yes |
-| `T_req` | Nm | No. Used as input only when every log has it |
+| `T_req` | Nm | No; used only if every log has it |
 
-Missing required column, or an empty / NaN cell in one → run stops with an error naming it. The fit can't run through gaps.
+A missing column or empty cell stops the run with an error naming it.
 
 ## Output: `eps-parameters.csv`
-
-The EPS model for (b)(e). Same shape as the override file (PRD §4.4).
 
 ```
 parameter,value
@@ -40,40 +36,14 @@ f_bw,4.0
 delta_rate,8.7
 ```
 
-| Parameter | Unit |
-|---|---|
-| `J_c` | kg·m² |
-| `B_c` | Nm·s/rad |
-| `k_tb` | Nm/rad |
-| `T_fric` | Nm |
-| `tau_d` | s |
-| `f_bw` | Hz |
-| `delta_rate` | rad/s |
-
-A row is left out when no log could give it (e.g. `f_bw` without a sweep).
+Units: `J_c` kg·m², `B_c` Nm·s/rad, `k_tb` Nm/rad, `T_fric` Nm, `tau_d` s, `f_bw` Hz, `delta_rate` rad/s. A row is left out if no log could give it.
 
 ## Output: `fit-report.csv`
 
-```
-parameter,value,std,residual_rms,note
-J_c,0.04,0.0001,,"column fit, input T_EPS"
-tau_d,0.03,0.0001,,"column fit, input T_EPS: motor torque to angle only"
-f_bw,1.4,,,"sine sweep, input T_EPS"
-delta_rate,8.1,,,max |delta_sw_dot| over all logs
-residual_sweep,,,0.013,delta_sw residual on sweep log
-```
-
-- One row per parameter, then one `residual_<log>` row per log (angle RMS, rad).
-- `std`: column parameters only. Empty otherwise.
-- `note`: input signal used; the no-`T_req` warning for `tau_d` (FR-U12).
+`parameter,value,std,residual_rms,note` — one row per value, then one fit-error row per log. `note` says which input torque was used and carries the no-`T_req` warning.
 
 ## Output: `<name>-predicted.csv`
 
-```
-t,delta_sw_pred
-0.00,0.0012
-```
+`t,delta_sw_pred` — model angle, compared with the robot's steering angle in `gt`.
 
-Model angle on that log's input. Scoring compares it with `gt_robot_angle` (sine sweep, AC-08).
-
-Values in the examples are placeholders.
+Example values are placeholders.

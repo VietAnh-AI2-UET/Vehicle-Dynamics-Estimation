@@ -618,6 +618,7 @@ td:first-child { white-space: normal; min-width: 170px; }
 .app { height: calc(100vh - 42px); }
 .panel { display: block; overflow-y: auto; }
 .plot-graph { height: 360px; }
+#e-plot-2, #e-plot-3 { grid-column: 1 / -1; height: 420px; }
 .upload {
   padding: 6px 8px;
   border: 1px dashed var(--line);
@@ -642,3 +643,8 @@ td.fail { color: var(--fail); font-weight: 600; }
 .closed-loop h3 { font-size: 15px; font-weight: 600; }
 .closed-loop p { color: var(--muted); font-size: 13px; }
 .closed-loop .btn-run { justify-self: start; }
+.sim-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 16px;
+           background: var(--sidebar); border-bottom: 1px solid var(--line); }
+.sim-bar .btn-run { flex: 0 0 auto; }
+.sim-status { font-size: 12px; color: var(--muted); }
+.sim-status .error { margin: 0; }

@@ -1,0 +1,48 @@
+name: Member B demo regressions
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  generated-demos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            requirements-baseline.txt
+      - run: python -m pip install -r requirements-baseline.txt
+      - run: python -m pytest -q -s tests/test_member_b_demo_ci.py tests/test_driver_override.py tests/test_slow_upload_ui.py tests/test_member_b_demo_bundle.py
+
+  docker-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t member-b-demo .
+      - name: Start the three-tab demo from clean container inputs
+        run: |
+          docker run -d --name member-b -p 127.0.0.1:8071:8071 member-b-demo sh -ec '
+            python -m benchmarks.prepare_member_b_demos --out /tmp/member-b
+            exec python -m script.app --host 0.0.0.0 --port 8071 --member-b-demo /tmp/member-b'
+          for tab in b c e; do
+            curl --fail --silent --show-error --retry 60 --retry-delay 2 --retry-all-errors \
+              "http://127.0.0.1:8071/$tab/_dash-layout" -o "/tmp/layout-$tab.json"
+            jq -e --arg tab "$tab" 'any(.. | objects; .id? == "tabs" and .value? == $tab)' "/tmp/layout-$tab.json"
+          done
+      - if: failure()
+        run: docker logs member-b

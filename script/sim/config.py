@@ -5,6 +5,7 @@ objects and fails loudly when a required field is missing.
 """
 
 import csv
+import math
 from dataclasses import MISSING, dataclass, fields
 from pathlib import Path
 
@@ -140,6 +141,7 @@ class OutputSettings:
 
     camera_c0c1: bool = False
     T_req: bool = False
+    lka_overlay: bool = False
 
 
 @dataclass
@@ -261,6 +263,7 @@ class ChangePoint:
     Cr_scale: float
     m_add_kg: float
     hands_on: float = 0.0
+    driver_target_offset_m: float = 0.0
 
 
 def load_inputs(config_path: Path) -> tuple[SimConfig, Vehicle, list[ChangePoint]]:
@@ -317,7 +320,9 @@ def load_config(path: Path) -> SimConfig:
     _require(sensors["noise_std"] or {}, list(NOISE_KEYS), f"{path} (sensors.noise_std)")
 
     outputs = OutputSettings(**{k: bool(v) for k, v in (data.get("outputs") or {}).items()})
-    requested = [name for name, on in vars(outputs).items() if on]
+    requested = [name for name, on in vars(outputs).items() if on and name != "lka_overlay"]
+    if outputs.lka_overlay and scenario["type"] not in CLOSED_LOOP_TYPES:
+        raise ValueError("lka_overlay requires closed-loop steering")
     if requested:
         raise ValueError(f"{path}: outputs {', '.join(requested)} are not modelled yet; set them to false")
 
@@ -441,10 +446,14 @@ def load_disturbance(path: Path) -> list[ChangePoint]:
     names = [f.name for f in fields(ChangePoint)]
     with path.open(newline="") as f:
         reader = csv.DictReader(f)
-        _require(dict.fromkeys(reader.fieldnames or []), names[:-1], str(path))  # hands_on is optional
+        required = [f.name for f in fields(ChangePoint) if f.default is MISSING]
+        _require(dict.fromkeys(reader.fieldnames or []), required, str(path))
         change_points = [ChangePoint(**{n: float(row[n]) for n in names if row.get(n) is not None})
                          for row in reader]
     change_points.sort(key=lambda p: p.t)
+    for point in change_points:
+        if not math.isfinite(point.driver_target_offset_m) or (point.driver_target_offset_m and point.hands_on != 1):
+            raise ValueError(f"{path}: a driver target offset must be finite and requires hands_on=1 when nonzero")
     if not change_points or change_points[0].t != 0.0:
         raise ValueError(f"{path}: needs a change point at t = 0")
     return change_points

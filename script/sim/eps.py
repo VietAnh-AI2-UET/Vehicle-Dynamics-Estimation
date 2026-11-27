@@ -73,6 +73,11 @@ def controller_torque(T_sens: float, offset: float, heading_error: float, eps: E
     Returns:
         Motor torque command in Nm (before the ``tau_d`` delay).
     """
-    lka = -eps.lka_k_offset * offset - eps.lka_k_heading * heading_error
-    lka = min(max(lka, -eps.lka_max_Nm), eps.lka_max_Nm)
-    return eps.assist_gain * T_sens + lka
+    return controller_outputs(T_sens, offset, heading_error, eps)[0]
+
+
+def controller_outputs(T_sens: float, offset: float, heading_error: float, eps: EpsSettings) -> tuple[float, float]:
+    """Total motor command and its autonomous lane-keeping component, both in Nm."""
+    command = -eps.lka_k_offset * offset - eps.lka_k_heading * heading_error
+    overlay = min(max(command, -eps.lka_max_Nm), eps.lka_max_Nm)
+    return eps.assist_gain * T_sens + overlay, overlay

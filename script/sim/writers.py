@@ -101,10 +101,15 @@ def write_all(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     measured, reference = split_vehicle(vehicle)
+    ego_table = format_ego(ego, states)
+    truth = build_sim_truth(states, conditions, vehicle)
+    if config.outputs.lka_overlay:
+        ego_table["Applied LKA overlay torque (Nm)"] = _array(states, "applied_lka_nm")
+        truth["override_ref"] = (_array(conditions, "driver_target_offset_m") != 0).astype(float)
     files = [
-        (out_dir / f"{config.name}-ego.csv", format_ego(ego, states), _write_table),
+        (out_dir / f"{config.name}-ego.csv", ego_table, _write_table),
         (out_dir / f"{config.name}-gt.csv", build_gt(states, conditions, config.dt), _write_table),
-        (out_dir / f"{config.name}-sim-truth.csv", build_sim_truth(states, conditions, vehicle), _write_table),
+        (out_dir / f"{config.name}-sim-truth.csv", truth, _write_table),
         (out_dir / "vehicle-measured.csv", measured, _write_parameters),
         (out_dir / "vehicle-reference.csv", reference, _write_parameters),
     ]
@@ -186,7 +191,8 @@ def build_sim_truth(states: list[State], conditions: list[Conditions], vehicle: 
     Returns:
         ``t`` + ``beta_ref``, ``vy_ref``, ``bank_ref``, ``grade_ref``,
         ``b_r_ref``, ``b_ax_ref``, ``b_ay_ref``, then the steering torques
-        ``T_sens_ref``, ``T_EPS_ref``, ``T_aligning_ref``, ``T_driver_ref``, ``hands_on_ref``.
+        ``T_sens_ref``, ``T_EPS_ref``, ``T_aligning_ref``, ``T_driver_ref``, ``hands_on_ref``
+        and optional closed-loop ``driver_grip_ref``.
     """
     vx, vy = _array(states, "vx"), _array(states, "vy")
     truth = {
@@ -204,6 +210,8 @@ def build_sim_truth(states: list[State], conditions: list[Conditions], vehicle: 
         "T_driver_ref": _array(states, "T_driver"),
         "hands_on_ref": _array(states, "hands_on"),
     }
+    if any(state.driver_grip is not None for state in states):
+        truth["driver_grip_ref"] = _array(states, "driver_grip")
 
     if vehicle is not None:
         mass = vehicle.m + _array(conditions, "m_add")

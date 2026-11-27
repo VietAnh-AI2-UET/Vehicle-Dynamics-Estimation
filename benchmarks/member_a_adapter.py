@@ -196,7 +196,9 @@ def _read_ego_rows(path, manifest, nominal, *, optional_columns=()):
             or nominal.vehicle_id != manifest["vehicle_id"]
             or nominal.nominal_set_id != manifest["nominal_set_id"]):
         raise ValueError("vehicle/nominal identity mismatch")
-    columns = ("t",) + tuple(s.csv_name for s in SIGNALS if s.source == "ego")
+    overlay = "Applied LKA overlay torque (Nm)"
+    columns = ("t", overlay) + tuple(s.csv_name for s in SIGNALS if s.source == "ego")
+    optional_columns = (*optional_columns, overlay)
     held = {}
     for cycle, row in enumerate(_rows(path, columns, optional_columns=optional_columns)):
         try:
@@ -271,4 +273,5 @@ def handwheel_frame(row, t, clock_id):
 
 def torque_display(row):
     """Raw ego torque observations for display, including the held ECU baseline."""
-    return {key: _steering_number(row, raw) for raw, key in _TORQUE_DISPLAY}
+    return {key: _steering_number(row, raw) for raw, key in _TORQUE_DISPLAY} | {
+        "T_LKA": _steering_number(row, "Applied LKA overlay torque (Nm)")}
