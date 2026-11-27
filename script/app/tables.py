@@ -10,7 +10,7 @@ from script.estimators.nominal.run import NominalResult
 # Target error in % per parameter (PRD section 5). None = not set.
 NOMINAL_TARGETS: dict[str, float | None] = {"Cf0": 10, "Cr0": 10, "K_us": 10, "Iz": 5}
 EPS_TARGETS: dict[str, float | None] = {
-    "J_c": None, "B_c": None, "k_tb": None, "T_fric": 10, "tau_d": 10, "f_bw": 10, "delta_rate": None,
+    "J_c": 15, "B_c": 10, "k_tb": 5, "T_fric": 10, "tau_d": 10, "f_bw": 10, "delta_rate": None,
 }
 
 # Output error target: RMS error ≤ this % of the gt amplitude.
@@ -122,8 +122,8 @@ def output_error_pct(predicted: np.ndarray, gt: np.ndarray) -> float:
 
 
 def _measured_row(name: str, value: float) -> dict:
-    """A measured parameter: shown, never scored."""
-    return {"Parameter": name, "Reference": "—", "Estimate": _fmt(value), "Error %": "—",
+    """A measured parameter: a known input, shown under Reference, never scored."""
+    return {"Parameter": name, "Reference": _fmt(value), "Estimate": "—", "Error %": "—",
             "Target": "—", "Tier": "Measured", "Status": ""}
 
 
