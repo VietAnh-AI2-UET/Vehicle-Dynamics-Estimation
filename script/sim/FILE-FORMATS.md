@@ -144,3 +144,9 @@ Think of weighing a person:
 On a 2° banked road: `gt` roll says 2.3° (bank + body lean), `sim-truth` says 2.0° (the road alone).
 
 `sim-truth` is only needed where `gt` is mixed (bank, grade) or blind (sensor offsets, tyre grip, driver torque). Where `gt` is clean, like yaw rate, it already is the answer.
+
+## Optional driver intervention signals
+
+In closed-loop exports, `hands_on_ref` is the scheduled grip command and `driver_grip_ref` is the simulated arm coupling after grip lag (0 to 1).
+With `outputs.lka_overlay: true`, ego includes `Applied LKA overlay torque (Nm)`, the signed lane-keeping component after EPS delay, positive left. Total motor torque also includes basic assist.
+The optional disturbance column `driver_target_offset_m` moves the driver's preview path in metres (positive left); LKA continues tracking the original centre line. Simulator truth includes `override_ref` for scoring the scheduled nonzero offset.

@@ -1,0 +1,30 @@
+# Driver and LKA share the same steering column. Only the driver's preview target moves.
+seed: 27
+dt: 0.01
+duration_s: 32
+scenario:
+  type: lane_keep
+  v_start_kmh: 65
+  v_end_kmh: 65
+  lane_offset_m: 0.15
+  curve_start_m: 350
+  radius_m: 400
+driver:
+  t_near_s: 0.5
+  t_far_s: 2.0
+  k_near: 6.0
+  k_far: 4.0
+  k_arm: 30.0
+  B_arm: 1.0
+  tau_arm: 0.15
+  tau_hands: 0.1
+eps:
+  assist_gain: 0.5
+  lka_k_offset: 5.0
+  lka_k_heading: 40.0
+  lka_max_Nm: 5.0
+sensors:
+  noise_std: {yaw_rate_degs: 0.05, ay: 0.05, ax: 0.05, speed_kmh: 0.1, swa_deg: 0.1, torque_Nm: 0.02}
+  road_slope_error_pct: 0.5
+outputs:
+  lka_overlay: true

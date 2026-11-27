@@ -18,7 +18,7 @@ from .config import DriverSettings, ScenarioSettings
 from .vehicle import State
 
 
-def wanted_angle(state: State, sc: ScenarioSettings, d: DriverSettings) -> float:
+def wanted_angle(state: State, sc: ScenarioSettings, d: DriverSettings, target_offset_m: float = 0.) -> float:
     """Wanted steering wheel angle ``δ_des`` from the two preview points.
 
     Args:
@@ -31,7 +31,8 @@ def wanted_angle(state: State, sc: ScenarioSettings, d: DriverSettings) -> float
     """
     s, _ = lane.project(state.x, state.y, sc)
     v = max(state.vx, 1.0)
-    return d.k_near * _angle_to(state, s + v * d.t_near_s, sc) + d.k_far * _angle_to(state, s + v * d.t_far_s, sc)
+    return (d.k_near * _angle_to(state, s + v * d.t_near_s, sc, target_offset_m)
+            + d.k_far * _angle_to(state, s + v * d.t_far_s, sc, target_offset_m))
 
 
 def arm_lag(delta_arm: float, delta_des: float, d: DriverSettings, dt: float) -> float:
@@ -49,8 +50,10 @@ def arm_torque(delta_arm: float, theta_sw: float, omega_sw: float, d: DriverSett
     return d.k_arm * (delta_arm - theta_sw) - d.B_arm * omega_sw
 
 
-def _angle_to(state: State, s: float, sc: ScenarioSettings) -> float:
+def _angle_to(state: State, s: float, sc: ScenarioSettings, offset: float) -> float:
     """Angle from the car heading to the lane point at distance ``s``, in rad (left +)."""
-    x, y, _ = lane.point(s, sc)
+    x, y, heading = lane.point(s, sc)
+    x -= offset * math.sin(heading)
+    y += offset * math.cos(heading)
     angle = math.atan2(y - state.y, x - state.x) - state.yaw
     return math.atan2(math.sin(angle), math.cos(angle))

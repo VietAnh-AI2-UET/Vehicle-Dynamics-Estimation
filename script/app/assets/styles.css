@@ -618,6 +618,7 @@ td:first-child { white-space: normal; min-width: 170px; }
 .app { height: calc(100vh - 42px); }
 .panel { display: block; overflow-y: auto; }
 .plot-graph { height: 360px; }
+#e-plot-2, #e-plot-3 { grid-column: 1 / -1; height: 420px; }
 .upload {
   padding: 6px 8px;
   border: 1px dashed var(--line);

@@ -11,6 +11,30 @@ import sys
 import numpy as np
 
 from .slow_upload_worker import ALGORITHM, ROOT
+from .tables import info_row, output_error_pct
+
+
+def paired_motion_rows(folder, t, gt):
+    """Score the two worker predictions after estimation on common M5-open frames."""
+    with gzip.open(folder / "uploaded-slow/estimate/motion.csv.gz", "rt", newline="", encoding="utf-8") as stream:
+        trace = list(csv.DictReader(stream))
+    if not np.array_equal(t, [float(row["t"]) for row in trace]):
+        raise ValueError("Motion replay and ego timestamps differ")
+    gate = np.array([row["gate_open"] == "True" and row["score_valid"] == "True" for row in trace])
+    applied = np.array([int(row["applied_version"]) > 0 for row in trace])
+    rows = []
+    for signal, ref in (("r", "r_ref"), ("vy", "vy_ref"), ("ay_corr", "ay_ref")):
+        if ref not in gt:
+            continue
+        nominal, learned = (np.array([float(row[key] or "nan") for row in trace])
+                            for key in ("nominal_" + signal, "raw_" + signal))
+        paired = gate & np.isfinite(nominal) & np.isfinite(learned) & np.isfinite(gt[ref])
+        for label, mask in (("M5 mở", paired), ("M5 mở sau cập nhật", paired & applied)):
+            errors = [output_error_pct(values[mask], gt[ref][mask]) for values in (nominal, learned)]
+            value = (f"{errors[0]:.2f}% → {errors[1]:.2f}% ({mask.sum()} mẫu)"
+                     if np.isfinite(errors).all() else f"Không chấm được ({mask.sum()} mẫu)")
+            rows.append(info_row(f"{signal} · {label} · danh định → cập nhật", value))
+    return rows
 
 
 def run_uploaded_slow(ego, measured, nominal, tilt, folder, expected_t):

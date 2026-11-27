@@ -131,7 +131,7 @@ def _run_online(circle, **kw):
 def test_run_online_on_simulator_circle(circle):
     out = _run_online(circle)
     assert out.error == ""
-    assert [len(out.tabs[t].figures) for t in "bce"] == [4, 4, 3]
+    assert [len(out.tabs[t].figures) for t in "bce"] == [4, 4, 4]
     b = {r["Parameter"]: r for r in out.tabs["b"].rows}
     assert b["β RMSE (°)"]["Tier"] == "Reference" and b["β RMSE (°)"]["Status"] == "Pass"
     assert b["φ_b"]["Estimate"] == "Not estimated"  # Member B has no bank estimate yet

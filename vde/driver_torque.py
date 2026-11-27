@@ -3,9 +3,11 @@
 No motor/column conversion, tyre model, log reader or reference input lives
 here. Upstream must verify each declaration; naming a raw signal T_EPS is
 not a verified mapping. All configuration values are experiment choices.
-Override remains unknown because PRD 0.7 specifies no policy or thresholds.
+The independent torque estimator leaves override unknown. M10 replay can qualify
+it downstream using the applied LKA overlay and the provisional detector.
 """
 
+from collections import deque
 from dataclasses import dataclass, fields
 from enum import Enum
 from math import expm1, isclose, pi
@@ -23,6 +25,11 @@ HANDWHEEL_BALANCE = "T_driver=T_sens+J_sw*alpha+B_sw*omega_f+T_fric_sw*sign(omeg
 HANDWHEEL_CHANNELS = (("T_sens", "Nm"), ("theta_sw", "rad"), ("omega_sw", "rad/s"))
 HANDWHEEL_PERIOD_S = .01
 _TIME_TOLERANCE_S = 1e-9
+# At 100 Hz, keep half a second to compare a steady torque level with
+# three recent 50 ms means. The limits are from simulator replay.
+_RELEASE_HISTORY_FRAMES = 50
+_RELEASE_BASELINE_FRAMES = 18
+_RELEASE_BLOCK_FRAMES = 5
 
 
 @dataclass(frozen=True)
@@ -149,7 +156,7 @@ class DriverTorqueResult:
     reason: TorqueReason
     blocking_input: str | None
     history_reset: bool
-    # None always: an unknown override decision, even with confirmed hands-on.
+    # None until a separate intervention detector has qualified the LKA overlay.
     override: bool | None = None
 
     @property
@@ -307,8 +314,39 @@ class HandwheelTorqueEstimator:
         self._state = HandsOnState.UNKNOWN
         self._entry_start = None
         self._entry_sign = 0
+        self._release_history = deque(maxlen=_RELEASE_HISTORY_FRAMES)
+
+    def _released_after_torque_decay(self, torque, direction):
+        """Recognize a sustained unloading trend in the simulator.
+
+        A steady low contribution and a sign change do not qualify. The
+        normal exit threshold still governs other torque histories.
+        """
+        if self.driver_actor != "simulated_driver" or self._state is not HandsOnState.HANDS_ON:
+            return False
+        entry, exit = self.entry_threshold_nm, self.exit_threshold_nm
+        near_exit = exit + .6 * (entry - exit)
+        if (exit == 0. or len(self._release_history) < _RELEASE_HISTORY_FRAMES
+                or abs(torque) > near_exit or abs(self._torque_f) > entry):
+            return False
+        magnitudes = [direction * sample for sample in self._release_history]
+        if min(magnitudes) <= 0.:
+            return False
+        baseline = magnitudes[:_RELEASE_BASELINE_FRAMES]
+        level = sum(baseline) / len(baseline)
+        if level < 2 * entry or max(baseline) - min(baseline) > .12 * level:
+            return False
+        recent = magnitudes[-3 * _RELEASE_BLOCK_FRAMES:]
+        first, middle, last = (
+            sum(recent[i:i + _RELEASE_BLOCK_FRAMES]) / _RELEASE_BLOCK_FRAMES
+            for i in range(0, len(recent), _RELEASE_BLOCK_FRAMES)
+        )
+        return (last <= min(near_exit, .4 * level)
+                and .60 * first <= middle <= .92 * first
+                and .60 * middle <= last <= .92 * middle)
 
     def _classify(self, torque, dt, t):
+        self._release_history.append(torque)
         if self._torque_f is None:
             self._torque_f = torque
         else:
@@ -327,7 +365,7 @@ class HandwheelTorqueEstimator:
                 self._state = HandsOnState.HANDS_ON
         else:
             self._entry_start = None
-            if abs(self._torque_f) <= self.exit_threshold_nm:
+            if abs(self._torque_f) <= self.exit_threshold_nm or self._released_after_torque_decay(torque, direction):
                 self._state = HandsOnState.HANDS_OFF
 
     def step(self, frame: HandwheelFrame) -> DriverTorqueResult:

@@ -1,0 +1,4 @@
+case,method,fp,off,fn,on,valid,frames,delays_ms,onset_ms,switches,short_runs
+0,previous,3,900,39,3101,4000,4001,30,110 100,5,0
+0,torque_dwell,32,900,438,3101,4000,4001,320,210 190,13,0
+0,ui_m10,3,900,29,3101,4000,4001,30,90 70,5,0

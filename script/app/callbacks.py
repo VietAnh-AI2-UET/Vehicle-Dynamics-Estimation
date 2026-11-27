@@ -150,10 +150,10 @@ def _gt(gt: dict | None, column: str):
 
 
 # Plots per online panel, in ``layout.online_view`` order.
-ONLINE_PLOTS: dict[str, int] = {"b": 4, "c": 4, "e": 3}
+ONLINE_PLOTS: dict[str, int] = {"b": 4, "c": 4, "e": 4}
 
 
-def register(app: Dash, *, state_replay_url: str | None = None) -> None:
+def register(app: Dash, *, state_replay_url: str | None = None, run_demo=False) -> None:
     """Wires the tab switch and the Run buttons: (a) → ``run_a``, (d) → ``run_d``, O → ``run_online``.
 
     Args:
@@ -238,7 +238,7 @@ def register(app: Dash, *, state_replay_url: str | None = None) -> None:
     @app.callback(*[o for t, n in ONLINE_PLOTS.items() for o in _outputs(t, n)], Input("o-run", "n_clicks"),
                   *_states(o_keys), State("a-nominal", "data"),
                   State('o-backend','value'),State('o-imu-rate','value'),
-                  *[State(tid, "value") for tid, _, _ in layout.O_THRESHOLDS], prevent_initial_call=True)
+                  *[State(tid, "value") for tid, _, _ in layout.O_THRESHOLDS], prevent_initial_call=not run_demo)
     def on_run_online(_, *values):
         n = 2 * len(o_keys)
         up = _collect(o_keys, values[:n])

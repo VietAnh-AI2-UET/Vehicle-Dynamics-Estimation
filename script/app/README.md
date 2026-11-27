@@ -58,3 +58,18 @@ python -m pytest tests/test_app.py tests/test_integrated_state_b.py tests/test_o
 ```
 
 Some UI tests skip when optional local research data is missing.
+
+## Member B demo and validation
+
+Generate the three CSV bundles from the repository root, then start the UI:
+
+```bash
+python -m benchmarks.prepare_member_b_demos --out data/member-b-tab-demos
+python -m script.app --member-b-demo data/member-b-tab-demos --port 8071
+```
+
+Open http://127.0.0.1:8071/. The State tab uses the 3-degree banked turn, Slow uses the front-stiffness drop, and Driver uses the hands-on/off lane-keeping run. Each tab loads its own ego, GT, truth, measured and nominal files. Slow also loads the independent tilt observations; Driver loads handwheel calibration.
+
+Use `python -m script.app --override-demo --port 8069` for the two scheduled driver interventions. [Override results](../../docs/m9-override-handover.md) and [hands-on validation](../../docs/m9-hands-on-simulation-study.md) describe the scope and remaining limitations.
+
+Reproduce the bank/dropout comparison with `python -m benchmarks.member_b_bank_dropout --out results/bank.csv` and the nominal/updated motion comparison with `python -m benchmarks.member_b_slow_output_impact --out results/motion.csv`. The latter covers front stiffness loss, rear stiffness loss and the straight control. M6 stays locked on the state-estimation path.

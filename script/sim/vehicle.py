@@ -59,9 +59,10 @@ class State:
         T_EPS: EPS motor torque in Nm.
         T_aligning: Tyre aligning torque at the steering wheel in Nm. Positive opposes left steering.
         T_driver: Driver hand torque in Nm. Open loop: 0.
-        hands_on: 1 when the driver holds the wheel, else 0.
+        hands_on: Simulated hands-on schedule, 0 or 1.
         lateral_offset: Offset left of the lane centre in m. ``lane_keep`` only, else 0.
         omega_sw: Instantaneous handwheel speed in rad/s for closed-loop exports.
+        driver_grip: Simulated arm coupling from 0 to 1, for closed-loop scoring.
     """
 
     t: float = 0.0
@@ -87,6 +88,8 @@ class State:
     hands_on: float = 0.0
     lateral_offset: float = 0.0
     omega_sw: float = 0.0
+    driver_grip: float | None = None
+    applied_lka_nm: float | None = None
 
 
 def initial_state(config: SimConfig) -> State:

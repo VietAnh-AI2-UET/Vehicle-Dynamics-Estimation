@@ -28,7 +28,7 @@ REF_TIERS: dict[str, str] = {
 
 # Only in simulator truth, never derived from gt. Tier "Reference".
 TRUTH_ONLY: set[str] = {"Cf_m_ref", "Cr_m_ref", "K_us_ref", "T_driver_ref", "hands_on_ref",
-                        "T_sens_ref", "T_EPS_ref", "T_aligning_ref"}
+                        "T_sens_ref", "T_EPS_ref", "T_aligning_ref", "driver_grip_ref", "override_ref"}
 
 
 def _beta(gt: Table) -> np.ndarray:

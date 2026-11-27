@@ -63,6 +63,29 @@ def test_entry_dwell_takes_at_least_150ms_and_resets_on_dropout():
     assert estimator.step(_frame(24, 0., -180.)).driver_torque_nm == pytest.approx(-.05 * pi - .1)
 
 
+@pytest.mark.parametrize("sign", (-1, 1))
+def test_steady_torque_then_gradual_unloading_releases_earlier_in_simulation(sign):
+    torques = [1.65] * 65 + [1.65 * exp(-k * .01 / .13) for k in range(50)]
+    simulator = _estimator()
+    reference = _estimator("human")
+    replay = lambda estimator: [
+        estimator.step(_frame(k, sign * torque)) for k, torque in enumerate(torques)
+    ]
+    improved, baseline = replay(simulator), replay(reference)
+    assert [r.driver_torque_nm for r in improved] == [r.driver_torque_nm for r in baseline]
+    assert all(r.hands_on is True for r in improved[16:65])
+    first_off = lambda results: next(r.t for r in results[65:] if r.hands_on is False)
+    assert first_off(improved) < first_off(baseline)
+
+
+def test_near_exit_torque_plateau_and_sign_reversal_match_threshold_classifier():
+    torques = [1.65] * 65 + [.36] * 30 + [1.65] * 40 + [-1.65] * 40 + [-.36] * 30
+    simulator, reference = _estimator(), _estimator("human")
+    for k, torque in enumerate(torques):
+        frame = _frame(k, torque)
+        assert simulator.step(frame).hands_on == reference.step(frame).hands_on
+
+
 def test_incompatible_units_timestamps_and_unqualified_actor_stay_unknown():
     estimator = _estimator()
     frame = _frame(1)
