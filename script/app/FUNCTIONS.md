@@ -9,6 +9,7 @@ python -m script.app
 └── create_app
     ├── layout.build_layout
     └── callbacks.register
+        ├── Run simulator      → simulator_run.run_all
         ├── Run (a)            → callbacks.run_a
         ├── Run (d)            → callbacks.run_d
         ├── Run online         → online.run_online
@@ -22,6 +23,7 @@ python -m script.app
 | `callbacks.run_a(pairs, measured, reference)` | Run (a) → plots, rows, notices |
 | `callbacks.run_d(pairs, reference)` | Run (d), with the no-`T_req` notice |
 | `callbacks.run_closed_loop(upload)` | Plot the simulator's closed-loop file |
+| `simulator_run.run_all(out_root)` | Run every scenario config, slow inputs on; one failure doesn't stop the rest |
 | `online.run_online(...)` | Run the selected online backend for (b), (c), (e) |
 | `slow_upload.run_uploaded_slow(...)` | Run the (c) slow-parameter code in a separate process |
 | `uploads.load_pair(ego, gt, folder)` | Upload pair → Log Loader → `Log` |

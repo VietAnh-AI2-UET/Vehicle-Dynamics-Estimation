@@ -87,6 +87,7 @@ def build_layout(state_replay_url: str | None = None) -> html.Div:
     """
     return html.Div([
         dcc.Store(id="a-nominal"),
+        sim_bar(),
         dcc.Tabs(id="tabs", value="a", parent_style={"borderBottom": "1px solid var(--line)"}, children=[
             tab_a(),
             _online_tab("b", "(b) State"),
@@ -95,6 +96,19 @@ def build_layout(state_replay_url: str | None = None) -> html.Div:
             _online_tab("e", "(e) Driver"),
         ]),
         online_view(state_replay_url),
+    ])
+
+
+def sim_bar() -> html.Div:
+    """Bar above the tabs: "Run simulator" makes every scenario's logs in ``data/sim``.
+
+    Returns:
+        The bar.
+    """
+    return html.Div(className="sim-bar", children=[
+        html.Button("Run simulator", id="sim-run", className="btn btn-run"),
+        html.Small("Runs every scenario in script/sim/configs and writes the logs to data/sim.", className="hint"),
+        dcc.Loading(html.Div(id="sim-status", className="sim-status")),
     ])
 
 

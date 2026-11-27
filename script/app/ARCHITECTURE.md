@@ -39,6 +39,7 @@ The (e) closed-loop view just plots the simulator's closed-loop file. It is inde
 | `layout.py` | Page: tabs, sidebars, panels |
 | `callbacks.py` | Run buttons → (a), (d), closed loop |
 | `online.py` | Run online → (b), (c), (e) |
+| `simulator_run.py` | Run simulator → every scenario into `data/sim/` |
 | `*_view.py`, `*_online.py` | Per-backend plots and runners |
 | `slow_upload*.py`, `slow_output_fit.py` | (c) slow-parameter runner |
 | `uploads.py` | Upload → temp file → Log Loader |

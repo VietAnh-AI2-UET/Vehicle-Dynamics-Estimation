@@ -28,40 +28,22 @@ flowchart LR
    - **(e) Driver:** driver torque and hands-on detection.
 4. **Check.** The UI compares each estimate with the reference and shows pass/fail.
 
-## Install
-
-Python 3.10+.
-
-```bash
-pip install -r requirements.txt
-```
-
 ## Run
 
-| What | Command |
-| --- | --- |
-| Simulator | `python -m script.sim script/sim/configs/circle.yaml` (writes to `data/sim/circle/`) |
-| UI | `python -m script.app`, then open http://localhost:8050 |
-| Tests | `python -m pytest` |
+Needs Docker only.
 
-Each UI tab lists the files it needs in its sidebar. Make them with the simulator first ([simulator guide](script/sim/README.md)).
-
-## Full UI demo
-
-Generate every demo case (PowerShell, from the repo root):
-
-```powershell
-foreach ($case in 'circle', 'step_steer', 'sine_sweep', 'slow_ramp') {
-    python -m script.sim "script/sim/configs/$case.yaml" --slow-inputs --out data/full-ui-demo
-}
-foreach ($case in 'cf-drop-1676106', 'straight-1676505') {
-    python -m script.sim "script/sim/configs/online-demo/$case/$case.yaml" --slow-inputs --out data/full-ui-demo
-}
-python -m script.sim script/sim/configs/lane_keep.yaml --out data/full-ui-demo
-python -m script.app
+```bash
+sudo docker build -t vde .
+sudo docker run --rm -p 8050:8050 -v "$PWD/data:/app/data" vde
 ```
 
-Then load these files from `data/full-ui-demo`:
+Open http://localhost:8050 and press **Run simulator**. It runs every scenario and writes the logs to `data/sim/` on your machine ([simulator guide](script/sim/README.md)).
+
+Tests: `docker run --rm vde python -m pytest`
+
+## Which files go where
+
+Upload from `data/sim/`:
 
 | Tab | Files |
 | --- | --- |

@@ -9,7 +9,7 @@ pip install -r requirements.txt
 python -m script.app             # http://localhost:8050
 ```
 
-Make the demo files first with the commands in the [repository README](../../README.md).
+Make the demo files first: press **Run simulator** at the top of the page (every scenario → `data/sim/`).
 
 ## Tabs
 
@@ -37,9 +37,9 @@ IMU rate: 100 Hz (default) or 50 Hz.
 
 ## Demo walkthroughs
 
-**(b)/(c) slow update:** open (c), keep the default backend at 100 Hz. From `data/full-ui-demo/cf-drop-1676106/` upload the ego CSV, `vehicle-measured.csv`, `vehicle-nominal.csv`, `road-tilt-observations.csv`. Run. Expect one tyre-grip update at 22.39 s. The `straight-1676505` case is the control: grip should stay at nominal.
+**(b)/(c) slow update:** open (c), keep the default backend at 100 Hz. From `data/sim/cf-drop-1676106/` upload the ego CSV, `vehicle-measured.csv`, `vehicle-nominal.csv`, `road-tilt-observations.csv`. Run. Expect one tyre-grip update at 22.39 s. The `straight-1676505` case is the control: grip should stay at nominal.
 
-**(e) driver:** from `data/full-ui-demo/lane_keep/` upload `lane_keep-ego.csv`, `vehicle-measured.csv`, `vehicle-handwheel.csv`; nominal override `script/sim/configs/lane_keep-nominal.csv`; truth `lane_keep-sim-truth.csv`. Run online. For closed-loop plots, load `lane_keep-closed-loop.csv` under **Closed loop**.
+**(e) driver:** from `data/sim/lane_keep/` upload `lane_keep-ego.csv`, `vehicle-measured.csv`, `vehicle-handwheel.csv`; nominal override `script/sim/configs/lane_keep-nominal.csv`; truth `lane_keep-sim-truth.csv`. Run online. For closed-loop plots, load `lane_keep-closed-loop.csv` under **Closed loop**.
 
 Hands-on turns on at 0.50 Nm held for 0.15 s, and off below 0.25 Nm.
 
