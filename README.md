@@ -37,9 +37,20 @@ sudo docker build -t vde .
 sudo docker run --rm -p 8050:8050 -v "$PWD/data:/app/data" vde
 ```
 
-Open http://localhost:8050 and press **Run simulator**. It runs every scenario and writes the logs to `data/sim/` on your machine ([simulator guide](script/sim/README.md)).
+The app will be running at http://localhost:8050
 
-Tests: `docker run --rm vde python -m pytest`
+# User Manual
+## Generate dataset
+Press **Run simulator** to run simulation first, to generate data, sensors log for all scenarios. 
+
+The log will be written to `data/sim/` on your machine.
+
+[simulator guide](script/sim/README.md)
+
+## Run estimation
+In each tab, there is a sidebar, listing every files you'll have to feed in the system, search in data/sim/<scenarios> and select the appropriate file that the system need.
+
+Press **Run Identification** button to start parameters estimation.
 
 ## Which files go where
 
