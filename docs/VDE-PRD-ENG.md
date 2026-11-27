@@ -143,7 +143,9 @@ The last column is the tier on current real data. On simulator data every metric
 | Slow (c) | Convergence time, gate open | ≤ 10 s | Not needed |
 | Slow (c) | Drift on long straight (gate closed) | ≈ 0 (unchanged) | Not needed |
 | EPS (d) | `τ_d` / `f_bw` error | ≤ 10% | No reference |
-| EPS (d) | `J_c`, `B_c`, `k_tb` error | Not set | No reference |
+| EPS (d) | `k_tb` error | ≤ 5% | No reference |
+| EPS (d) | `B_c` error | ≤ 10% | No reference |
+| EPS (d) | `J_c` error (seen only at high frequency, trades off with `τ_d`) | ≤ 15% | No reference |
 | EPS (d) | Predicted angle vs `gt` Steering robot angle (sine sweep) | ≤ 5% of amplitude | Reference |
 | Driver (e) | `T_driver` vs Driver steering torque | Report only | ECU baseline, not a reference |
 | Driver (e) | Hands-on detection delay | ≤ 200 ms | No reference |
