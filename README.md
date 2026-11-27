@@ -1,35 +1,54 @@
 # Vehicle-Dynamics-Estimation
 
-Estimates vehicle quantities that no production sensor measures, such as sideslip `β`, road bank and grade, sensor biases, cornering-stiffness ratios and driver torque, for an L2/L2+ lateral control feature.
+A lane-keeping controller needs to know things about the car that no sensor measures: how much the car slides sideways, how tilted the road is, how far off each sensor is, how grippy the tyres are, and whether the driver is holding the wheel.
 
-Read PRD for more information ([PRD](docs/VDE-PRD-ENG.md)).
+This project estimates those things from the sensors the car already has.
 
-## Requirements
+- What we build and why: [PRD](docs/VDE-PRD-ENG.md)
+- How the pieces fit: [ARCHITECTURE.md](ARCHITECTURE.md)
 
-A web browser for the UI mock and presentation. The scripts in `script/` need Python 3.10+ and the packages in `requirements.txt` (`numpy`, `pyyaml`, `scipy`, `dash`, `plotly`; `matplotlib` only for benchmark plots).
+## How it works
 
-## Installation
+```mermaid
+flowchart LR
+    SIM["Simulator<br/>(fake test drives)"] --> CSV["CSV logs"]
+    CAR["Test vehicle"] --> CSV
+    CSV --> LOAD["Log Loader<br/>clean + align"]
+    LOAD --> EST["Estimators<br/>(a)–(e)"]
+    EST --> UI["Web UI<br/>plots + pass/fail"]
+```
+
+1. **Get data.** No real logs yet, so a simulator writes logs in the test-vehicle format.
+2. **Clean it.** The Log Loader renames signals, converts units and puts everything on one 100 Hz clock.
+3. **Estimate.** Five features:
+   - **(a) Nominal:** the car's base tyre grip and steering behaviour, once per car model.
+   - **(b) State:** sideways slide, road tilt and sensor errors, every 10 ms.
+   - **(c) Slow:** tyre grip as it changes while driving.
+   - **(d) EPS:** how the power-steering column responds.
+   - **(e) Driver:** driver torque and hands-on detection.
+4. **Check.** The UI compares each estimate with the reference and shows pass/fail.
+
+## Install
+
+Python 3.10+.
 
 ```bash
 pip install -r requirements.txt
 ```
 
-## How to run
+## Run
 
-Each tab / module (a)~(d) have their needed files listed in the sidebar.
-
-If you don't have them yet, run the simulation module first [simulation_module-tutorial](script/sim/README.md)
-
-| What | How |
+| What | Command |
 | --- | --- |
-| UI | `python -m script.app`, then open http://localhost:8050. |
-| simulator | `python -m script.sim script/sim/configs/circle.yaml` |
+| Simulator | `python -m script.sim script/sim/configs/circle.yaml` (writes to `data/sim/circle/`) |
+| UI | `python -m script.app`, then open http://localhost:8050 |
+| Tests | `python -m pytest` |
 
-simulated data files go to `data/sim/<scenario>/`
+Each UI tab lists the files it needs in its sidebar. Make them with the simulator first ([simulator guide](script/sim/README.md)).
 
-## Reproduce the full UI demo from a checkout (PowerShell)
+## Full UI demo
 
-Run from the repository root after installing the requirements.
+Generate every demo case (PowerShell, from the repo root):
 
 ```powershell
 foreach ($case in 'circle', 'step_steer', 'sine_sweep', 'slow_ramp') {
@@ -42,15 +61,13 @@ python -m script.sim script/sim/configs/lane_keep.yaml --out data/full-ui-demo
 python -m script.app
 ```
 
-Open http://localhost:8050 and use the following folders under `data/full-ui-demo`.
+Then load these files from `data/full-ui-demo`:
 
-| Tab | Files to select |
+| Tab | Files |
 | --- | --- |
-| (a) Nominal | Use the ego and GT pair from each of `circle`, `step_steer`, and `sine_sweep`. Load `vehicle-measured.csv` from the circle case. |
-| (d) EPS | Use the ego and GT pair from each of `step_steer`, `sine_sweep`, and `slow_ramp`. |
-| (b) State, (c) Slow | Use the default B tích hợp at 100 Hz. For the slow update use `cf-drop-1676106`. For the straight-line control use `straight-1676505`. Upload the case's ego CSV, `vehicle-measured.csv`, `vehicle-nominal.csv`, and `road-tilt-observations.csv`. Run once and switch tabs. |
-| (e) Driver | Use `lane_keep-ego.csv`, `lane_keep-sim-truth.csv`, `vehicle-measured.csv`, and `vehicle-handwheel.csv` from `lane_keep`. Set the nominal override to `script/sim/configs/lane_keep-nominal.csv`. For the closed-loop plots, open `lane_keep-closed-loop.csv` in the Closed loop section. |
+| (a) Nominal | ego + gt from `circle`, `step_steer`, `sine_sweep`. `vehicle-measured.csv` from `circle`. |
+| (d) EPS | ego + gt from `step_steer`, `sine_sweep`, `slow_ramp`. |
+| (b) State, (c) Slow | Default backend, 100 Hz. Use `cf-drop-1676106` (tyre grip drop) or `straight-1676505` (control case). Upload its ego CSV, `vehicle-measured.csv`, `vehicle-nominal.csv`, `road-tilt-observations.csv`. Run once, then switch tabs. |
+| (e) Driver | From `lane_keep`: `lane_keep-ego.csv`, `lane_keep-sim-truth.csv`, `vehicle-measured.csv`, `vehicle-handwheel.csv`. Nominal override: `script/sim/configs/lane_keep-nominal.csv`. Closed-loop plots: `lane_keep-closed-loop.csv`. |
 
-The optional GT, simulator truth and reference files in the online sidebar
-provide comparisons for the same run. The nominal CSV reproduces the demo's
-starting parameters and overrides any result from (a).
+The gt, truth and reference files are optional. They only add comparisons.
