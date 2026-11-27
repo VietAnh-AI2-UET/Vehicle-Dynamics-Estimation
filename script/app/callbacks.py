@@ -15,7 +15,7 @@ from script.estimators.EPS.run import identify as identify_eps
 from script.estimators.nominal import inputs as nominal_inputs
 from script.estimators.nominal.run import identify as identify_nominal
 
-from . import figures, layout, online, tables, uploads
+from . import figures, layout, online, simulator_run, tables, uploads
 from .uploads import Upload
 
 
@@ -177,6 +177,12 @@ def register(app: Dash, *, state_replay_url: str | None = None) -> None:
             frame = html.Iframe(src=state_replay_url, title="Phát lại phần B", sandbox="allow-scripts",
                                 style={"width": "100%", "height": "1100px", "border": "0"})
             return frame, "Đóng bản phát lại", "true"
+
+    @app.callback(Output("sim-status", "children"), Input("sim-run", "n_clicks"), prevent_initial_call=True)
+    def on_run_simulator(_):
+        summary = simulator_run.run_all()
+        lines = simulator_run.summary_lines(summary)
+        return [html.P(lines[0])] + [html.P(line, className="error") for line in lines[1:]]
 
     @app.callback(Output("online", "style"), *[Output(f"panel-{t}", "style") for t in layout.ONLINE_TABS],
                   Input("tabs", "value"))

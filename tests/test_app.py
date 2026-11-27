@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 import tests.test_eps as eps_plant
-from script.app import layout, online, tables, uploads
+from script.app import layout, online, simulator_run, tables, uploads
 from script.app.__main__ import create_app
 from script.app.callbacks import _states, run_a, run_closed_loop, run_d, start_line
 from script.sim.run import run as run_sim
@@ -230,6 +230,26 @@ def test_optional_state_replay_is_local_to_state_panel(tmp_path):
             assert frame["props"]["sandbox"] == "allow-scripts"
         else:
             assert frame is None
+
+
+def test_run_all_simulates_every_scenario(tmp_path):
+    configs = simulator_run.scenario_configs()
+    summary = simulator_run.run_all(tmp_path)
+    assert summary.failed == {}
+    assert sorted(summary.done) == sorted(c.stem for c in configs)
+    assert (tmp_path / "circle" / "circle-ego.csv").is_file()
+    assert (tmp_path / "cf-drop-1676106" / "road-tilt-observations.csv").is_file()
+    assert simulator_run.summary_lines(summary)[0].startswith(f"Simulated {len(configs)}/{len(configs)} ")
+
+
+def test_run_all_keeps_going_after_a_bad_config(tmp_path):
+    configs = tmp_path / "configs"
+    configs.mkdir()
+    (configs / "broken.yaml").write_text("name: broken\n")
+    summary = simulator_run.run_all(tmp_path / "out", configs)
+    assert summary.done == {}
+    assert "broken" in summary.failed
+    assert simulator_run.summary_lines(summary)[1].startswith("broken: ")
 
 
 def test_page_and_run_callback_over_http(circle):

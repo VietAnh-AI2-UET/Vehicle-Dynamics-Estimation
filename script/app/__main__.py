@@ -45,10 +45,11 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = argparse.ArgumentParser(prog="python -m script.app", description="M11 UI (Dash, local).")
     parser.add_argument("--port", type=int, default=8050)
+    parser.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to reach the UI from outside a container")
     parser.add_argument("--debug", action="store_true", help="auto-reload on code change")
     parser.add_argument("--state-replay", type=Path, help="verified local HTML replay for tab (b)")
     args = parser.parse_args(argv)
-    create_app(args.state_replay).run(port=args.port, debug=args.debug)
+    create_app(args.state_replay).run(host=args.host, port=args.port, debug=args.debug)
     return 0
 
 

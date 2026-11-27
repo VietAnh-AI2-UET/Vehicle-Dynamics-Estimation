@@ -1,48 +1,30 @@
 # Contributing
 
-## Code conventions
-
-The repo has no application code yet, and no linter, formatter, type checker or CI configuration.
-
-TODO: confirm the code conventions and whether to adopt a linter and formatter.
-
 ## Branches
 
-| Branch | Observed use |
+| Branch | Use |
 | --- | --- |
-| `main` | Default branch on `origin` |
-| `develop` | Latest work, ahead of `main` |
-
-No feature branches or merge commits exist in the history, so there is no naming convention to follow yet.
-
-TODO: confirm the feature-branch naming convention.
+| `main` | Stable, default |
+| `develop` | Integration |
+| `member-A`, `feature/member-b-*` | Personal work branches |
 
 ## Commits
 
-Recent commits use a `type: subject` or `type(scope): subject` prefix. The oldest commits have no prefix.
+Use `type(scope): subject`, for example:
 
 ```text
-docs: align docs and UI mock with the real signal list
-chore(slide): adjusting slideshow and removed .pdf version
+feat(app): set targets for J_c, B_c and k_tb
+fix(app): show measured parameters under Reference, not Estimate
+docs: shorten module READMEs
 ```
 
-- Larger commits add a body explaining what changed and why.
+Add a body for larger changes: what changed and why.
 
-TODO: confirm that `type(scope): subject` is the required format, and which types are allowed.
+## Pull requests
 
-## Opening a PR
+1. Branch, commit, run `python -m pytest`.
+2. Update any doc your change affects. If requirements change, add a line to `docs/VDE-PRD-changelog.md`.
+3. Open the PR and ask the other member to review.
+4. Mention PRD IDs (`FR-B1`, `AC-03`, …) where they apply.
 
-The repo has no PRs so far and no PR template.
-
-1. Branch from `develop`. TODO: confirm the base branch, as the history does not show one.
-2. Update the docs your change affects, including the PRD changelog (`docs/VDE-PRD-changelog.md`) if requirements change.
-3. Push the branch and open the PR:
-
-   ```bash
-   git push -u origin <branch>
-   gh pr create --base develop
-   ```
-
-4. Ask the other team member to review. `docs/roadmap.md` section 2 says each member reviews the other's code and metric results.
-
-Reference requirement IDs such as `FR-B1` or `AC-03` from the PRD where they apply.
+No linter or formatter is set up yet.

@@ -1,0 +1,8 @@
+.git
+.venv
+.claude
+**/__pycache__
+data
+researching
+presentation
+images

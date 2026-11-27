@@ -1,6 +1,6 @@
 # Simulator (M10)
 
-Generates synthetic test-vehicle logs for the Vehicle Dynamics Estimation prototype.
+Makes fake test drives. We choose the car, the road and the faults; the simulator works out how the car moves and writes the logs a real test vehicle would produce, plus an answer key for scoring.
 
 ## Run
 
@@ -8,37 +8,49 @@ Generates synthetic test-vehicle logs for the Vehicle Dynamics Estimation protot
 python -m script.sim script/sim/configs/<scenario>.yaml
 ```
 
-Scenarios in `configs/`:
+| Option | Does |
+| --- | --- |
+| `--out <dir>` | Output root (default `data/sim`) |
+| `--slow-inputs` | Also write road-tilt and starting nominal files for tab (c) |
 
-| Config | Test |
-|---|---|
-| `straight.yaml` | Straight line |
-| `circle.yaml` | ISO 4138 constant radius |
-| `step_steer.yaml` | ISO 7401 step-steer |
-| `sine_sweep.yaml` | ISO 7401 sine sweep |
-| `slow_ramp.yaml` | EPS slow ramp (tab (d)) |
-| `lane_keep.yaml` | Closed loop: driver model + EPS + vehicle keep a lane (tab (e), AC-10) |
+## Scenarios
 
-Files are written to `data/sim/<scenario>/`, e.g. `data/sim/circle/`:
+| Config | Test | Used by |
+| --- | --- | --- |
+| `straight.yaml` | Straight line | (b) |
+| `circle.yaml` | ISO 4138 constant circle | (a) |
+| `step_steer.yaml` | ISO 7401 sudden steer | (a), (d) |
+| `sine_sweep.yaml` | ISO 7401 wavy steer, slow to fast | (a), (d) |
+| `slow_ramp.yaml` | Slow steering back and forth | (d) |
+| `lane_keep.yaml` | Driver + EPS keep a lane (closed loop) | (e) |
+| `online-demo/*` | Tyre-grip drop and control cases | (b), (c) |
 
-```
-<scenario>-ego.csv        what the ECU sees (estimators read only this)
-<scenario>-gt.csv         reference instrument signals
-<scenario>-sim-truth.csv  answers for scoring (simulator only), incl. T_sens, T_EPS, T_aligning, T_driver, hands_on
-vehicle-measured.csv      m, lf, lr, steering_ratio → tab (a) input
-vehicle-reference.csv     Cf0, Cr0, Iz, K_us → tab (a) scoring
-                          J_c, B_c, k_tb, T_fric, tau_d → tab (d) scoring
-                          J_sw, B_sw, T_fric_sw, k_tbar, trail_m → steering wheel part, for M9
-lane_keep-closed-loop.csv t, T_driver_model, T_EPS, lateral_offset (lane_keep only)
-vehicle-handwheel.csv    versioned SI steering calibration (closed loop only, M9 input)
-```
+## Output (`data/sim/<scenario>/`)
 
-Same config and seed always give identical files.
+| File | What | Who reads it |
+| --- | --- | --- |
+| `<scenario>-ego.csv` | Car sensors, with noise and offsets | Estimators (the only file they read) |
+| `<scenario>-gt.csv` | Reference instruments, clean | Scoring |
+| `<scenario>-sim-truth.csv` | The answer key | Scoring (simulator only) |
+| `vehicle-measured.csv` | `m`, `lf`, `lr`, `steering_ratio` | Tab (a) input |
+| `vehicle-reference.csv` | True values of what (a) and (d) estimate | Scoring |
+| `<scenario>-closed-loop.csv` | Driver torque, motor torque, lane offset | Tab (e), `lane_keep` only |
+| `vehicle-handwheel.csv` | Steering-wheel calibration | (e), `lane_keep` only |
+| `vehicle-nominal.csv`, `road-tilt-observations.csv` | Start values, road tilt | (c), with `--slow-inputs` |
+
+Same config + same seed → identical files.
 
 ## Make a new scenario
-You need 3 file:
-- `script/sim/configs/<scenario>.YAML`
-- `script/sim/configs/<scenario>-disturbance.csv`
-- `script/sim/configs/vehicle-true.csv`
 
-See `ARCHITECTURE.md` for the module layout and data flow.
+Add to `script/sim/configs/`:
+
+- `<scenario>.yaml` — how the car is driven
+- `<scenario>-disturbance.csv` — faults over time
+
+`vehicle-true.csv` (the car) is shared. Formats: [FILE-FORMATS.md](FILE-FORMATS.md).
+
+## Test
+
+```bash
+pytest tests/test_sim.py
+```
