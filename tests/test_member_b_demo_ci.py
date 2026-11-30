@@ -42,9 +42,11 @@ def test_generated_member_b_demo(tmp_path, scenario, expected_updates):
         metrics = {row["Parameter"]: row["Estimate"] for row in tab.rows}
         # This row is only produced by the slow upload path, including on a straight.
         assert "M5 mở, tổng thời gian" in metrics
-        updates = int(metrics["RLS updates"])
-        print(f"{scenario}: {updates} slow updates, M5 open {metrics['Gate open']}")
-        assert updates == expected_updates
+        assert "Gate open" not in metrics and "RLS updates" not in metrics
+        if expected_updates:
+            assert f"{expected_updates} lần cập nhật" in tab.notice, tab.notice
+        else:
+            assert tab.notice.startswith("Giữ tham số danh định"), tab.notice
         return
 
     estimate = np.asarray(result.tabs["e"].figures[0].data[0].y, dtype=float)
