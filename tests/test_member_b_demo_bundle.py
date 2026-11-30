@@ -9,7 +9,7 @@ def test_generated_bundle_opens_each_tab(tmp_path):
     prepare(tmp_path)
     client = member_b_demo_server(tmp_path).test_client()
     assert client.get("/").location == "/b/"
-    for tab, case in (("b", "step_steer"), ("c", "cf-drop-1676106"), ("e", "lane_keep")):
+    for tab, case in (("b", "step_steer"), ("c", "straight"), ("e", "lane_keep")):
         response = client.get(f"/{tab}/_dash-layout")
         assert response.status_code == 200
         layout = response.get_json()

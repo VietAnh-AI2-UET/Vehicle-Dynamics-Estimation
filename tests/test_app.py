@@ -238,7 +238,7 @@ def test_run_all_simulates_every_scenario(tmp_path):
     assert summary.failed == {}
     assert sorted(summary.done) == sorted(c.stem for c in configs)
     assert (tmp_path / "circle" / "circle-ego.csv").is_file()
-    assert (tmp_path / "cf-drop-1676106" / "road-tilt-observations.csv").is_file()
+    assert (tmp_path / "straight" / "road-tilt-observations.csv").is_file()
     assert simulator_run.summary_lines(summary)[0].startswith(f"Simulated {len(configs)}/{len(configs)} ")
 
 

@@ -37,7 +37,7 @@ IMU rate: 100 Hz (default) or 50 Hz.
 
 ## Demo walkthroughs
 
-**(b)/(c) slow update:** open (c), keep the default backend at 100 Hz. From `data/sim/cf-drop-1676106/` upload the ego CSV, `vehicle-measured.csv`, `vehicle-nominal.csv`, `road-tilt-observations.csv`. Run. Expect one tyre-grip update at 22.39 s. The `straight-1676505` case is the control: grip should stay at nominal.
+**(b)/(c) slow update:** open (c), keep the default backend at 100 Hz. From `data/sim/straight/` upload the ego CSV, `vehicle-measured.csv`, `vehicle-nominal.csv`, `road-tilt-observations.csv`. Run. Grip should stay at nominal (no update).
 
 **(e) driver:** from `data/sim/lane_keep/` upload `lane_keep-ego.csv`, `vehicle-measured.csv`, `vehicle-handwheel.csv`; nominal override `script/sim/configs/lane_keep-nominal.csv`; truth `lane_keep-sim-truth.csv`. Run online. For closed-loop plots, load `lane_keep-closed-loop.csv` under **Closed loop**.
 
@@ -72,4 +72,4 @@ Open http://127.0.0.1:8071/. The State tab uses the 3-degree banked turn, Slow u
 
 Use `python -m script.app --override-demo --port 8069` for the two scheduled driver interventions. [Override results](../../docs/m9-override-handover.md) and [hands-on validation](../../docs/m9-hands-on-simulation-study.md) describe the scope and remaining limitations.
 
-Reproduce the bank/dropout comparison with `python -m benchmarks.member_b_bank_dropout --out results/bank.csv` and the nominal/updated motion comparison with `python -m benchmarks.member_b_slow_output_impact --out results/motion.csv`. The latter covers front stiffness loss, rear stiffness loss and the straight control. M6 stays locked on the state-estimation path.
+Reproduce the bank/dropout comparison with `python -m benchmarks.member_b_bank_dropout --out results/bank.csv`. M6 stays locked on the state-estimation path.
