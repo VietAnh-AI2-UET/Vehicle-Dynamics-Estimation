@@ -145,7 +145,8 @@ def test_real_Dash_callback_new_default_mode_with_50Hz_replay():
     data=response.get_json()['response']
     assert data['b-error']['children'] in ('',None) and 'M6 LOCKED' in data['c-notice']['children']
     table=json.dumps(data['b-table']['children'],ensure_ascii=False)
-    assert 'Not estimated' not in table and all(s in table for s in ('φ_b','θ_g','b_ax','b_ay','a_y,corr','Lease until'))
+    assert 'Not estimated' not in table and all(s in table for s in ('φ_b','θ_g','b_ax','b_ay','a_y,corr','Target','Status'))
+    assert 'Lease until' not in table and 'Quality' not in table
 
 
 def test_new_mode_rejects_invalid_replay_rate():

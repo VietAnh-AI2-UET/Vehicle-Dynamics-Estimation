@@ -89,6 +89,7 @@ def state_table(run, refs, tiers):
             'Estimate': _number(p.value * scale) if p.available else 'Unavailable',
             'Std (1σ)': _number(np.sqrt(p.variance) * scale) if p.available else '—', 'Unit': unit,
             'Quality': p.quality, 'Coverage %': f"{m['coverage']:.1f}", 'RMSE': _number(m['rmse']),
+            **simulation_view.score(key, m['rmse'], unit, tiers.get(ref)),
             'Common RMSE': _number(m['common_rmse']), 'M3 common RMSE': _number(m['baseline_rmse']),
             'Common n': str(m['common_n']), 'Reference': tiers.get(ref, 'No reference'),
             'Target t': f"{packet['t']:.3f}", 'Source t': _number(p.source_t),

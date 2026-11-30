@@ -54,7 +54,7 @@ Press **Run Identification** button to start parameters estimation.
 
 ## Which files go where
 
-Upload from `data/sim/`:
+Upload from `data/sim/`. In tabs (a) and (d), **Load test files** fills every box with the files below.
 
 | Tab | Files |
 | --- | --- |

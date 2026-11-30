@@ -362,7 +362,7 @@ def _slow_rows(run: dict, refs: dict) -> list[dict]:
         target = truth[stamp] if stamp is not None and truth is not None and np.isfinite(truth[stamp]) else None
         rows.append(tables.row(label, _last(run[key]), target, 10))
     if run["update_count"] == 0:  # still the start values: nothing was adapted, so nothing to score
-        rows = [r | {"Parameter": r["Parameter"] + " (start value, no update)", "Status": ""} for r in rows]
+        rows = [r | {"Parameter": r["Parameter"] + " (start value, no update)"} for r in rows]
     detail = []
     if run.get("slow_uploaded"):
         detail = [
@@ -421,10 +421,8 @@ def _driver_figures(run: dict, ego: dict) -> list:
 
 
 def _driver_rows(run: dict, refs: dict) -> list[dict]:
-    return [
-        tables.metric_row("T_driver RMSE (Nm)", _rmse(run["T_driver"], refs.get("T_driver_ref")),
-                          "Report only", None, "Reference" if "T_driver_ref" in refs else None),
-    ]
+    from . import driver_view
+    return driver_view.rows(run, refs)
 
 
 def _driver_notice(run: dict) -> str:

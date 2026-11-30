@@ -135,9 +135,9 @@ def test_run_online_on_simulator_circle(circle):
     b = {r["Parameter"]: r for r in out.tabs["b"].rows}
     assert b["β RMSE (°)"]["Tier"] == "Reference" and b["β RMSE (°)"]["Status"] == "Pass"
     assert b["φ_b"]["Estimate"] == "Not estimated"  # Member B has no bank estimate yet
-    # Raw logs carry no FR-C4 a_y correction: the gate stays closed, nothing adapted, nothing scored.
+    # Raw logs carry no FR-C4 a_y correction: the gate stays closed, start values are still scored.
     c = out.tabs["c"]
-    assert "No RLS update" in c.notice and all(r["Status"] == "" for r in c.rows)
+    assert "No RLS update" in c.notice and all(r["Status"] in ("Pass", "Fail") for r in c.rows)
     # The simulator writes NaN torques: hands-on unknown, never off.
     assert "No T_driver" in out.tabs["e"].notice
 

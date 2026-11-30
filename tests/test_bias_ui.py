@@ -156,7 +156,7 @@ def test_real_HTTP_callback_and_GT_after_runtime_without_reference_feedback(monk
     data = response.get_json()['response']
     assert data['b-error']['children'] in ('', None)
     assert 'M6 LOCKED' in data['c-notice']['children'] and 'NOT applied to M3' in data['b-notice']['children']
-    assert 'Contract / sources' in json.dumps(data['b-table'])
+    assert 'Contract / sources' not in json.dumps(data['b-table'])  # tab (b) hides diagnostic columns
     a = online.run_online(**kwargs)
     b = online.run_online(**(kwargs | dict(gt=None, truth=None, reference=None)))
     assert a.error == b.error == ''
