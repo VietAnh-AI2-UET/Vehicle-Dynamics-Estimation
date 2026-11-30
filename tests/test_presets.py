@@ -43,3 +43,9 @@ def test_button_fills_every_box_over_http(tab):
         contents, name = result[box]["contents"], result[box]["filename"]
         assert contents.startswith("data:text/csv;base64,") and name.endswith(".csv")
         assert base64.b64decode(contents.split(",", 1)[1]).startswith(b"t") or name.startswith("vehicle-")
+
+
+def test_online_sidebar_has_no_load_button():
+    from script.app import layout
+    page = str(layout.build_layout())
+    assert "a-autoload" in page and "d-autoload" in page and "o-autoload" not in page
