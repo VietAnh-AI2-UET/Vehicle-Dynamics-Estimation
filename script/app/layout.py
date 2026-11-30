@@ -52,6 +52,8 @@ O_THRESHOLDS: tuple[tuple[str, str, float], ...] = (
     ("o-hysteresis", "Hysteresis (Nm)", 0.25),
 )
 ONLINE_TABS: tuple[str, ...] = ("b", "c", "e")
+# Tabs that always run the same simulator tests; they get a "Load test files" button.
+FIXED_TEST_TABS: tuple[str, ...] = ("a", "d")
 ONLINE_BACKENDS = {
     "integrated": "B tích hợp (mặc định)",
     "continuous": "B liên tục",
@@ -266,16 +268,17 @@ def table(rows: list[dict], columns: tuple[str, ...] | None = None) -> html.Tabl
 
 
 def _sidebar(tab: str, run_label: str, groups: list) -> html.Aside:
-    """Sidebar: scrolling upload groups, then "Load test files" and the Run button."""
+    """Sidebar: scrolling upload groups, then the Run button ("Load test files" too in (a), (d))."""
     return html.Aside(className="sidebar", children=[
         html.Div(className="sidebar-scroll", children=groups),
         html.Div(className="run-box", children=[
             html.Div(className="run-actions", children=[
-                html.Button("Load test files", id=f"{tab}-autoload", className="btn",
-                            title="Fill every box with this tab's fixed simulator files from data/sim"),
+                *([html.Button("Load test files", id=f"{tab}-autoload", className="btn",
+                               title="Fill every box with this tab's fixed simulator files from data/sim")]
+                  if tab in FIXED_TEST_TABS else []),
                 html.Button(run_label, id=f"{tab}-run", className="btn btn-run"),
             ]),
-            html.P(id=f"{tab}-autoload-status", className="run-status"),
+            *([html.P(id=f"{tab}-autoload-status", className="run-status")] if tab in FIXED_TEST_TABS else []),
         ]),
     ])
 

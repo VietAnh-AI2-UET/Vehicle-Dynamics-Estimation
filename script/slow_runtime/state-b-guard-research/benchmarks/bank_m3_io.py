@@ -21,11 +21,16 @@ def table(path):
         return list(csv.DictReader(f))
 
 
+# Optional ego column from LKA scenarios (driver_override). It is the LKA command, not a reference,
+# and this reader never reads it; tab (e) needs it for override detection (M9).
+LKA_OVERLAY = 'Applied LKA overlay torque (Nm)'
+
+
 def samples(path,identity,coordinate):
     expected = ['t']+[s.csv_name for s in SIGNALS if s.source == 'ego']
     with Path(path).open(newline='',encoding='utf-8-sig') as f:
         reader = csv.DictReader(f)
-        if reader.fieldnames != expected:
+        if reader.fieldnames not in (expected, expected+[LKA_OVERLAY]):
             raise ValueError('unexpected ego schema; no reference inputs accepted')
         channels = [('Vehicle speed','v',1/3.6,2),('Standstill','standstill',1.,2),
             ('Yaw rate, raw','r',radians(1),1),('Lateral acceleration, raw','ay',1.,1),
