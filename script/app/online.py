@@ -87,7 +87,6 @@ def run_online(ego: Upload, gt: Upload, truth: Upload, reference: Upload, measur
     from .callbacks import TabOutput  # callbacks imports this module
 
     slow = None
-    motion_rows = []
     slow_error = ""
     try:
         with tempfile.TemporaryDirectory() as tmp:
@@ -126,10 +125,6 @@ def run_online(ego: Upload, gt: Upload, truth: Upload, reference: Upload, measur
                 gt_path = uploads.to_path(gt, folder/'score-gt')
                 refs,tiers,reference_notes=exact_references(gt_path,
                     uploads.to_path(truth,folder/'score-truth'),run['t'])
-                if slow is not None and gt_path is not None:
-                    from .slow_upload import paired_motion_rows
-                    gt_only = exact_references(gt_path, None, run["t"])[0] if truth else refs
-                    motion_rows = paired_motion_rows(folder, run["t"], gt_only)
                 camera=False
             else:
                 run = _run_pipeline(ego_path,measured_path,nominal_path,source,thresholds)
@@ -173,7 +168,7 @@ def run_online(ego: Upload, gt: Upload, truth: Upload, reference: Upload, measur
     return OnlineOutput(tabs={
         "b": state,
         "c": TabOutput(figures=_slow_figures(slow_data, slow_refs),
-                       rows=_slow_rows(slow_data, slow_refs) + motion_rows,
+                       rows=_slow_rows(slow_data, slow_refs),
                        notice=slow_notice, error=slow_error),
         "e": driver,
     })
@@ -361,24 +356,9 @@ def _slow_rows(run: dict, refs: dict) -> list[dict]:
         truth = refs.get(ref_key)
         target = truth[stamp] if stamp is not None and truth is not None and np.isfinite(truth[stamp]) else None
         rows.append(tables.row(label, _last(run[key]), target, 10))
-    if run["update_count"] == 0:  # still the start values: nothing was adapted, so nothing to score
+    if run["update_count"] == 0:  # still the start values: label them so a Pass is not read as learning
         rows = [r | {"Parameter": r["Parameter"] + " (start value, no update)"} for r in rows]
-    detail = []
-    if run.get("slow_uploaded"):
-        detail = [
-            tables.info_row("σ(Cf/m) · σ(Cr/m) [N/(rad·kg)]",
-                            f"{run['sigma_cf'][-1]:.3g} · {run['sigma_cr'][-1]:.3g}"),
-            tables.info_row("M5 mở, tổng thời gian", f"{np.count_nonzero(run['gate']) * .01:.2f} giây"),
-        ]
-        if run["first_applied_t"] is not None:
-            detail.append(tables.info_row("Áp dụng bộ tham số đầu tiên", f"{run['first_applied_t']:.2f} giây"))
-        if run.get("output_fit_updates"):
-            detail.append(tables.info_row("Cập nhật có tinh chỉnh theo tốc độ quay và lực riêng ngang",
-                                          str(run["output_fit_updates"])))
-        if run["slow_gate_reasons"]:
-            detail.append(tables.info_row("Lý do M5 đóng nhiều nhất", "; ".join(
-                f"{reason} ({count} khung)" for reason, count in run["slow_gate_reasons"].most_common(2))))
-    return rows + detail
+    return rows
 
 
 def _slow_notice(run: dict, source: str) -> str:

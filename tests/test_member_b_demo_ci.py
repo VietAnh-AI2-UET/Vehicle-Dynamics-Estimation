@@ -39,10 +39,8 @@ def test_generated_member_b_demo(tmp_path, scenario, expected_updates):
     if slow:
         tab = result.tabs["c"]
         assert not tab.error, tab.error
-        metrics = {row["Parameter"]: row["Estimate"] for row in tab.rows}
-        # This row is only produced by the slow upload path, including on a straight.
-        assert "M5 mở, tổng thời gian" in metrics
-        assert "Gate open" not in metrics and "RLS updates" not in metrics
+        # Only the three parameter rows: Cf/m, Cr/m, K_us.
+        assert [row["Parameter"].split(" ")[0] for row in tab.rows] == ["Cf/m", "Cr/m", "K_us"]
         if expected_updates:
             assert f"{expected_updates} lần cập nhật" in tab.notice, tab.notice
         else:
