@@ -15,7 +15,7 @@ from script.estimators.EPS.run import identify as identify_eps
 from script.estimators.nominal import inputs as nominal_inputs
 from script.estimators.nominal.run import identify as identify_nominal
 
-from . import figures, layout, online, simulator_run, tables, uploads
+from . import figures, layout, online, presets, simulator_run, tables, uploads
 from .uploads import Upload
 
 
@@ -178,6 +178,9 @@ def register(app: Dash, *, state_replay_url: str | None = None, run_demo=False) 
                                 style={"width": "100%", "height": "1100px", "border": "0"})
             return frame, "Đóng bản phát lại", "true"
 
+    for tab, keys in (("a", a_keys), ("d", d_keys)):
+        _register_autoload(app, tab, keys)
+
     @app.callback(Output("sim-status", "children"), Input("sim-run", "n_clicks"), prevent_initial_call=True)
     def on_run_simulator(_):
         summary = simulator_run.run_all()
@@ -260,7 +263,8 @@ def register(app: Dash, *, state_replay_url: str | None = None, run_demo=False) 
                                     backend=backend, imu_rate_hz=imu_rate, tilt=up["o-tilt-file"],
                                     handwheel=handwheel)
         return tuple(v for t, n_plots in ONLINE_PLOTS.items()
-                     for v in _show(out.tabs.get(t) or TabOutput(error=out.error), n_plots))
+                     for v in _show(out.tabs.get(t) or TabOutput(error=out.error), n_plots,
+                                    STATE_COLUMNS if t == "b" else None))
 
 
 def start_line(from_a: dict | None, override: str | None) -> str:
@@ -287,6 +291,22 @@ def _outputs(tab: str, n_plots: int) -> list[Output]:
                     Output(f"{tab}-error", "children")]
 
 
+def _register_autoload(app: Dash, tab: str, keys: list[str]) -> None:
+    """ "Load test files" of tab (a) or (d): fills each upload box with its fixed simulator file."""
+    ids = [{"type": "upload", "index": k} for k in keys]
+
+    @app.callback(*[Output(i, "contents") for i in ids], *[Output(i, "filename") for i in ids],
+                  Output(f"{tab}-autoload-status", "children"),
+                  Input(f"{tab}-autoload", "n_clicks"), prevent_initial_call=True)
+    def autoload(_):
+        found, missing = presets.load(tab)
+        values = [found.get(k) for k in keys]
+        status = f"Loaded {len(found)} files from data/sim."
+        if missing:
+            status += " Missing: " + ", ".join(p.name for p in missing) + '. Press "Run simulator" first.'
+        return (*[v[0] if v else None for v in values], *[v[1] if v else None for v in values], status)
+
+
 def _states(keys: list[str]) -> list[State]:
     """Contents of every upload, then every file name, in ``keys`` order."""
     ids = [{"type": "upload", "index": k} for k in keys]
@@ -299,7 +319,11 @@ def _collect(keys: list[str], values: tuple) -> dict[str, Upload]:
     return {k: (c, n) if c else None for k, c, n in zip(keys, contents, names)}
 
 
-def _show(out: TabOutput, n_plots: int) -> tuple:
+# Tab (b) shows only these columns; the rows keep the rest for tests and diagnostics.
+STATE_COLUMNS = ("Parameter", "Estimate", "Method", "Coverage %", "RMSE", "Unit", "Target", "Status")
+
+
+def _show(out: TabOutput, n_plots: int, columns: tuple[str, ...] | None = None) -> tuple:
     """``TabOutput`` → callback return values. A blocked run clears the plots."""
     plots = out.figures or [figures.empty("Run blocked, see the error above") for _ in range(n_plots)]
-    return (*plots, layout.table(out.rows), out.notice, out.error)
+    return (*plots, layout.table(out.rows, columns), out.notice, out.error)

@@ -136,4 +136,4 @@ def test_portable_integrated_Dash_callback_over_HTTP(portable):
     result = response.get_json()['response']
     assert result['b-error']['children'] in ('', None)
     assert 'same joint posterior' in result['b-notice']['children'] and 'M6 LOCKED' in result['c-notice']['children']
-    assert 'Sources / consumption' in json.dumps(result['b-table'])
+    assert 'Sources / consumption' not in json.dumps(result['b-table'])  # tab (b) hides diagnostic columns

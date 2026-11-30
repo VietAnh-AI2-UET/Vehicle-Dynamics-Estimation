@@ -6,7 +6,6 @@ import numpy as np
 import plotly.graph_objects as go
 
 from . import figures, tables
-from .override_scoring import event_metrics
 
 
 def _unavailable(point):
@@ -82,70 +81,21 @@ def plots(run, refs):
     return [torque, recorded, hands, intervention]
 
 
-def _transition_delays(t, estimates, reference):
-    """Score a transition only inside its contiguous, labelled episode."""
-    boundaries = np.r_[0, np.flatnonzero(reference[1:] != reference[:-1]) + 1, len(reference)]
-    delays = {0: [], 1: []}
-    for start, end in zip(boundaries[1:-1], boundaries[2:]):
-        state = reference[start]
-        if state not in delays or reference[start - 1] not in delays:
-            continue
-        matches = np.flatnonzero(estimates[start:end] == state)
-        delays[state].append(t[start + matches[0]] - t[start] if matches.size else None)
-    return delays
-
-
-def _delay_text(delays):
-    if not delays:
-        return "Not evaluable"
-    measured = [delay for delay in delays if delay is not None]
-    if not measured:
-        return f"0/{len(delays)} detected"
-    return f"{1000 * max(measured):.0f} ms max ({len(measured)}/{len(delays)} detected)"
-
-
-def _false_state_rate(estimates, reference, state, label):
-    eligible = reference == state
-    if not (eligible & np.isfinite(estimates)).any():
-        return "Not evaluable"
-    count = int(eligible.sum())
-    errors = int(np.count_nonzero(eligible & (estimates == 1 - state)))
-    return f"{100 * errors / count:.2f}% ({errors}/{count} reference {label} samples)"
+# Team target for T_driver RMSE (Nm). The PRD only says "report only".
+T_DRIVER_RMSE_TARGET = 0.5
 
 
 def rows(run, refs):
+    """Tab (e) table: one T_driver row. Only scored when the log carries a reference."""
     torque = run["T_driver"]
     reference = refs.get("T_driver_ref", np.full_like(torque, np.nan))
     valid = np.isfinite(torque)
     paired = valid & np.isfinite(reference)
     rmse = float(np.sqrt(np.mean((torque[paired] - reference[paired]) ** 2))) if paired.any() else None
-    hands = run["hands_on"]
-    hands_ref = refs.get("hands_on_ref", np.full_like(hands, np.nan))
-    delays = _transition_delays(run["t"], hands, hands_ref)
-    count = len(torque)
-    override = run["override"]
-    override_ref = refs.get("override_ref", np.full_like(override, np.nan))
-    events = event_metrics(run, override_ref)
-    def event_times(key):
-        values = [round(1000 * event[key]) for event in events if event[key] is not None]
-        return ", ".join(f"{value} ms" for value in values) if values else "Not evaluable"
-    return [
-        tables.metric_row("T_driver RMSE (Nm)", rmse, f"{paired.sum()} paired samples", None,
-                          "Reference" if paired.any() else None),
-        tables.info_row("Torque coverage", f"{100 * valid.mean():.2f}% ({valid.sum()}/{count})"),
-        tables.info_row("Hands-on coverage", f"{100 * np.isfinite(hands).mean():.2f}% "
-                        f"({np.isfinite(hands).sum()}/{count})"),
-        tables.info_row("False hands-on rate", _false_state_rate(hands, hands_ref, 0, "hands-off")),
-        tables.info_row("False hands-off rate", _false_state_rate(hands, hands_ref, 1, "hands-on")),
-        tables.info_row("Hands-on detection delay", _delay_text(delays[1])),
-        tables.info_row("Hands-off detection delay", _delay_text(delays[0])),
-        tables.info_row("Override coverage", f"{np.isfinite(override).sum()}/{count}"),
-        tables.info_row("False override rate", _false_state_rate(override, override_ref, 0, "no-intervention")),
-        tables.info_row("Missed override samples", _false_state_rate(override, override_ref, 1, "intervention")),
-        tables.info_row("Override detection delay", _delay_text([event["onset"] for event in events])),
-        tables.info_row("Override delay from opposing torque", event_times("since_effort")),
-        tables.info_row("Override ON after scheduled end", event_times("tail")),
-    ]
+    status = "" if rmse is None else ("Pass" if rmse <= T_DRIVER_RMSE_TARGET else "Fail")
+    return [{"Parameter": "T_driver", "Coverage %": f"{100 * valid.mean():.1f}" if valid.size else "0.0",
+             "RMSE": f"{rmse:.4g}" if rmse is not None else "—", "Unit": "Nm",
+             "Target": f"≤ {T_DRIVER_RMSE_TARGET:g}", "Status": status}]
 
 
 def notice(run):

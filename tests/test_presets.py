@@ -1,0 +1,51 @@
+""""Load test files" fills tabs (a) and (d) with their fixed simulator files."""
+import base64
+import json
+
+import pytest
+
+from script.app import presets
+from script.app.__main__ import create_app
+
+
+def test_files_name_every_upload_box_of_the_tab():
+    a = presets.files("a")
+    assert a["a-circle-ego"].name == "circle-ego.csv" and a["a-sweep-gt"].name == "sine_sweep-gt.csv"
+    assert a["a-measured-file"].name == "vehicle-measured.csv" and len(a) == 8
+    d = presets.files("d")
+    assert d["d-ramp-ego"].name == "slow_ramp-ego.csv" and "d-measured-file" not in d and len(d) == 7
+
+
+def test_load_reports_missing_files(tmp_path):
+    found, missing = presets.load("d", tmp_path)
+    assert found == {} and len(missing) == 7
+
+
+@pytest.mark.parametrize("tab", ("a", "d"))
+def test_button_fills_every_box_over_http(tab):
+    found, missing = presets.load(tab)
+    if missing:
+        pytest.skip("data/sim not generated")
+    app = create_app()
+    client = app.server.test_client()
+    key = next(k for k in app.callback_map if f"{tab}-autoload-status.children" in k)
+    outputs = [o.rsplit(".", 1) for o in key.strip(".").split("...")]
+    response = client.post("/_dash-update-component", json=dict(output=key,
+        outputs=[dict(id=json.loads(i) if i.startswith("{") else i, property=prop) for i, prop in outputs],
+        inputs=[dict(id=f"{tab}-autoload", property="n_clicks", value=1)],
+        changedPropIds=[f"{tab}-autoload.n_clicks"]))
+    assert response.status_code == 200
+    result = response.get_json()["response"]
+    assert f"Loaded {len(found)} files" in result[f"{tab}-autoload-status"]["children"]
+    boxes = [k for k in result if k.startswith("{")]
+    assert len(boxes) == len(found)
+    for box in boxes:
+        contents, name = result[box]["contents"], result[box]["filename"]
+        assert contents.startswith("data:text/csv;base64,") and name.endswith(".csv")
+        assert base64.b64decode(contents.split(",", 1)[1]).startswith(b"t") or name.startswith("vehicle-")
+
+
+def test_online_sidebar_has_no_load_button():
+    from script.app import layout
+    page = str(layout.build_layout())
+    assert "a-autoload" in page and "d-autoload" in page and "o-autoload" not in page

@@ -134,9 +134,9 @@ def test_driver_dash_upload_scores_paired_samples_and_shows_dropouts(lane_keep, 
     assert "Unavailable · non_finite (T_sens)" in unknown["text"]
     assert "warming_up (omega_sw) · 3 samples" in result["e-notice"]["children"]
     table = json.dumps(result["e-table"]["children"])
-    assert "T_driver RMSE (Nm)" in table and "3947 paired samples" in table
-    assert "3948/4001" in table and "3/900 reference hands-off samples" in table
-    assert "False hands-off rate" in table and "30 ms max (1/1 detected)" in table
+    assert all(c in table for c in ("T_driver", "Coverage %", "RMSE", "Nm", "0.5", "Pass"))
+    assert "Tier" not in table and "Error %" not in table
+    assert "Torque coverage" not in table and "False hands-off rate" not in table
     assert "M9 · M10 100 Hz" in result["e-notice"]["children"]
     assert "Unknown" in result["e-plot-3"]["figure"]["layout"]["annotations"][0]["text"]
 

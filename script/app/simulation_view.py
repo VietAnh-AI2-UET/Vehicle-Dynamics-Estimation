@@ -19,6 +19,19 @@ WHY={'calibrated':'Level-start calibration; finite bias lease','sensor_filtered'
     'degraded_uncertainty':'Conditional variance above strict limit','prediction_only':'Bounded low-speed prediction'}
 
 
+# Targets for the 7 tab (b) outputs, on RMSE in display units (PRD §5). None = not set.
+TARGETS={'β':0.3,'v_y':0.05,'φ_b':1.0,'θ_g':0.2,'b_r':0.1,'b_ax':0.05,'b_ay':0.15}
+
+
+def score(label,rmse,unit,tier):
+    """Target and Status cells. Only Reference-tier rows with a set target get Pass / Fail (FR-U3)."""
+    target=TARGETS.get(label)
+    status=''
+    if target is not None and rmse is not None and tier=='Reference':
+        status='Pass' if rmse<=target else 'Fail'
+    return {'Target':f'≤ {target:g} {unit}' if target is not None else 'Not set','Status':status}
+
+
 def _reason(q,raw):
     if q in WHY:return WHY[q]
     if 'calibration' in raw or 'ay_calibration' in raw:return 'Awaiting valid level-start calibration'
@@ -88,7 +101,8 @@ def state_table(run,refs,tiers):
             if common.any():err=float(np.sqrt(np.mean((run[key][common]-refs[ref][common])**2))*scale)
         out.append({'Parameter':label,'Estimate':f'{display:.5g}' if display is not None else 'Unavailable','Unit':unit,
             'Quality':QUALITY[q['quality']],'Coverage %':f'{100*valid.mean():.1f}',
-            'RMSE':f'{err:.5g}' if err is not None else '—','Reference':tiers.get(ref,'No reference'),
+            'RMSE':f'{err:.5g}' if err is not None else '—',**score(label,err,unit,tiers.get(ref)),
+            'Reference':tiers.get(ref,'No reference'),
             'Target t':f"{packet['t']:.3f}",'Source t':f"{q['source_t']:.3f}" if q['source_t'] is not None else '—',
             'Information t':f"{q['information_t']:.3f}" if q['information_t'] is not None else '—',
             'Lease until':f"{q['valid_until_t']:.3f}" if q['valid_until_t'] is not None else '—',

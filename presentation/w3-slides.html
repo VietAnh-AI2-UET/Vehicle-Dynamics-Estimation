@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="vi"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vehicle Dynamics Estimation — W3</title>
+
+<!-- Fonts: Archivo (display) + Be Vietnam Pro (body, full Vietnamese support) + STIX Two Text (equations) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800;900&amp;family=Be+Vietnam+Pro:wght@300;400;600&amp;family=STIX+Two+Text:ital@0;1&amp;display=swap" rel="stylesheet">
+
+<style>
+/* ===========================================
+   THEME — Swiss Modern, minimal
+   Change these to restyle the whole deck
+   =========================================== */
+:root {
+    --ink: #111111;
+    --paper: #ffffff;
+    --muted: #8a8a8a;
+    --line: #e4e4e4;
+    --accent: #ff3300;
+
+    --font-display: 'Archivo', sans-serif;
+    --font-body: 'Be Vietnam Pro', sans-serif;
+    --font-math: 'STIX Two Text', serif;
+
+    --pad: 140px;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+    --stage-bg: #f2f2f2;
+    --slide-bg: var(--paper);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* ===========================================
+   FIXED 16:9 STAGE: MANDATORY BASE STYLES
+   =========================================== */
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-viewport { position: fixed; inset: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; background: var(--slide-bg, #fff); }
+.slide { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden; display: block; visibility: hidden; opacity: 0; pointer-events: none; background: var(--slide-bg, #fff); }
+.slide.active, .slide.visible { visibility: visible; opacity: 1; pointer-events: auto; z-index: 1; }
+img, video, canvas, svg { max-width: 100%; max-height: 100%; }
+.deck-controls { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 1000; }
+@media print {
+    html, body { width: 1920px; height: auto; overflow: visible; background: #fff; }
+    .deck-viewport { position: static; overflow: visible; background: #fff; }
+    .deck-stage { position: static; width: auto; height: auto; transform: none !important; background: none; }
+    .slide { position: relative; display: block !important; visibility: visible !important; opacity: 1 !important; pointer-events: auto !important; width: 1920px; height: 1080px; break-after: page; page-break-after: always; }
+    .slide:last-child { break-after: auto; page-break-after: auto; }
+    .deck-controls { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.2s !important; }
+}
+
+/* ===========================================
+   SLIDE CHROME — thin grid line, section tag, page number
+   =========================================== */
+.slide { font-family: var(--font-body); color: var(--ink); }
+.slide::before {               /* left vertical rule: the Swiss grid */
+    content: ''; position: absolute; left: 96px; top: 0; bottom: 0;
+    width: 1px; background: var(--line);
+}
+.tag {
+    position: absolute; top: 72px; left: var(--pad);
+    font: 600 22px/1 var(--font-body); letter-spacing: 0.18em;
+    text-transform: uppercase; color: var(--muted);
+}
+.tag b { color: var(--accent); font-weight: 600; }
+.pno {
+    position: absolute; bottom: 64px; right: 96px;
+    font: 500 22px/1 var(--font-display); color: var(--muted);
+}
+.body { position: absolute; left: var(--pad); right: var(--pad); top: 160px; bottom: 140px; display: flex; flex-direction: column; justify-content: center; }
+
+/* ===========================================
+   TYPOGRAPHY
+   =========================================== */
+h1 { font: 900 150px/0.95 var(--font-display); letter-spacing: -0.03em; }
+h2 { font: 800 88px/1.02 var(--font-display); letter-spacing: -0.02em; margin-bottom: 64px; }
+h3 { font: 800 40px/1.15 var(--font-display); margin-bottom: 16px; }
+p, li { font-size: 34px; line-height: 1.45; font-weight: 300; }
+.lead { font-size: 40px; color: #333; max-width: 1300px; }
+.dim { color: var(--muted); }
+.red { color: var(--accent); }
+em, .m { font-family: var(--font-math); font-style: italic; font-weight: 400; }
+
+/* ===========================================
+   ANIMATION — staggered rise on the active slide
+   =========================================== */
+.reveal { opacity: 0; transform: translateY(28px); transition: opacity .7s var(--ease), transform .7s var(--ease); }
+.slide.visible .reveal { opacity: 1; transform: none; }
+.slide.visible .reveal:nth-child(2) { transition-delay: .08s; }
+.slide.visible .reveal:nth-child(3) { transition-delay: .16s; }
+.slide.visible .reveal:nth-child(4) { transition-delay: .24s; }
+.slide.visible .reveal:nth-child(5) { transition-delay: .32s; }
+.slide.visible .reveal:nth-child(6) { transition-delay: .40s; }
+
+/* ===========================================
+   COMPONENTS
+   =========================================== */
+/* Red square marker — the deck's one graphic device */
+.sq { display: inline-block; width: 28px; height: 28px; background: var(--accent); }
+
+/* Title slide */
+.title-wrap { position: absolute; left: var(--pad); bottom: 180px; }
+.title-wrap .sq { margin-bottom: 56px; width: 56px; height: 56px; }
+.title-wrap p { margin-top: 48px; font-size: 36px; color: var(--muted); }
+
+/* Section divider: giant number */
+.section .num {
+    position: absolute; right: 60px; bottom: -90px;
+    font: 900 600px/1 var(--font-display); color: var(--accent); letter-spacing: -0.05em;
+}
+.section .title-wrap { bottom: 220px; }
+.section h1 { font-size: 140px; }
+
+/* Agenda */
+.agenda { list-style: none; }
+.agenda li { display: flex; align-items: baseline; gap: 56px; padding: 40px 0; border-bottom: 1px solid var(--line); }
+.agenda li span { font: 800 40px var(--font-display); color: var(--accent); width: 80px; }
+.agenda li strong { font: 800 72px var(--font-display); }
+
+/* Numbered columns (steps) */
+.cols { display: grid; gap: 56px; }
+.cols.c2 { grid-template-columns: 1fr 1fr; gap: 96px; }
+.cols.c4 { grid-template-columns: repeat(4, 1fr); }
+.cols.c3 { grid-template-columns: repeat(3, 1fr); gap: 72px; }
+.col { border-top: 6px solid var(--ink); padding-top: 32px; }
+.col .n { font: 800 26px var(--font-display); color: var(--accent); display: block; margin-bottom: 20px; }
+.col p { font-size: 30px; color: #444; }
+.col.hi { border-top-color: var(--accent); }
+
+/* Equation block */
+.eq {
+    font-family: var(--font-math); font-size: 54px; line-height: 1.4;
+    padding: 44px 0 44px 56px; border-left: 6px solid var(--accent);
+    margin: 0 0 28px;
+}
+.eq sub { font-size: 0.6em; }
+.eq .lbl { display: block; font: 600 20px var(--font-body); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; font-style: normal; }
+
+/* Step focus: dim the other steps, highlight one, formula pinned to the bottom */
+.cols.focus .col { opacity: .28; transition: opacity .5s var(--ease); }
+.cols.focus .col.on { opacity: 1; border-top-color: var(--accent); }
+/* Step slides (5–7): top-align so the pinned formula has room */
+.slide:has(.c4) .body { justify-content: flex-start; padding-top: 30px; }
+.slide:has(.c4) h2 { margin-bottom: 48px; }
+.step-eq { position: absolute; left: var(--pad); right: var(--pad); bottom: 150px; margin: 0; }
+/* Formula left, symbol legend right */
+.step-eq { display: flex; align-items: center; gap: 72px; font-size: 50px; bottom: 80px; padding-top: 20px; padding-bottom: 20px; }
+.legend { border-left: 1px solid var(--line); padding-left: 40px; font-family: var(--font-body); font-style: normal; }
+.legend.two { display: grid; grid-template-columns: auto auto; column-gap: 48px; }
+.legend div { display: flex; gap: 16px; align-items: baseline; font-size: 24px; line-height: 1.7; }
+.legend dt { font: italic 30px var(--font-math); min-width: 90px; }
+.legend dt sub { font-size: .6em; }
+.legend dd { color: #555; font-weight: 300; }
+
+/* Big criterion value (steady-state slide) */
+.col .crit { font: 400 60px/1.2 var(--font-math); font-style: italic; margin-top: 8px; }
+/* Plain bullet list */
+.bullets { padding-left: 40px; }
+.bullets li { font-size: 34px; margin-bottom: 20px; }
+.bullets.wide { max-width: 1500px; }
+.bullets.wide > li { margin-bottom: 28px; }
+.bullets ul { padding-left: 44px; margin-top: 12px; list-style: "– "; }
+.bullets ul li { font-family: var(--font-math); font-style: italic; font-size: 38px; margin-bottom: 6px; }
+.bullets ul.eqline { list-style: none; padding-left: 0; margin: 16px 0 8px; }
+.bullets ul.eqline li { font-size: 50px; }
+.bullets ul.defs li { font-family: var(--font-body); font-style: normal; font-size: 28px; color: #555; }
+.bullets ul.defs i { font: italic 34px var(--font-math); color: var(--ink); margin-right: 12px; }
+.ddot { position: relative; }
+.ddot::after { content: "\02D9"; position: absolute; left: 0.18em; top: -0.42em; font-style: normal; }
+.dddot { position: relative; }
+.dddot::after { content: "\00A8"; position: absolute; left: 0.12em; top: -0.42em; font-style: normal; }
+/* EPS slides: compact 7-row table, big param names in columns */
+table.tight td { padding: 16px 0; font-size: 30px; }
+table.tight td:first-child { font-size: 40px; width: 220px; }
+.col .pm { font: italic 400 52px/1.2 var(--font-math); margin-bottom: 20px; }
+.col .pm sub { font-size: .6em; }
+
+/* Horizontal pipeline (Log Loader) */
+.pipe { display: flex; align-items: stretch; }
+.pipe .st { flex: 1; padding: 40px 28px 0 0; border-top: 6px solid var(--ink); position: relative; }
+.pipe .st::after { content: ''; position: absolute; top: -17px; right: 28px; width: 28px; height: 28px; background: var(--paper); border: 6px solid var(--ink); border-radius: 50%; }
+.pipe .st:last-child::after { background: var(--accent); border-color: var(--accent); }
+.pipe .st .n { font: 800 26px var(--font-display); color: var(--accent); }
+.pipe .st p { font-size: 32px; margin-top: 16px; font-weight: 400; }
+.pipe .st small { display: block; font-size: 24px; color: var(--muted); margin-top: 10px; }
+
+/* Simple table */
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font: 600 22px var(--font-body); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); padding: 0 0 20px; border-bottom: 2px solid var(--ink); }
+td { font-size: 34px; padding: 30px 0; border-bottom: 1px solid var(--line); font-weight: 300; }
+td:first-child { font: 400 44px var(--font-math); font-style: italic; width: 300px; }
+
+/* Loop diagram (circular argument) */
+.loop { display: flex; align-items: center; gap: 0; margin-top: 24px; }
+.loop .box { border: 3px solid var(--ink); padding: 32px 36px; font-size: 30px; min-width: 300px; text-align: center; }
+.loop .box.hi { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.loop .arr { font: 400 44px var(--font-display); padding: 0 28px; color: var(--muted); }
+
+/* Big tag chips */
+.chips { display: flex; gap: 20px; flex-wrap: wrap; }
+.chip { font-size: 28px; padding: 14px 28px; border: 2px solid var(--ink); }
+.chip.hi { background: var(--ink); color: var(--paper); }
+
+/* ===========================================
+   PROGRESS BAR + EDIT MODE (outside the stage)
+   =========================================== */
+.progress { position: fixed; left: 0; top: 0; height: 4px; background: var(--accent); transition: width .4s var(--ease); z-index: 1000; }
+.edit-hotzone { position: fixed; top: 0; left: 0; width: 80px; height: 80px; z-index: 10000; cursor: pointer; }
+.edit-toggle { position: fixed; top: 16px; left: 16px; z-index: 10001; width: 44px; height: 44px; border: 0; background: var(--ink); color: #fff; font-size: 20px; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+.edit-toggle.show, .edit-toggle.active { opacity: 1; pointer-events: auto; }
+.edit-toggle.active { background: var(--accent); }
+[contenteditable="true"] { outline: 2px dashed rgba(255, 51, 0, .35); outline-offset: 4px; }
+</style>
+<style>
+/* Result tables: status column, failing row in accent */
+table.res td { padding: 16px 0; font-size: 32px; }
+table.res td:first-child { font-size: 40px; width: 520px; }
+table.res td.num { font: 500 36px var(--font-display); }
+table.res .pass { font: 600 24px var(--font-body); letter-spacing: .14em; text-transform: uppercase; }
+table.res .pass::before { content: ''; display: inline-block; width: 14px; height: 14px; background: var(--ink); margin-right: 14px; vertical-align: 2px; }
+table.res tr.fail td { color: var(--accent); }
+table.res tr.fail .pass::before { background: var(--accent); }
+table.res td small { font: 300 26px var(--font-body); font-style: normal; color: var(--muted); }
+
+/* Two side-by-side RMSE tables (state estimator, 11 rows) */
+.twin { display: grid; grid-template-columns: 1fr 1fr; gap: 120px; }
+table.rmse td { padding: 18px 0; font-size: 30px; }
+table.rmse td:first-child { font-size: 38px; width: 300px; }
+table.rmse td.num { font: 500 34px var(--font-display); text-align: right; }
+table.rmse th:last-child { text-align: right; }
+
+/* Scoreboard: one big count per module */
+.score { display: grid; grid-template-columns: repeat(4, 1fr); gap: 56px; }
+.score .col .big { font: 900 150px/1 var(--font-display); letter-spacing: -0.04em; margin: 8px 0 20px; }
+.score .col .big small { font-size: .38em; color: var(--muted); letter-spacing: 0; }
+.score .col.hi .big { color: var(--accent); }
+
+/* Big single number (driver RMSE) */
+.stat { font: 900 300px/0.9 var(--font-display); letter-spacing: -0.05em; }
+.stat small { font: 800 72px var(--font-display); color: var(--muted); letter-spacing: 0; margin-left: 24px; }
+
+/* Flow: question → daemon → answer */
+.flow { display: flex; align-items: stretch; gap: 0; }
+.flow .box { border: 3px solid var(--ink); padding: 36px 36px; flex: 1; }
+.flow .box.hi { border-color: var(--accent); }
+.flow .box .n { font: 800 24px var(--font-display); color: var(--accent); letter-spacing: .1em; display: block; margin-bottom: 14px; }
+.flow .box p { font-size: 32px; }
+.flow .box h3 { margin-bottom: 8px; }
+.flow .arr { align-self: center; font: 400 52px var(--font-display); padding: 0 24px; color: var(--muted); }
+.flow ~ .cols .chips { align-items: flex-start; align-content: flex-start; }
+code, .code { font: 500 0.88em 'Archivo', sans-serif; background: #f2f2f2; padding: 2px 12px; }
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<div class="edit-hotzone"></div>
+<button class="edit-toggle" id="editToggle" title="Edit mode (E)" aria-label="Toggle edit mode">✎</button>
+
+<div class="deck-viewport">
+<main class="deck-stage" id="deckStage">
+
+
+<!-- ========== 1. TITLE ========== -->
+<section class="slide">
+    <div class="title-wrap">
+        <div class="sq reveal"></div>
+        <h1 class="reveal">Vehicle Dynamics<br>Estimation</h1>
+        <p class="reveal">Báo cáo tiến độ · Tuần 3</p>
+    </div>
+</section>
+
+<!-- ========== 2. AGENDA ========== -->
+<section class="slide">
+    <div class="tag">Nội dung</div>
+    <div class="body">
+        <ul class="agenda">
+            <li class="reveal"><span>01</span><strong>Việc đã làm</strong></li>
+            <li class="reveal"><span>02</span><strong>Kết quả ước lượng</strong></li>
+            <li class="reveal"><span>03</span><strong>Đề xuất: tham số online</strong></li>
+        </ul>
+    </div>
+</section>
+
+<!-- ========== 3. SECTION 01 ========== -->
+<section class="slide section">
+    <div class="num">01</div>
+    <div class="title-wrap">
+        <div class="sq reveal"></div>
+        <h1 class="reveal">Việc đã làm</h1>
+        <p class="reveal">Tuần vừa qua</p>
+    </div>
+</section>
+
+<!-- ========== 4. FOUR DELIVERABLES ========== -->
+<section class="slide">
+    <div class="tag"><b>01</b> &nbsp;Việc đã làm</div>
+    <div class="body">
+        <h2 class="reveal">4 đầu việc</h2>
+        <div class="cols reveal" style="grid-template-columns: repeat(4, 1fr)">
+            <div class="col hi"><span class="n">01</span><h3>Module (e)</h3><p>Ước lượng lực tài xế tác dụng lên vô lăng</p></div>
+            <div class="col"><span class="n">02</span><h3>2 kịch bản mới</h3><p><code>lane_keeping</code><br><code>driver_override</code></p></div>
+            <div class="col"><span class="n">03</span><h3>Nút sinh tất cả</h3><p>Một nút bấm sinh toàn bộ các kịch bản</p></div>
+            <div class="col"><span class="n">04</span><h3>Docker</h3><p>Đóng gói cả hệ thống</p></div>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 5. MODULE (e) ========== -->
+<section class="slide">
+    <div class="tag"><b>01</b> &nbsp;Việc đã làm · Module (e)</div>
+    <div class="body">
+        <h2 class="reveal">Tài xế đang lái thế nào?</h2>
+        <div class="cols c2">
+            <div class="col hi reveal">
+                <span class="n">VIỆC 1</span>
+                <h3>Lực tay tài xế</h3>
+                <p>Ước lượng mô-men tài xế đặt lên vô lăng suốt quá trình lái.</p>
+                <p style="margin-top:20px">Lấy từ cảm biến trên trục lái: <em>T<sub>driver</sub> ≈ T<sub>sens</sub></em></p>
+            </div>
+            <div class="col reveal">
+                <span class="n">VIỆC 2</span>
+                <h3>Lúc nào tài xế chủ động lái</h3>
+                <p>Nhận diện các thời điểm tài xế tự cầm lái.</p>
+            </div>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 6. SECTION 02 ========== -->
+<section class="slide section">
+    <div class="num">02</div>
+    <div class="title-wrap">
+        <div class="sq reveal"></div>
+        <h1 class="reveal">Kết quả<br>ước lượng</h1>
+        <p class="reveal">So với ground truth từ simulator</p>
+    </div>
+</section>
+
+<!-- ========== 7. SCOREBOARD ========== -->
+<section class="slide">
+    <div class="tag"><b>02</b> &nbsp;Kết quả · Tổng quan</div>
+    <div class="body">
+        <h2 class="reveal">Đạt gần hết</h2>
+        <div class="score">
+            <div class="col reveal"><span class="n">NOMINAL</span><div class="big">7<small>/7</small></div><p>đạt mục tiêu</p></div>
+            <div class="col reveal"><span class="n">SLOW</span><div class="big">3<small>/3</small></div><p>đạt mục tiêu</p></div>
+            <div class="col hi reveal"><span class="n">EPS</span><div class="big">4<small>/5</small></div><p><em>τ<sub>d</sub></em> chưa đạt</p></div>
+            <div class="col reveal"><span class="n">STATE · DRIVER</span><div class="big" style="font-size:96px; margin:36px 0 34px">RMSE</div><p>11 trạng thái + <em>T<sub>driver</sub></em></p></div>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 8. NOMINAL ========== -->
+<section class="slide">
+    <div class="tag"><b>02</b> &nbsp;Kết quả · Nominal</div>
+    <div class="body" style="justify-content:flex-start">
+        <h2 class="reveal" style="margin-bottom:40px">Nominal Parameters</h2>
+        <table class="res reveal">
+            <thead><tr><th>Tham số</th><th>Sai số %</th><th>Mục tiêu</th><th>Kết quả</th></tr></thead>
+            <tbody>
+                <tr><td>C<sub>f0</sub></td><td class="num">3.1</td><td>≤ 10 %</td><td><span class="pass">Pass</span></td></tr>
+                <tr><td>C<sub>r0</sub></td><td class="num">2.6</td><td>≤ 10 %</td><td><span class="pass">Pass</span></td></tr>
+                <tr><td>K<sub>us</sub></td><td class="num">8.6</td><td>≤ 10 %</td><td><span class="pass">Pass</span></td></tr>
+                <tr><td>I<sub>z</sub></td><td class="num">4.3</td><td>≤ 5 %</td><td><span class="pass">Pass</span></td></tr>
+                <tr><td>r <small>dự đoán vs gt · circle</small></td><td class="num">1.2</td><td>≤ 5 % biên độ</td><td><span class="pass">Pass</span></td></tr>
+                <tr><td>v<sub>y</sub> <small>dự đoán vs gt · circle</small></td><td class="num">4.1</td><td>≤ 5 % biên độ</td><td><span class="pass">Pass</span></td></tr>
+                <tr><td>a<sub>y</sub> <small>dự đoán vs gt · circle</small></td><td class="num">0.9</td><td>≤ 5 % biên độ</td><td><span class="pass">Pass</span></td></tr>
+            </tbody>
+        </table>
+        <p class="dim reveal" style="margin-top:28px; font-size:26px"><em>m, l<sub>f</sub>, l<sub>r</sub></em>, steering ratio: đo sẵn, không ước lượng</p>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 9. STATE RMSE (11 rows split in two tables) ========== -->
+<section class="slide">
+    <div class="tag"><b>02</b> &nbsp;Kết quả · State</div>
+    <div class="body">
+        <h2 class="reveal" style="margin-bottom:48px">State Parameters <span class="dim" style="font-size:.5em">RMSE</span></h2>
+        <div class="twin reveal">
+            <table class="rmse">
+                <thead><tr><th>Trạng thái</th><th>Đơn vị</th><th>RMSE</th></tr></thead>
+                <tbody>
+                    <tr><td>β</td><td>°</td><td class="num">0.0587</td></tr>
+                    <tr><td>v<sub>y</sub></td><td>m/s</td><td class="num">0.0185</td></tr>
+                    <tr><td>r</td><td>°/s</td><td class="num">0.2331</td></tr>
+                    <tr><td>b<sub>r</sub></td><td>°/s</td><td class="num">0.0918</td></tr>
+                    <tr><td>φ<sub>b</sub></td><td>°</td><td class="num">0.6417</td></tr>
+                    <tr><td>θ<sub>g</sub></td><td>°</td><td class="num">0.0429</td></tr>
+                </tbody>
+            </table>
+            <table class="rmse">
+                <thead><tr><th>Trạng thái</th><th>Đơn vị</th><th>RMSE</th></tr></thead>
+                <tbody>
+                    <tr><td>b<sub>ax</sub></td><td>m/s²</td><td class="num">0.0152</td></tr>
+                    <tr><td>b<sub>ay</sub></td><td>m/s²</td><td class="num">0.0943</td></tr>
+                    <tr><td>a<sub>y,corr</sub></td><td>m/s²</td><td class="num">0.0573</td></tr>
+                    <tr><td>a<sub>x,corr</sub></td><td>m/s²</td><td class="num">0.0530</td></tr>
+                    <tr><td>gyro − b<sub>r</sub></td><td>°/s</td><td class="num">0.1045</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 10. SLOW ========== -->
+<section class="slide">
+    <div class="tag"><b>02</b> &nbsp;Kết quả · Slow</div>
+    <div class="body">
+        <h2 class="reveal">Slow Parameters</h2>
+        <table class="res reveal">
+            <thead><tr><th>Tham số</th><th>Sai số %</th><th>Mục tiêu</th><th>Kết quả</th></tr></thead>
+            <tbody>
+                <tr><td>C<sub>f</sub>/m</td><td class="num">3.1</td><td>≤ 10 %</td><td><span class="pass">Pass</span></td></tr>
+                <tr><td>C<sub>r</sub>/m</td><td class="num">2.6</td><td>≤ 10 %</td><td><span class="pass">Pass</span></td></tr>
+                <tr><td>K<sub>us</sub></td><td class="num">4.1</td><td>≤ 10 %</td><td><span class="pass">Pass</span></td></tr>
+            </tbody>
+        </table>
+        <p class="dim reveal" style="margin-top:36px; font-size:28px">Giá trị khởi đầu, chưa cập nhật online</p>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 11. EPS ========== -->
+<section class="slide">
+    <div class="tag"><b>02</b> &nbsp;Kết quả · EPS</div>
+    <div class="body">
+        <h2 class="reveal">EPS Parameters</h2>
+        <table class="res reveal">
+            <thead><tr><th>Tham số</th><th>Sai số %</th><th>Mục tiêu</th><th>Kết quả</th></tr></thead>
+            <tbody>
+                <tr><td>J<sub>c</sub></td><td class="num">3.6</td><td>≤ 15 %</td><td><span class="pass">Pass</span></td></tr>
+                <tr><td>B<sub>c</sub></td><td class="num">0.0</td><td>≤ 10 %</td><td><span class="pass">Pass</span></td></tr>
+                <tr><td>k<sub>tb</sub></td><td class="num">0.0</td><td>≤ 5 %</td><td><span class="pass">Pass</span></td></tr>
+                <tr><td>T<sub>fric</sub></td><td class="num">0.2</td><td>≤ 10 %</td><td><span class="pass">Pass</span></td></tr>
+                <tr class="fail"><td>τ<sub>d</sub></td><td class="num">23.4</td><td>≤ 10 %</td><td><span class="pass">Fail</span></td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 12. DRIVER ========== -->
+<section class="slide">
+    <div class="tag"><b>02</b> &nbsp;Kết quả · Driver</div>
+    <div class="body">
+        <span class="n reveal" style="font: 800 26px var(--font-display); color: var(--accent); letter-spacing:.1em">RMSE · <em style="letter-spacing:0">T<sub>driver</sub></em></span>
+        <div class="stat reveal" style="margin-top:32px">0.1892<small>Nm</small></div>
+        <p class="lead reveal" style="margin-top:56px">Sai lệch trung bình giữa mô-men tài xế ước lượng và thật.</p>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 13. SECTION 03 ========== -->
+<section class="slide section">
+    <div class="num">03</div>
+    <div class="title-wrap">
+        <div class="sq reveal"></div>
+        <h1 class="reveal">Tham số<br>online</h1>
+        <p class="reveal">Offline → online · theo comma.ai</p>
+    </div>
+</section>
+
+<!-- ========== 14. OLD vs NEW ========== -->
+<section class="slide">
+    <div class="tag"><b>03</b> &nbsp;Đề xuất · Cũ và mới</div>
+    <div class="body">
+        <h2 class="reveal">Đo một lần → học liên tục</h2>
+        <div class="cols c2">
+            <div class="col reveal">
+                <span class="n">CŨ · OFFLINE</span>
+                <h3>Chạy bài test ISO</h3>
+                <p>Đo 4 tham số Nominal + 5 tham số EPS, mỗi loại xe một lần.</p>
+            </div>
+            <div class="col hi reveal">
+                <span class="n">MỚI · ONLINE</span>
+                <h3>2 daemon</h3>
+                <p>Bỏ Nominal và EPS. Thay bằng <code>Paramsd</code> và <code>Torqued</code>, tự học trong lúc người dùng lái.</p>
+            </div>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 15. TWO QUESTIONS (flow) ========== -->
+<section class="slide">
+    <div class="tag"><b>03</b> &nbsp;Đề xuất · Mỗi daemon trả lời 1 câu hỏi</div>
+    <div class="body">
+        <h2 class="reveal">Hai câu hỏi</h2>
+        <div class="flow reveal">
+            <div class="box">
+                <span class="n">PARAMSD</span>
+                <h3>Quay vô lăng bao nhiêu độ?</h3>
+                <p>…để xe cua đúng độ cong mong muốn</p>
+            </div>
+            <div class="arr">→</div>
+            <div class="box hi">
+                <span class="n">TORQUED</span>
+                <h3>Cấp bao nhiêu mô-men?</h3>
+                <p>…cho motor trợ lực, để vô lăng quay đúng góc đó và tạo ra gia tốc ngang đó</p>
+            </div>
+        </div>
+        <div class="cols c2 reveal" style="margin-top:64px; gap:120px">
+            <div class="chips"><span class="chip">steer_ratio</span><span class="chip">stiffness_factor</span><span class="chip">angle_offset</span></div>
+            <div class="chips"><span class="chip hi">lat_accel_factor</span><span class="chip hi">friction</span></div>
+        </div>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 16. PARAMSD ========== -->
+<section class="slide">
+    <div class="tag"><b>03</b> &nbsp;Đề xuất · Paramsd</div>
+    <div class="body">
+        <h2 class="reveal">Paramsd học thế nào</h2>
+        <div class="pipe reveal" style="margin-top:40px">
+            <div class="st"><span class="n">01 · NHÀ MÁY</span><p>Đo sẵn</p><small><em>m, L, l<sub>f</sub></em></small></div>
+            <div class="st"><span class="n">02 · KHỞI TẠO</span><p>Giá trị hợp lý</p><small><em>C<sub>f</sub>, C<sub>r</sub></em>, stiffness_factor, steer_ratio, angle_offset</small></div>
+            <div class="st"><span class="n">03 · KHI LÁI</span><p>EKF liên tục sửa</p><small>stiffness_factor, steer_ratio, angle_offset</small></div>
+            <div class="st"><span class="n">04 · CẬP NHẬT</span><p>Độ cứng lốp</p><small><em>C<sub>f</sub> = C<sub>f0</sub>·sf</em><br><em>C<sub>r</sub> = C<sub>r0</sub>·sf</em></small></div>
+        </div>
+        <p class="dim reveal" style="margin-top:100px; font-size:28px">sf = stiffness_factor</p>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 17. TORQUED ========== -->
+<section class="slide">
+    <div class="tag"><b>03</b> &nbsp;Đề xuất · Torqued</div>
+    <div class="body" style="display:grid; grid-template-columns: 1fr 820px; gap: 96px; align-items:center">
+        <div>
+            <h2 class="reveal" style="font-size:66px; white-space:nowrap">Torqued học thế nào</h2>
+            <ul class="bullets reveal">
+                <li>Thu thập các cặp điểm <em>(a<sub>lat</sub>, u)</em></li>
+                <li>Fit đường thẳng bằng total least squares</li>
+                <li>Lấy độ dốc</li>
+                <li><span class="red">lat_accel_factor = 1 / độ dốc</span></li>
+            </ul>
+        </div>
+        <!-- Illustrative scatter + fitted line -->
+        <svg class="reveal" viewBox="0 0 820 620" width="820" height="620" aria-label="Fit u theo a_lat">
+            <line x1="60" y1="560" x2="800" y2="560" stroke="#111" stroke-width="3"></line>
+            <line x1="60" y1="560" x2="60" y2="20" stroke="#111" stroke-width="3"></line>
+            <text x="790" y="604" text-anchor="end" font-family="STIX Two Text" font-style="italic" font-size="34" fill="#111">a<tspan font-size="22" dy="6">lat</tspan></text>
+            <text x="20" y="40" font-family="STIX Two Text" font-style="italic" font-size="34" fill="#111">u</text>
+            <line x1="60" y1="530" x2="780" y2="110" stroke="#ff3300" stroke-width="5"></line>
+            <g fill="#111">
+                <circle cx="120" cy="478" r="9"></circle><circle cx="170" cy="480" r="9"></circle><circle cx="230" cy="420" r="9"></circle>
+                <circle cx="290" cy="410" r="9"></circle><circle cx="340" cy="352" r="9"></circle><circle cx="400" cy="345" r="9"></circle>
+                <circle cx="450" cy="290" r="9"></circle><circle cx="520" cy="270" r="9"></circle><circle cx="580" cy="218" r="9"></circle>
+                <circle cx="640" cy="205" r="9"></circle><circle cx="710" cy="140" r="9"></circle><circle cx="260" cy="448" r="9"></circle>
+                <circle cx="490" cy="302" r="9"></circle><circle cx="680" cy="168" r="9"></circle>
+            </g>
+        </svg>
+    </div>
+    <div class="pno"></div>
+</section>
+
+<!-- ========== 18. END ========== -->
+<section class="slide">
+    <div class="title-wrap">
+        <div class="sq reveal"></div>
+        <h1 class="reveal">Thank you.</h1>
+        <p class="reveal"><br></p>
+    </div>
+</section>
+
+</main>
+</div>
+
+<script>
+/* ===========================================
+   SLIDE PRESENTATION CONTROLLER
+   Stage scaling, keyboard / wheel / touch nav, progress bar
+   =========================================== */
+class SlidePresentation {
+    constructor() {
+        this.slides = document.querySelectorAll('.slide');
+        this.stage = document.getElementById('deckStage');
+        this.progress = document.getElementById('progress');
+        this.current = 0;
+        this.wheelLock = false;
+        this.setupStageScale();
+        this.setupNav();
+        this.show(0);
+    }
+    setupStageScale() {
+        const scale = () => {
+            const f = Math.min(innerWidth / 1920, innerHeight / 1080);
+            const x = (innerWidth - 1920 * f) / 2, y = (innerHeight - 1080 * f) / 2;
+            this.stage.style.transform = `translate(${x}px, ${y}px) scale(${f})`;
+        };
+        scale();
+        addEventListener('resize', scale);
+    }
+    setupNav() {
+        document.addEventListener('keydown', e => {
+            if (e.target.isContentEditable) return;
+            if (['ArrowRight', 'ArrowDown', ' ', 'PageDown'].includes(e.key)) { e.preventDefault(); this.show(this.current + 1); }
+            if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); this.show(this.current - 1); }
+            if (e.key === 'Home') this.show(0);
+            if (e.key === 'End') this.show(this.slides.length - 1);
+        });
+        addEventListener('wheel', e => {
+            if (this.wheelLock || Math.abs(e.deltaY) < 20) return;
+            this.wheelLock = true;
+            this.show(this.current + (e.deltaY > 0 ? 1 : -1));
+            setTimeout(() => this.wheelLock = false, 700);
+        }, { passive: true });
+        let sx = 0;
+        addEventListener('touchstart', e => sx = e.touches[0].clientX, { passive: true });
+        addEventListener('touchend', e => {
+            const dx = e.changedTouches[0].clientX - sx;
+            if (Math.abs(dx) > 50) this.show(this.current + (dx < 0 ? 1 : -1));
+        });
+    }
+    show(i) {
+        this.current = Math.max(0, Math.min(i, this.slides.length - 1));
+        this.slides.forEach((s, k) => {
+            s.classList.toggle('active', k === this.current);
+            s.classList.toggle('visible', k === this.current);
+        });
+        this.progress.style.width = `${(this.current + 1) / this.slides.length * 100}%`;
+    }
+}
+const deck = new SlidePresentation();
+
+/* Auto page numbers: fill every .pno with its slide index */
+document.querySelectorAll('.slide').forEach((s, i) => {
+    const p = s.querySelector('.pno');
+    if (p) p.textContent = String(i + 1).padStart(2, '0');
+});
+
+/* ===========================================
+   INLINE EDITING — hover top-left or press E; Ctrl+S saves HTML
+   =========================================== */
+const editor = {
+    isActive: false,
+    btn: document.getElementById('editToggle'),
+    targets: () => document.querySelectorAll('.slide h1, .slide h2, .slide h3, .slide p, .slide li, .slide td, .slide .box, .slide .chip, .slide small'),
+    toggleEditMode() {
+        this.isActive = !this.isActive;
+        this.targets().forEach(el => el.contentEditable = this.isActive);
+        this.btn.classList.toggle('active', this.isActive);
+        if (!this.isActive) this.save();
+    },
+    save() {
+        try { localStorage.setItem('w3-slides', document.getElementById('deckStage').innerHTML); } catch (e) {}
+    },
+    download() {
+        // Save a clean copy: strip edit attributes and runtime state set by the controller
+        const doc = document.documentElement.cloneNode(true);
+        doc.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
+        doc.querySelectorAll('.slide').forEach(el => el.classList.remove('active', 'visible'));
+        doc.querySelector('#deckStage').removeAttribute('style');
+        doc.querySelector('#progress').removeAttribute('style');
+        doc.querySelector('#editToggle').classList.remove('show', 'active');
+        doc.querySelectorAll('.pno').forEach(el => el.textContent = '');
+        const html = '<!DOCTYPE html>\n' + doc.outerHTML;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+        a.download = 'w3-slides.html';
+        a.click();
+    }
+};
+const hotzone = document.querySelector('.edit-hotzone');
+let hideTimeout = null;
+const hideLater = () => { hideTimeout = setTimeout(() => { if (!editor.isActive) editor.btn.classList.remove('show'); }, 400); };
+hotzone.addEventListener('mouseenter', () => { clearTimeout(hideTimeout); editor.btn.classList.add('show'); });
+hotzone.addEventListener('mouseleave', hideLater);
+editor.btn.addEventListener('mouseenter', () => clearTimeout(hideTimeout));
+editor.btn.addEventListener('mouseleave', hideLater);
+hotzone.addEventListener('click', () => editor.toggleEditMode());
+editor.btn.addEventListener('click', () => editor.toggleEditMode());
+document.addEventListener('keydown', e => {
+    if ((e.key === 'e' || e.key === 'E') && !e.target.isContentEditable) editor.toggleEditMode();
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); editor.save(); editor.download(); }
+});
+</script>
+
+
+</body></html>

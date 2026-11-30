@@ -81,7 +81,7 @@ def state_table(run, refs, tiers):
         if 'continuity' in packet:details['continuity']=packet['continuity']
         rows.append(dict(Parameter=old['Parameter'], Estimate=old['Estimate'],
             **{'Std (1σ)': _value(np.sqrt(q['variance']) * scale) if q['variance'] is not None else '—'},
-            Unit=old['Unit'], Method=method, **{k: old[k] for k in ('Quality', 'Coverage %', 'RMSE', 'Reference',
+            Unit=old['Unit'], Method=method, **{k: old[k] for k in ('Quality', 'Coverage %', 'RMSE', 'Target', 'Status', 'Reference',
                 'Target t', 'Source t', 'Information t', 'Lease until')}, Reason=q['reason'],
             Contract=html.Details([html.Summary('Sources / consumption'), html.Pre(json.dumps(details, indent=2))])))
     for key, label, ref, scale, unit in (('gyro_corr', 'gyro − b_r', 'r_ref', DEG, '°/s'),
@@ -96,7 +96,7 @@ def state_table(run, refs, tiers):
             **{'Std (1σ)': _value(np.sqrt(p.variance) * scale) if p.available else '—'}, Unit=unit,
             Method='Diagnostic; not fused into M3' if key == 'gyro_corr' else 'Online b_ax + ECU grade correction',
             Quality=p.quality, **{'Coverage %': f'{100 * good.mean():.1f}', 'RMSE': _value(rmse),
-                'Reference': tiers.get(ref, 'No reference'), 'Target t': f"{packet['t']:.3f}",
+                **simulation_view.score(label, rmse, unit, tiers.get(ref)), 'Reference': tiers.get(ref, 'No reference'), 'Target t': f"{packet['t']:.3f}",
                 'Source t': _value(p.source_t), 'Information t': _value(p.information_t),
                 'Lease until': _value(p.valid_until_t)}, Reason=p.reason,
             Contract=html.Details([html.Summary('Sources / consumption'), html.Pre(json.dumps(dict(

@@ -52,6 +52,8 @@ O_THRESHOLDS: tuple[tuple[str, str, float], ...] = (
     ("o-hysteresis", "Hysteresis (Nm)", 0.25),
 )
 ONLINE_TABS: tuple[str, ...] = ("b", "c", "e")
+# Tabs that always run the same simulator tests; they get a "Load test files" button.
+FIXED_TEST_TABS: tuple[str, ...] = ("a", "d")
 ONLINE_BACKENDS = {
     "integrated": "B tích hợp (mặc định)",
     "continuous": "B liên tục",
@@ -146,8 +148,8 @@ def tab_d() -> dcc.Tab:
         _group("EPS logs", "ego columns: t, Steering wheel angle, Steering wheel speed, Steering torque, "
                "Steering motor torque, Vehicle speed. Optional: T_req. gt gives Steering robot angle.",
                [_pair("d", key, title) for key, title in D_LOGS]),
-        _group("Reference parameters (optional)", "Simulator or bench. Names: J_c, B_c, k_tb, T_fric, tau_d, "
-               "f_bw, delta_rate (SI).", [_upload(upload_id("d", "reference", "file"), "csv")]),
+        _group("Reference parameters (optional)", "Simulator or bench. Names: J_c, B_c, k_tb, T_fric, tau_d "
+               "(SI).", [_upload(upload_id("d", "reference", "file"), "csv")]),
     ])
     panel = _panel("d", "EPS model and identification", "Offline, from step, sine sweep and slow ramp logs.", 1)
     return dcc.Tab(label="(d) EPS", value="d", style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
@@ -247,30 +249,37 @@ def closed_loop_block() -> html.Section:
     ])
 
 
-def table(rows: list[dict]) -> html.Table | None:
+def table(rows: list[dict], columns: tuple[str, ...] | None = None) -> html.Table | None:
     """Parameter table from ``tables`` rows. Status cells get a ``pass`` / ``fail`` class.
 
     Args:
         rows: One dict per row, same keys in every row.
+        columns: Columns to show, in order; those missing from the rows are skipped. None = all.
 
     Returns:
         The table, or None when there are no rows.
     """
     if not rows:
         return None
-    columns = list(rows[0])
+    columns = [c for c in columns if c in rows[0]] if columns else list(rows[0])
     body = [html.Tr([html.Td(r[c], className=r[c].lower() if c == "Status" else None) for c in columns])
             for r in rows]
     return html.Table([html.Thead(html.Tr([html.Th(c) for c in columns])), html.Tbody(body)])
 
 
 def _sidebar(tab: str, run_label: str, groups: list) -> html.Aside:
-    """Sidebar: scrolling upload groups, then the Run button."""
+    """Sidebar: scrolling upload groups, then the Run button ("Load test files" too in (a), (d))."""
     return html.Aside(className="sidebar", children=[
         html.Div(className="sidebar-scroll", children=groups),
-        html.Div(className="run-box", children=html.Div(className="run-actions", children=[
-            html.Button(run_label, id=f"{tab}-run", className="btn btn-run"),
-        ])),
+        html.Div(className="run-box", children=[
+            html.Div(className="run-actions", children=[
+                *([html.Button("Load test files", id=f"{tab}-autoload", className="btn",
+                               title="Fill every box with this tab's fixed simulator files from data/sim")]
+                  if tab in FIXED_TEST_TABS else []),
+                html.Button(run_label, id=f"{tab}-run", className="btn btn-run"),
+            ]),
+            *([html.P(id=f"{tab}-autoload-status", className="run-status")] if tab in FIXED_TEST_TABS else []),
+        ]),
     ])
 
 
