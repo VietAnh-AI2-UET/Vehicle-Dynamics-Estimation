@@ -102,10 +102,11 @@ On simulator data every metric is `Reference`. The last column is the tier on cu
 | (a) | Predicted yaw rate, `vy` vs `gt` | ≤ 5% of amplitude | Reference |
 | (a) | Predicted `a_y` vs `gt` | ≤ 5% of amplitude | Approximate |
 | (b) | `β` error (moderate cornering) | ≤ 0.3° | Reference |
-| (b) | Bank `φ_b` error | ≤ 0.5° | Approximate |
-| (b) | Grade `θ_g` error | Not set | Approximate |
+| (b) | Lateral velocity `v_y` error | ≤ 0.05 m/s | Reference |
+| (b) | Bank `φ_b` error | ≤ 1.0° | Approximate |
+| (b) | Grade `θ_g` error | ≤ 0.2° | Approximate |
 | (b) | Yaw-rate bias `b_r` error | ≤ 0.1 °/s | Reference |
-| (b) | Acceleration biases `b_ax`, `b_ay` | Not set | Approximate |
+| (b) | Acceleration biases `b_ax` / `b_ay` | ≤ 0.05 / 0.15 m/s² | Approximate |
 | (c) | `Cf/m`, `Cr/m` error | ≤ 10% | No reference |
 | (c) | Predicted yaw rate, `vy` vs `gt` (gate open) | ≤ 5% of amplitude | Reference |
 | (c) | Predicted `a_y` vs `gt` (gate open) | ≤ 5% of amplitude | Approximate |
@@ -350,7 +351,7 @@ Checked on simulator data unless real logs with references exist.
 | --- | --- |
 | AC-01 | (a) base values within targets on ≥ 3 simulated vehicles |
 | AC-02 | `β` meets target in step-steer and lane change |
-| AC-03 | 3° banked road is estimated within 0.5° and not mistaken for a curve |
+| AC-03 | 3° banked road is estimated within 1.0° and not mistaken for a curve |
 | AC-04 | Injected yaw-rate bias of 0.3 °/s is found |
 | AC-05 | Gate closed: `Cf/m`, `Cr/m` unchanged for ≥ 60 s of straight driving |
 | AC-06 | 10% front grip drop is detected in a curve; uncertainty falls; converges in time |

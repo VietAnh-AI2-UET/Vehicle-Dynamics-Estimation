@@ -81,13 +81,17 @@ def plots(run, refs):
     return [torque, recorded, hands, intervention]
 
 
+# Team target for T_driver RMSE (Nm). The PRD only says "report only".
+T_DRIVER_RMSE_TARGET = 0.5
+
+
 def rows(run, refs):
     torque = run["T_driver"]
     reference = refs.get("T_driver_ref", np.full_like(torque, np.nan))
     paired = np.isfinite(torque) & np.isfinite(reference)
     rmse = float(np.sqrt(np.mean((torque[paired] - reference[paired]) ** 2))) if paired.any() else None
     return [
-        tables.metric_row("T_driver RMSE (Nm)", rmse, f"{paired.sum()} paired samples", None,
+        tables.metric_row("T_driver RMSE (Nm)", rmse, f"≤ {T_DRIVER_RMSE_TARGET:g} Nm", T_DRIVER_RMSE_TARGET,
                           "Reference" if paired.any() else None),
     ]
 
