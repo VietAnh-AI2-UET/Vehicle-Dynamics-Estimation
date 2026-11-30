@@ -27,7 +27,7 @@ class SimSummary:
 
 
 def scenario_configs(configs: Path = CONFIGS) -> list[Path]:
-    """Every scenario yaml: the top-level ones, then each ``online-demo/<case>/<case>.yaml``.
+    """Every scenario yaml in the config folder.
 
     Args:
         configs: The simulator config folder.
@@ -35,7 +35,7 @@ def scenario_configs(configs: Path = CONFIGS) -> list[Path]:
     Returns:
         Config paths, sorted.
     """
-    return sorted(configs.glob("*.yaml")) + sorted(configs.glob("online-demo/*/*.yaml"))
+    return sorted(configs.glob("*.yaml"))
 
 
 def run_all(out_root: Path = sim_run.DEFAULT_OUT_ROOT, configs: Path = CONFIGS) -> SimSummary:

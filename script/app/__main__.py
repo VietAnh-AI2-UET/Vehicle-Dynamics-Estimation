@@ -83,7 +83,7 @@ def member_b_demo_server(folder):
     """Keep per-tab uploads and results isolated when navigating between packaged cases."""
     server = Flask(__name__)
     server.add_url_rule("/", "default_demo", lambda: redirect("/b/"))
-    cases = {"b": "step_steer", "c": "cf-drop-1676106", "e": "lane_keep"}
+    cases = {"b": "step_steer", "c": "straight", "e": "lane_keep"}
     mounts = {f"/{tab}": create_app(grouped_tab=tab, case_folder=folder / name).server
               for tab, name in cases.items()}
     server.wsgi_app = DispatcherMiddleware(server.wsgi_app, mounts)

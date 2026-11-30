@@ -60,7 +60,7 @@ Upload from `data/sim/`. In tabs (a) and (d), **Load test files** fills every bo
 | --- | --- |
 | (a) Nominal | ego + gt from `circle`, `step_steer`, `sine_sweep`. `vehicle-measured.csv` from `circle`. |
 | (d) EPS | ego + gt from `step_steer`, `sine_sweep`, `slow_ramp`. |
-| (b) State, (c) Slow | Default backend, 100 Hz. Use `cf-drop-1676106` (tyre grip drop) or `straight-1676505` (control case). Upload its ego CSV, `vehicle-measured.csv`, `vehicle-nominal.csv`, `road-tilt-observations.csv`. Run once, then switch tabs. |
+| (b) State, (c) Slow | Default backend, 100 Hz. From `straight`, upload the ego CSV, `vehicle-measured.csv`, `vehicle-nominal.csv`, `road-tilt-observations.csv`. Run once, then switch tabs. |
 | (e) Driver | From `lane_keep`: `lane_keep-ego.csv`, `lane_keep-sim-truth.csv`, `vehicle-measured.csv`, `vehicle-handwheel.csv`. Nominal override: `script/sim/configs/lane_keep-nominal.csv`. Closed-loop plots: `lane_keep-closed-loop.csv`. |
 
 The gt, truth and reference files are optional. They only add comparisons.

@@ -196,6 +196,9 @@ table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font: 600 22px var(--font-body); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); padding: 0 0 20px; border-bottom: 2px solid var(--ink); }
 td { font-size: 34px; padding: 30px 0; border-bottom: 1px solid var(--line); font-weight: 300; }
 td:first-child { font: 400 44px var(--font-math); font-style: italic; width: 300px; }
+table.compact { align-self: start; }
+table.compact td { font-size: 30px; padding: 6px 0; }
+table.compact td:first-child { font-size: 36px; width: 180px; }
 
 /* Loop diagram (circular argument) */
 .loop { display: flex; align-items: center; gap: 0; margin-top: 24px; }
@@ -690,16 +693,35 @@ td:first-child { font: 400 44px var(--font-math); font-style: italic; width: 300
 <section class="slide">
     <div class="tag"><b>04</b> &nbsp;EPS Estimator · Mô hình cột lái</div>
     <div class="body">
-        <h2 class="reveal">Cột lái 1 khối lượng</h2>
-        <div class="eq reveal">
+        <h2 class="reveal" style="margin-bottom:28px">Cột lái 1 khối lượng</h2>
+        <div class="eq reveal" style="padding:20px 0 20px 56px; margin-bottom:8px">
             <span class="lbl">Newton II cho chuyển động quay</span>
             J<sub>c</sub><span class="dddot">δ</span><sub>sw</sub> = T<sub>in</sub>(t − τ<sub>d</sub>) + T<sub>sens</sub> − B<sub>c</sub><span class="ddot">δ</span><sub>sw</sub> − k<sub>tb</sub>δ<sub>sw</sub> − T<sub>fric</sub>
         </div>
-        <ul class="bullets wide reveal" style="margin-top:40px">
+        <ul class="bullets wide reveal" style="margin-top:8px">
             <li><em>T<sub>in</sub></em> = <em>T<sub>req</sub></em> nếu mọi log đều có, không thì <em>T<sub>EPS</sub></em></li>
-            <li><em>T<sub>sens</sub></em>: mô-men tay người lái <span class="dim">(= 0 khi buông vô lăng)</span></li>
-            <li>Ma sát 2 trạng thái: <span class="red">đang quay</span> → ngược chiều, độ lớn <em>T<sub>fric</sub></em>; <span class="red">đứng yên</span> → giữ nguyên đến khi tổng mô-men &gt; <em>T<sub>fric</sub></em></li>
         </ul>
+        <div class="cols c2 reveal" style="margin-top:20px">
+            <table class="compact">
+                <thead><tr><th>Params</th><th>Tên params</th></tr></thead>
+                <tbody>
+                    <tr><td>J<sub>c</sub></td><td>Quán tính cột lái</td></tr>
+                    <tr><td>B<sub>c</sub></td><td>Hệ số giảm chấn</td></tr>
+                    <tr><td>k<sub>tb</sub></td><td>Độ cứng thanh xoắn</td></tr>
+                    <tr><td>T<sub>fric</sub></td><td>Mô-men ma sát khô</td></tr>
+                    <tr><td>τ<sub>d</sub></td><td>Độ trễ actuator</td></tr>
+                </tbody>
+            </table>
+            <table class="compact">
+                <thead><tr><th>Signal</th><th>Tên tín hiệu</th></tr></thead>
+                <tbody>
+                    <tr><td>δ<sub>sw</sub></td><td>Góc vô lăng</td></tr>
+                    <tr><td>T<sub>req</sub></td><td>Mô-men yêu cầu gửi tới EPS</td></tr>
+                    <tr><td>T<sub>EPS</sub></td><td>Mô-men motor EPS</td></tr>
+                    <tr><td>T<sub>sens</sub></td><td>Mô-men tay người lái</td></tr>
+                </tbody>
+            </table>
+        </div>
     </div>
     <div class="pno"></div>
 </section>
