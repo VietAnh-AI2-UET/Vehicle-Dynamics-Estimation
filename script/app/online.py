@@ -421,10 +421,8 @@ def _driver_figures(run: dict, ego: dict) -> list:
 
 
 def _driver_rows(run: dict, refs: dict) -> list[dict]:
-    return [
-        tables.metric_row("T_driver RMSE (Nm)", _rmse(run["T_driver"], refs.get("T_driver_ref")),
-                          "Report only", None, "Reference" if "T_driver_ref" in refs else None),
-    ]
+    from . import driver_view
+    return driver_view.rows(run, refs)
 
 
 def _driver_notice(run: dict) -> str:

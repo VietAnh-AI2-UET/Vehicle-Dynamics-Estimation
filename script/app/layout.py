@@ -247,30 +247,36 @@ def closed_loop_block() -> html.Section:
     ])
 
 
-def table(rows: list[dict]) -> html.Table | None:
+def table(rows: list[dict], columns: tuple[str, ...] | None = None) -> html.Table | None:
     """Parameter table from ``tables`` rows. Status cells get a ``pass`` / ``fail`` class.
 
     Args:
         rows: One dict per row, same keys in every row.
+        columns: Columns to show, in order; those missing from the rows are skipped. None = all.
 
     Returns:
         The table, or None when there are no rows.
     """
     if not rows:
         return None
-    columns = list(rows[0])
+    columns = [c for c in columns if c in rows[0]] if columns else list(rows[0])
     body = [html.Tr([html.Td(r[c], className=r[c].lower() if c == "Status" else None) for c in columns])
             for r in rows]
     return html.Table([html.Thead(html.Tr([html.Th(c) for c in columns])), html.Tbody(body)])
 
 
 def _sidebar(tab: str, run_label: str, groups: list) -> html.Aside:
-    """Sidebar: scrolling upload groups, then the Run button."""
+    """Sidebar: scrolling upload groups, then "Load test files" and the Run button."""
     return html.Aside(className="sidebar", children=[
         html.Div(className="sidebar-scroll", children=groups),
-        html.Div(className="run-box", children=html.Div(className="run-actions", children=[
-            html.Button(run_label, id=f"{tab}-run", className="btn btn-run"),
-        ])),
+        html.Div(className="run-box", children=[
+            html.Div(className="run-actions", children=[
+                html.Button("Load test files", id=f"{tab}-autoload", className="btn",
+                            title="Fill every box with this tab's fixed simulator files from data/sim"),
+                html.Button(run_label, id=f"{tab}-run", className="btn btn-run"),
+            ]),
+            html.P(id=f"{tab}-autoload-status", className="run-status"),
+        ]),
     ])
 
 
