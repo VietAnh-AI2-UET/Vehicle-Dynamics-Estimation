@@ -378,10 +378,7 @@ def _slow_rows(run: dict, refs: dict) -> list[dict]:
         if run["slow_gate_reasons"]:
             detail.append(tables.info_row("Lý do M5 đóng nhiều nhất", "; ".join(
                 f"{reason} ({count} khung)" for reason, count in run["slow_gate_reasons"].most_common(2))))
-    return rows + [
-        tables.info_row("Gate open", f"{_share(run['gate']):.1f} % of frames"),
-        tables.info_row("RLS updates", str(run["update_count"])),
-    ] + detail
+    return rows + detail
 
 
 def _slow_notice(run: dict, source: str) -> str:
@@ -427,9 +424,6 @@ def _driver_rows(run: dict, refs: dict) -> list[dict]:
     return [
         tables.metric_row("T_driver RMSE (Nm)", _rmse(run["T_driver"], refs.get("T_driver_ref")),
                           "Report only", None, "Reference" if "T_driver_ref" in refs else None),
-        tables.info_row("Hands-on detection delay", "Not evaluable"),
-        tables.info_row("False hands-on rate", "Not evaluable"),
-        tables.info_row("Driver estimate valid", f"{_share(~np.isnan(run['T_driver'])):.0f} % of frames"),
     ]
 
 

@@ -146,8 +146,8 @@ def tab_d() -> dcc.Tab:
         _group("EPS logs", "ego columns: t, Steering wheel angle, Steering wheel speed, Steering torque, "
                "Steering motor torque, Vehicle speed. Optional: T_req. gt gives Steering robot angle.",
                [_pair("d", key, title) for key, title in D_LOGS]),
-        _group("Reference parameters (optional)", "Simulator or bench. Names: J_c, B_c, k_tb, T_fric, tau_d, "
-               "f_bw, delta_rate (SI).", [_upload(upload_id("d", "reference", "file"), "csv")]),
+        _group("Reference parameters (optional)", "Simulator or bench. Names: J_c, B_c, k_tb, T_fric, tau_d "
+               "(SI).", [_upload(upload_id("d", "reference", "file"), "csv")]),
     ])
     panel = _panel("d", "EPS model and identification", "Offline, from step, sine sweep and slow ramp logs.", 1)
     return dcc.Tab(label="(d) EPS", value="d", style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
