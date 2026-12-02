@@ -42,7 +42,7 @@ def test_run_a_online_on_simulator_circle(circle, tmp_path):
     assert out.error == ""
     rows = {r["Parameter"]: r for r in out.rows}
     assert rows["m"]["Tier"] == "Measured"
-    assert rows["Cf"]["Tier"] == "Reference" and rows["Cf"]["Status"] in ("Pass", "Fail")
+    assert "Cf" not in rows and "K_us" not in rows  # table shows only what the filter learns
     assert rows["k"]["Tier"] == "Reference"  # reference k = reference Cf0 / prior Cf0 = 1 here
     assert rows["i_s"]["Tier"] == "Reference"  # steering_ratio row of the sim reference
     assert rows["delta_off (rad)"]["Error %"].endswith("(abs)")  # true offset is 0: absolute error
@@ -273,7 +273,7 @@ def test_page_and_run_callback_over_http(circle):
     assert resp.status_code == 200
     response = resp.get_json()["response"]
     assert response["a-error"]["children"] in ("", None)
-    assert "K_us" in json.dumps(response["a-table"]["children"])
+    assert "delta_off" in json.dumps(response["a-table"]["children"])
     assert response["a-nominal"]["data"]["Cf0"] > 0
 
 

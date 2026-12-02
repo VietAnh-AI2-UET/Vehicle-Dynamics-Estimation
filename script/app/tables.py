@@ -5,8 +5,6 @@ import numpy as np
 from script.estimators.online.EPS.run import EpsOnlineResult
 from script.estimators.online.nominal.run import NominalOnlineResult
 
-# Target error in % per parameter (PRD section 5). None = not set.
-NOMINAL_TARGETS: dict[str, float | None] = {"Cf": 10, "Cr": 10, "K_us": 10}
 
 # Output error target: RMS error ≤ this % of the gt amplitude.
 OUTPUT_ERROR_TARGET = 5.0
@@ -16,9 +14,7 @@ COLUMNS: tuple[str, ...] = ("Parameter", "Reference", "Estimate", "Error %", "Ta
 
 
 def nominal_online_rows(result: NominalOnlineResult, reference: dict[str, float]) -> list[dict]:
-    """Tab (a) table: fixed inputs (not scored), learned values, then values worked out from them.
-
-    ``Cf``, ``Cr`` are scored against the reference ``Cf0``, ``Cr0``; ``K_us`` against ``K_us``.
+    """Tab (a) table: fixed inputs (not scored), then the three learned values k, i_s, delta_off.
 
     Args:
         result: Result of ``online.nominal.run.identify``.
@@ -42,12 +38,6 @@ def nominal_online_rows(result: NominalOnlineResult, reference: dict[str, float]
              _with_reference(_learned_row("delta_off (rad)", s.final["delta_off"], 0.0, s.std["delta_off"],
                                           s.t_converged["delta_off"]),
                              s.final["delta_off"], reference.get("delta_off"), 0.0, absolute=True)]
-    estimates = {"Cf": s.final["Cf"], "Cr": s.final["Cr"], "K_us": s.K_us}
-    refs = {"Cf": reference.get("Cf0", reference.get("Cf")), "Cr": reference.get("Cr0", reference.get("Cr")),
-            "K_us": reference.get("K_us")}
-    rows += [row(name, estimates[name], refs[name], target) for name, target in NOMINAL_TARGETS.items()]
-    rows.append(_info_row("gyro offset removed (rad/s)", s.b_r))
-    rows.append(_info_row("share of samples learning", s.learn_fraction))
     return rows
 
 

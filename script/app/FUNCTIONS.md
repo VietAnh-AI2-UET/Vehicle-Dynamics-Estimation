@@ -36,6 +36,5 @@ python -m script.app
 | Constant | File | Meaning |
 | --- | --- | --- |
 | `ONLINE_BACKENDS` | `layout.py` | Backend choices in Sidebar O |
-| `NOMINAL_TARGETS` | `tables.py` | Target error % for `Cf`, `Cr`, `K_us` (PRD section 3) |
 | `SEGMENTS`, `D_ISO_LOGS`, `A_NUMBERS`, `D_NUMBERS` | `layout.py` | Upload slots and number boxes of tabs (a), (d) |
 | `OUTPUT_ERROR_TARGET` | `tables.py` | 5% of amplitude |
