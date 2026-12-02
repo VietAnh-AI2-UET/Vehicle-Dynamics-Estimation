@@ -10,8 +10,8 @@ python -m script.app
     ├── layout.build_layout
     └── callbacks.register
         ├── Run simulator      → simulator_run.run_all
-        ├── Run (a)            → callbacks.run_a
-        ├── Run (d)            → callbacks.run_d
+        ├── Run online (a)     → callbacks.run_a → online.nominal.run.identify
+        ├── Run online (d)     → callbacks.run_d → online.EPS.run.identify_prior, identify
         ├── Run online         → online.run_online
         └── Show closed loop   → callbacks.run_closed_loop
 ```
@@ -20,21 +20,22 @@ python -m script.app
 
 | Function | Does |
 | --- | --- |
-| `callbacks.run_a(pairs, measured, reference)` | Run (a) → plots, rows, notices |
-| `callbacks.run_d(pairs, reference)` | Run (d), with the no-`T_req` notice |
+| `callbacks.run_a(segments, measured, nominal, reference, Cf0, Cr0, k_tbar)` | Online (a) → traces, yaw-rate check, rows, start values for O |
+| `callbacks.run_d(segments, iso, t_max, min_points, band_pct)` | Online (d) → cloud, K_lat / u_fr traces, rows, notices |
 | `callbacks.run_closed_loop(upload)` | Plot the simulator's closed-loop file |
 | `simulator_run.run_all(out_root)` | Run every scenario config, slow inputs on; one failure doesn't stop the rest |
 | `online.run_online(...)` | Run the selected online backend for (b), (c), (e) |
 | `slow_upload.run_uploaded_slow(...)` | Run the (c) slow-parameter code in a separate process |
 | `uploads.load_pair(ego, gt, folder)` | Upload pair → Log Loader → `Log` |
 | `uploads.read_parameters(path)` | `parameter,value` CSV → dict |
-| `figures.estimate_vs_ref`, `figures.output_error`, `figures.overlay` | Main plot types |
-| `tables.nominal_rows`, `tables.eps_rows`, `tables.row` | Table rows with error % and tier |
+| `figures.estimate_vs_ref`, `figures.output_error`, `figures.overlay`, `figures.traces`, `figures.torque_cloud` | Main plot types |
+| `tables.nominal_online_rows`, `tables.eps_online_rows`, `tables.row` | Table rows with error % and tier |
 
 ## Constants
 
 | Constant | File | Meaning |
 | --- | --- | --- |
 | `ONLINE_BACKENDS` | `layout.py` | Backend choices in Sidebar O |
-| `NOMINAL_TARGETS`, `EPS_TARGETS` | `tables.py` | Target error % per parameter (PRD section 3) |
+| `NOMINAL_TARGETS` | `tables.py` | Target error % for `Cf`, `Cr`, `K_us` (PRD section 3) |
+| `SEGMENTS`, `D_ISO_LOGS`, `A_NUMBERS`, `D_NUMBERS` | `layout.py` | Upload slots and number boxes of tabs (a), (d) |
 | `OUTPUT_ERROR_TARGET` | `tables.py` | 5% of amplitude |

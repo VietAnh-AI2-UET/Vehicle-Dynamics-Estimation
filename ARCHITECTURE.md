@@ -36,7 +36,7 @@ One rule holds everything together: **estimators read only the `ego` log.** The 
 | `script/estimators/nominal/` | (a) nominal identification, M1 |
 | `script/estimators/EPS/` | (d) EPS identification, M7 |
 | `script/estimators/online/` | (a), (d) learned online from normal driving (openpilot `paramsd` / `torqued` style) |
-| `script/app/` | M11 web UI (Dash) |
+| `script/app/` | M11 web UI (Dash); tabs (a), (d) run the online estimators |
 | `vde/` | Online estimators (b), (c), (e) — Member B |
 | `script/slow_runtime/` | Packaged slow-parameter research code the UI runs for (c) |
 | `benchmarks/` | Validation scripts for the online estimators |
