@@ -202,6 +202,11 @@ def tab_d() -> dcc.Tab:
                [_upload(upload_id("d", key, "ego"), title) for key, title in D_ISO_LOGS]),
         _group("Tuning", "All other tuning values: script/estimators/online/TUNING.md.",
                [_number(i, label, v) for i, label, v in D_NUMBERS]),
+        _group("References (optional, simulator)", "Select all <scenario>-gt.csv and <scenario>-sim-truth.csv "
+               "files of the segments at once. Reference K_lat, u_fr = the same gates and fit on the clean "
+               "simulator signals (true torque, true yaw rate, true hands-on flag). Scoring only.",
+               [_upload(upload_id("d", "refs", "file"), "gt + sim-truth files of the segments (several)",
+                        multiple=True)]),
     ])
     panel = _panel("d", "Steering torque per cornering, learned online",
                    "K_lat and friction u_fr from normal driving (torqued-style buckets + TLS line).", 2)
@@ -367,12 +372,13 @@ def _number(component_id: str, label: str, value: float | None) -> html.Div:
     ])
 
 
-def _upload(component_id: str, label: str, preset=None) -> html.Div:
-    """One csv upload box with a label. Shows the file name once chosen.
+def _upload(component_id: str, label: str, preset=None, multiple: bool = False) -> html.Div:
+    """One csv upload box with a label. Shows the file name(s) once chosen.
 
     Args:
         component_id: Id from ``upload_id``.
         label: Text next to the box.
+        multiple: Accept several files at once (contents and filename become lists).
 
     Returns:
         The box.
@@ -383,6 +389,7 @@ def _upload(component_id: str, label: str, preset=None) -> html.Div:
             id={"type": "upload", "index": component_id},
             accept=".csv",
             className="upload",
+            multiple=multiple,
             contents=preset[0] if preset else None, filename=preset[1] if preset else None,
             children=html.Div(preset[1] if preset else "Choose csv…", id={"type": "upload-name", "index": component_id}),
         ),

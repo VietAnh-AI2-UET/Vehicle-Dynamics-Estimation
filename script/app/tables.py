@@ -12,6 +12,11 @@ from script.estimators.online.nominal.run import NominalOnlineResult
 # (delta_off: 5 % of its injected 0.03 rad offset = 0.0015 rad ≈ 0.09°).
 ONLINE_A_TARGETS: dict[str, tuple[float, bool]] = {"k": (10.0, False), "i_s": (5.0, False), "delta_off": (0.0015, True)}
 
+# Targets of the learned values in tab (d), error in %. No PRD target; proposed:
+# K_lat ≤ 10 % (as the PRD's lumped (a) values), u_fr ≤ 30 % (friction from the cloud's
+# thickness is rough; same width as the online sanity band).
+ONLINE_D_TARGETS: dict[str, float] = {"K_lat": 10.0, "u_fr": 30.0}
+
 # Output error target: RMS error ≤ this % of the gt amplitude.
 OUTPUT_ERROR_TARGET = 5.0
 
@@ -44,23 +49,31 @@ def nominal_online_rows(result: NominalOnlineResult, reference: dict[str, float]
     return rows
 
 
-def eps_online_rows(result: EpsOnlineResult) -> list[dict]:
-    """Tab (d) table: final online values next to the batch prior. No references exist for these.
+def eps_online_rows(result: EpsOnlineResult, reference: tuple[float, float, int] | None = None) -> list[dict]:
+    """Tab (d) table: the two learned values with reference, error, target and status.
 
     Args:
         result: Result of ``online.EPS.run.identify``.
+        reference: ``(K_lat, u_fr, n_points)`` from ``evaluate.scoring.eps_reference``, or None.
 
     Returns:
-        One dict per table row.
+        One dict per table row. The ISO prior is shown as the start value.
     """
     c = result.trace.columns
-    rows = [
-        row("K_lat (m/s² per u)", float(c["K_lat"][-1]), None, None) | {"Reference": _fmt(result.prior.K_lat0), "Tier": "ISO prior"},
-        row("u_fr", float(c["u_fr"][-1]), None, None) | {"Reference": _fmt(result.prior.u_fr0), "Tier": "ISO prior"},
-    ]
-    rows.append(_info_row("first fit at (s)", result.t_first_fit))
-    rows.append(_info_row("accepted samples", float(c["accepted"].sum())))
-    rows.append(_info_row("torque input", None) | {"Estimate": result.input_signal})
+    ref_k, ref_fr = (reference[0], reference[1]) if reference else (None, None)
+    settled = f"first fit {result.t_first_fit:.0f} s" if result.t_first_fit is not None else "no fit yet"
+    rows = []
+    for name, key, value, start, ref in (("K_lat (m/s² per u)", "K_lat", c["K_lat"][-1], result.prior.K_lat0, ref_k),
+                                         ("u_fr", "u_fr", c["u_fr"][-1], result.prior.u_fr0, ref_fr)):
+        target = ONLINE_D_TARGETS[key]
+        out = {"Parameter": name, "Reference": f"prior {_fmt(start)}", "Estimate": f"{_fmt(value)} ({settled})",
+               "Error %": "—", "Target": f"≤ {target:g} %", "Tier": "No reference", "Status": ""}
+        if ref is not None:
+            out |= {"Reference": f"{_fmt(ref)} (prior {_fmt(start)})", "Tier": "Reference"}
+            if np.isfinite(value):  # no fit yet and no prior → nothing to score
+                err = abs(value - ref) / abs(ref) * 100
+                out |= {"Error %": _fmt(err, ".1f"), "Status": "Pass" if err <= target else "Fail"}
+        rows.append(out)
     return rows
 
 
@@ -89,12 +102,6 @@ def _learned_row(name: str, value: float, start: float, std: float, t_settled: f
     return out | {"Reference": f"{_fmt(reference)} (start {_fmt(start)})", "Tier": "Reference",
                   "Error %": _fmt(err, ".2g") + " (abs)" if absolute else _fmt(err, ".1f"),
                   "Status": "Pass" if err <= target else "Fail"}
-
-
-def _info_row(name: str, value: float | None) -> dict:
-    """A diagnostic number, not scored."""
-    return {"Parameter": name, "Reference": "—", "Estimate": _fmt(value), "Error %": "—",
-            "Target": "—", "Tier": "Info", "Status": ""}
 
 
 def row(name: str, estimate: float | None, reference: float | None, target: float | None) -> dict:

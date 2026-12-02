@@ -96,9 +96,20 @@ def test_run_d_online_on_simulator_circle(circle):
     out = run_d([_upload(circle / "circle-ego.csv")], {"step": None}, 10.0, 500, 0)
     assert out.error == ""
     assert "T_req" in out.notice  # FR-U12: no T_req → motor torque
-    rows = {r["Parameter"]: r for r in out.rows}
-    assert rows["torque input"]["Estimate"] == "T_EPS"
+    assert [r["Parameter"] for r in out.rows] == ["K_lat (m/s² per u)", "u_fr"]
+    assert all(r["Tier"] == "No reference" for r in out.rows)  # no gt / truth given
     assert len(out.figures) == 2
+
+
+def test_run_d_scores_against_clean_simulator_reference(circle):
+    names = ("circle-gt.csv", "circle-sim-truth.csv")
+    refs = tuple(map(list, zip(*[_upload(circle / n) for n in names])))
+    out = run_d([_upload(circle / "circle-ego.csv")], {}, 10.0, 500, 0, refs=refs)
+    assert out.error == ""
+    rows = {r["Parameter"]: r for r in out.rows}
+    assert rows["K_lat (m/s² per u)"]["Tier"] == "Reference"
+    # circle turns one way only: buckets never fill, no fit, no prior → reference shown, nothing scored
+    assert rows["K_lat (m/s² per u)"]["Status"] == "" and rows["K_lat (m/s² per u)"]["Error %"] == "—"
 
 
 def test_run_d_errors(circle):

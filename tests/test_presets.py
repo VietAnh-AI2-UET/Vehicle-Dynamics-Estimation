@@ -13,12 +13,13 @@ def test_files_name_every_upload_box_of_the_tab():
     assert a["a-seg1-ego"].name == "straight-ego.csv" and a["a-nominal-file"].name == "vehicle-nominal.csv"
     assert a["a-measured-file"].name == "vehicle-measured.csv" and len(a) == 9
     d = presets.files("d")
-    assert d["d-ramp-ego"].name == "slow_ramp-ego.csv" and "d-measured-file" not in d and len(d) == 9
+    assert d["d-ramp-ego"].name == "slow_ramp-ego.csv" and "d-measured-file" not in d and len(d) == 10
+    assert [p.name for p in d["d-refs-file"]][:2] == ["straight-gt.csv", "straight-sim-truth.csv"]
 
 
 def test_load_reports_missing_files(tmp_path):
     found, missing = presets.load("d", tmp_path)
-    assert found == {} and len(missing) == 9
+    assert found == {} and len(missing) == 9 + 8  # 9 single boxes + 4 scenarios × (gt, truth)
 
 
 @pytest.mark.parametrize("tab", ("a", "d"))
@@ -41,6 +42,8 @@ def test_button_fills_every_box_over_http(tab):
     assert len(boxes) == len(found)
     for box in boxes:
         contents, name = result[box]["contents"], result[box]["filename"]
+        if isinstance(name, list):  # multi-file references box
+            contents, name = contents[0], name[0]
         assert contents.startswith("data:text/csv;base64,") and name.endswith(".csv")
         assert base64.b64decode(contents.split(",", 1)[1]).startswith(b"t") or name.startswith("vehicle-")
 

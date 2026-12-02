@@ -18,6 +18,7 @@ from script.estimators.online.EPS import inputs as eps_inputs
 from script.estimators.online.EPS import run as eps_run
 from script.estimators.online.EPS.config import EpsOnlineConfig
 from script.estimators.online.EPS.learner import LatPrior
+from script.estimators.online.evaluate.scoring import eps_reference
 from script.estimators.online.nominal import inputs as nominal_inputs
 from script.estimators.online.nominal import run as nominal_run
 from script.estimators.online.nominal.config import NominalOnlineConfig
@@ -106,7 +107,7 @@ def run_a(segments: list[Upload], measured: Upload, nominal: Upload, reference: 
 
 
 def run_d(segments: list[Upload], iso: dict[str, Upload], t_max: float | None = 10.0,
-          min_points: float | None = 4000, band_pct: float | None = 30) -> TabOutput:
+          min_points: float | None = 4000, band_pct: float | None = 30, refs: Upload = None) -> TabOutput:
     """Run (d), online: batch prior from ISO logs, then buckets + TLS over the drive.
 
     Args:
@@ -115,6 +116,8 @@ def run_d(segments: list[Upload], iso: dict[str, Upload], t_max: float | None = 
         t_max: Largest torque command in Nm (normalises torque).
         min_points: Points needed before the first fit.
         band_pct: Band around the prior in %, 0 = no band.
+        refs: Multi-file upload ``(contents list, name list)`` with each segment's ``<name>-gt.csv`` and
+            ``<name>-sim-truth.csv``, or None. Scoring only: gives reference ``K_lat``, ``u_fr``.
 
     Returns:
         Panel D content, or only ``error`` when the run is blocked.
@@ -139,16 +142,21 @@ def run_d(segments: list[Upload], iso: dict[str, Upload], t_max: float | None = 
             used = prior if cfg.sanity_band > 0 else LatPrior()
             result = eps_run.identify([eps_inputs.from_table(t, n) for n, t in logs], used, cfg)
             result.prior = prior
+            reference = _eps_reference(segments, refs, cfg, folder)
     except ValueError as err:
         return TabOutput(error=str(err))
 
     c, pts = result.trace.columns, result.trace.points
-    cloud = figures.torque_cloud(pts["a_lat"], pts["u"], {"Online": float(c["K_lat"][-1]),
-                                                           "ISO prior": result.prior.K_lat0})
-    # A non-positive prior is meaningless (see notice); drawing it would squash the online line.
-    k0 = result.prior.K_lat0 if result.prior.K_lat0 is not None and result.prior.K_lat0 > 0 else None
-    lines = figures.traces(c["t"], {"K_lat (m/s² per u)": (c["K_lat"], k0),
-                                    "u_fr": (c["u_fr"], result.prior.u_fr0)}, c["segment"], ref_label="ISO prior")
+    lines_k = {"Online": float(c["K_lat"][-1]), "ISO prior": result.prior.K_lat0}
+    if reference is not None:  # dashed lines show the clean-signal reference when there is one
+        lines_k = {"Online": float(c["K_lat"][-1]), "Reference": reference[0]}
+        dashed, label = {"K_lat": reference[0], "u_fr": reference[1]}, "Reference"
+    else:  # else the ISO prior; a non-positive prior is meaningless (see notice) and would squash the line
+        k0 = result.prior.K_lat0 if result.prior.K_lat0 is not None and result.prior.K_lat0 > 0 else None
+        dashed, label = {"K_lat": k0, "u_fr": result.prior.u_fr0}, "ISO prior"
+    cloud = figures.torque_cloud(pts["a_lat"], pts["u"], lines_k)
+    lines = figures.traces(c["t"], {"K_lat (m/s² per u)": (c["K_lat"], dashed["K_lat"]),
+                                    "u_fr": (c["u_fr"], dashed["u_fr"])}, c["segment"], ref_label=label)
     notes = list(result.warnings)
     if result.t_first_fit is None:
         notes.append(f"never enough points to fit ({int(c['accepted'].sum())} accepted, "
@@ -156,7 +164,33 @@ def run_d(segments: list[Upload], iso: dict[str, Upload], t_max: float | None = 
     if result.prior.K_lat0 is not None and result.prior.K_lat0 <= 0:
         notes.append("ISO prior K_lat0 ≤ 0: the ISO logs gave no usable line (in the simulator, open-loop EPS torque "
                      "has no tyre aligning torque)" + ("; set the band to 0" if cfg.sanity_band > 0 else ""))
-    return TabOutput(figures=[cloud, lines], rows=tables.eps_online_rows(result), notice="; ".join(notes))
+    if refs and reference is None:
+        notes.append("references given, but no segment had both its gt and sim-truth file with a hands-off "
+                     "point: no reference K_lat, u_fr")
+    return TabOutput(figures=[cloud, lines], rows=tables.eps_online_rows(result, reference), notice="; ".join(notes))
+
+
+def _eps_reference(segments: list[Upload], refs: Upload, cfg: EpsOnlineConfig, folder: Path):
+    """Reference K_lat, u_fr from the segments' gt + sim truth (scoring only), or None.
+
+    Each segment ``<name>-ego.csv`` is matched with ``<name>-gt.csv`` and ``<name>-sim-truth.csv``
+    from the multi-file upload; the clean signals go through ``evaluate.scoring.eps_reference``.
+    """
+    if not refs:
+        return None
+    contents, names = refs
+    files = {Path(n).name: (c, n) for c, n in zip(contents, names)}
+    triples = []
+    for i, up in enumerate(segments):
+        if up is None:
+            continue
+        name = Path(up[1]).stem.removesuffix("-ego")
+        gt, truth = files.get(f"{name}-gt.csv"), files.get(f"{name}-sim-truth.csv")
+        if gt is None or truth is None:
+            continue
+        log = uploads.load_pair(up, gt, folder / f"r{i}", truth)
+        triples.append((log.ego, log.gt, log.refs))
+    return eps_reference(triples, cfg) if triples else None
 
 
 def _segment_tables(segment_uploads: list[Upload], folder: Path) -> list[tuple[str, dict]]:
@@ -223,7 +257,7 @@ def register(app: Dash, *, state_replay_url: str | None = None, run_demo=False) 
     a_segs = [layout.upload_id("a", seg, "ego") for seg in layout.SEGMENTS]
     a_keys = a_segs + [layout.upload_id("a", k, "file") for k in ("measured", "nominal", "reference")]
     d_segs = [layout.upload_id("d", seg, "ego") for seg in layout.SEGMENTS]
-    d_keys = d_segs + [layout.upload_id("d", k, "ego") for k, _ in layout.D_ISO_LOGS]
+    d_keys = d_segs + [layout.upload_id("d", k, "ego") for k, _ in layout.D_ISO_LOGS] + ["d-refs-file"]
     o_keys = [layout.upload_id("o", k, "file") for k, _, _ in layout.O_FILES]
     o_keys += [layout.upload_id("o", "nominal", "file")]
     hidden, shown = {"display": "none"}, {}
@@ -270,6 +304,8 @@ def register(app: Dash, *, state_replay_url: str | None = None, run_demo=False) 
         prevent_initial_call=True,
     )
     def show_file_name(filename):
+        if isinstance(filename, list):  # multi-file box
+            return f"{len(filename)} files: " + ", ".join(filename) if filename else "Choose csv…"
         return filename or "Choose csv…"
 
     @app.callback(*[Output(tid,'disabled') for tid,_,_ in layout.O_THRESHOLDS],Input('o-backend','value'))
@@ -293,7 +329,7 @@ def register(app: Dash, *, state_replay_url: str | None = None, run_demo=False) 
         up = _collect(d_keys, values[: 2 * len(d_keys)])
         t_max, min_points, band = values[2 * len(d_keys):]
         iso = {k: up[layout.upload_id("d", k, "ego")] for k, _ in layout.D_ISO_LOGS}
-        return _show(run_d([up[k] for k in d_segs], iso, t_max, min_points, band), 2)
+        return _show(run_d([up[k] for k in d_segs], iso, t_max, min_points, band, refs=up["d-refs-file"]), 2)
 
     closed = {"type": "upload", "index": layout.upload_id("e", "closed", "file")}
 
