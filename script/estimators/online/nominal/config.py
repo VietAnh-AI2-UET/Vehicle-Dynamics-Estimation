@@ -23,6 +23,11 @@ class NominalOnlineConfig:
         True, "Average the yaw rate while standing still and subtract it as the gyro offset. Off: give the offset "
         "from M2, or it ends up in delta_off.")
     standstill_v: float = tunable(0.1, "Speed below which the car counts as standing still (for the gyro offset).", "m/s")
+    k_tbar: float = tunable(
+        0.0, "Torsion-bar stiffness. When > 0, the steering angle is corrected by the bar twist: "
+        "angle − T_sens / k_tbar, because the angle sensor sits on the wheel side of the bar while the road "
+        "wheels follow the column side. 0 = off. Matters when the driver holds the wheel (≈ −10 % on k in the "
+        "simulator's lane_keep).", "Nm/rad")
     k_min: float = tunable(0.5, "Lowest allowed tyre-grip scale k. Stops a bad stretch of data from collapsing grip.")
     k_max: float = tunable(2.0, "Highest allowed tyre-grip scale k.")
     i_s_band: float = tunable(

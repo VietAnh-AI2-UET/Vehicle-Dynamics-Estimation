@@ -72,9 +72,10 @@ def run_drive(ekf: CarEkf, segments: list[OnlineLog]) -> NominalTrace:
         ekf.start_segment()
         dt0 = float(np.median(np.diff(seg.t))) if len(seg.t) > 1 else 0.01
         shift = (t_end + dt0 - seg.t[0]) if s_idx else -seg.t[0]
+        sw = steering_angle(seg, ekf.cfg.k_tbar)
         for j in range(len(seg.t)):
             t = float(seg.t[j]) + shift
-            out = ekf.step(t, float(seg.delta_sw[j]), float(seg.v[j]), float(seg.r[j]), float(seg.a_y[j]))
+            out = ekf.step(t, float(sw[j]), float(seg.v[j]), float(seg.r[j]), float(seg.a_y[j]))
             std = ekf.std
             k = float(ekf.x[K])
             cols["t"][i], cols["segment"][i] = t, s_idx
@@ -86,6 +87,26 @@ def run_drive(ekf: CarEkf, segments: list[OnlineLog]) -> NominalTrace:
             i += 1
         t_end = cols["t"][i - 1]
     return NominalTrace(columns=cols, segment_names=[s.name for s in segments])
+
+
+def steering_angle(seg: OnlineLog, k_tbar: float) -> np.ndarray:
+    """Steering angle fed to the filter: measured, minus the torsion-bar twist when ``k_tbar > 0``.
+
+    Args:
+        seg: Segment.
+        k_tbar: Torsion-bar stiffness in Nm/rad, 0 = no correction.
+
+    Returns:
+        Angle in rad, per sample (sample-wise, so still causal).
+
+    Raises:
+        ValueError: If a correction is asked for but the segment has no ``T_sens``.
+    """
+    if k_tbar <= 0:
+        return seg.delta_sw
+    if seg.T_sens is None:
+        raise ValueError(f"{seg.name}: k_tbar is set but the log has no T_sens column")
+    return seg.delta_sw - seg.T_sens / k_tbar
 
 
 def summarise(trace: NominalTrace, prior: NominalPrior, config: NominalOnlineConfig) -> NominalSummary:

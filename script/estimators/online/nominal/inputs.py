@@ -12,6 +12,9 @@ from ..common.reader import check_columns, read_columns
 # Columns online (a) reads from a cleaned ego log (M12 names, SI, 100 Hz).
 REQUIRED_COLUMNS: tuple[str, ...] = ("t", "delta_sw", "r", "v", "a_y")
 
+# Read when present: torsion-bar torque, for the optional twist correction (config ``k_tbar``).
+OPTIONAL_COLUMNS: tuple[str, ...] = ("T_sens",)
+
 
 @dataclass
 class OnlineLog:
@@ -24,6 +27,7 @@ class OnlineLog:
         r: Yaw rate, raw, in rad/s.
         v: Vehicle speed in m/s.
         a_y: Lateral acceleration, raw, in m/s².
+        T_sens: Torsion-bar torque in Nm, or None.
     """
 
     name: str
@@ -32,6 +36,7 @@ class OnlineLog:
     r: np.ndarray
     v: np.ndarray
     a_y: np.ndarray
+    T_sens: np.ndarray | None = None
 
 
 def from_table(table: dict[str, np.ndarray], name: str) -> OnlineLog:
@@ -48,7 +53,13 @@ def from_table(table: dict[str, np.ndarray], name: str) -> OnlineLog:
         ValueError: If a required column is missing or has NaN.
     """
     check_columns(table, REQUIRED_COLUMNS, name)
-    return OnlineLog(name=name, **{c: np.asarray(table[c], dtype=float) for c in REQUIRED_COLUMNS})
+    T_sens = table.get("T_sens")
+    if T_sens is not None and np.isnan(np.asarray(T_sens, dtype=float)).any():
+        T_sens = None
+    return OnlineLog(
+        name=name, **{c: np.asarray(table[c], dtype=float) for c in REQUIRED_COLUMNS},
+        T_sens=None if T_sens is None else np.asarray(T_sens, dtype=float),
+    )
 
 
 def load_log(path: Path) -> OnlineLog:
@@ -61,7 +72,7 @@ def load_log(path: Path) -> OnlineLog:
         The segment.
     """
     path = Path(path)
-    table = read_columns(path, REQUIRED_COLUMNS)  # its errors already name the file
+    table = read_columns(path, REQUIRED_COLUMNS, OPTIONAL_COLUMNS)  # its errors already name the file
     try:
         return from_table(table, path.stem.removesuffix("-ego"))
     except ValueError as err:

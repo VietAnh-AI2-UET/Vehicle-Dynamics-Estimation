@@ -209,3 +209,21 @@ def test_straight_road_moves_only_delta_off():
     assert not tr["shape_learn"].any()
     assert np.all(tr["k"] == 1.0) and np.all(tr["i_s"] == I_S0)
     assert tr["delta_off"][-1] == pytest.approx(D_OFF_TRUE, abs=0.003)
+
+
+def test_torsion_bar_twist_correction(drive):
+    """Sensor angle = column angle + T_sens / k_tbar; the correction removes the twist."""
+    k_tbar, rng = 115.0, np.random.default_rng(13)
+    twisted = []
+    for s in drive[:4]:
+        T_sens = 2.0 * np.sign(s.delta_sw) + rng.normal(0, 0.05, len(s.t))  # driver holds into the turn
+        twisted.append(dataclasses.replace(s, delta_sw=s.delta_sw + T_sens / k_tbar, T_sens=T_sens))
+    plain = identify(_measured(), _prior(), twisted).summary.final
+    fixed = identify(_measured(), _prior(), twisted, NominalOnlineConfig(k_tbar=k_tbar)).summary.final
+    def err(f):
+        return abs(f["k"] / K_TRUE - 1) + abs(f["i_s"] / I_S_TRUE - 1)
+
+    assert fixed["k"] == pytest.approx(K_TRUE, rel=0.05) and fixed["i_s"] == pytest.approx(I_S_TRUE, rel=0.05)
+    assert err(fixed) < 0.5 * err(plain)
+    with pytest.raises(ValueError, match="T_sens"):
+        identify(_measured(), _prior(), drive[:1], NominalOnlineConfig(k_tbar=k_tbar))
