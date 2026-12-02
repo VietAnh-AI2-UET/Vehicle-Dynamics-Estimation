@@ -158,8 +158,13 @@ def run_d(segments: list[Upload], iso: dict[str, Upload], t_max: float | None = 
     else:  # else the ISO prior; a non-positive prior is meaningless (see notice) and would squash the line
         dashed, label = {"K_lat": result.prior.K_lat0, "u_fr": result.prior.u_fr0}, "ISO prior"
     cloud = figures.torque_cloud(pts["a_lat"], pts["u"], lines_k)
-    lines = figures.traces(c["t"], {"K_lat (m/s² per u)": (c["K_lat"], dashed["K_lat"]),
-                                    "u_fr": (c["u_fr"], dashed["u_fr"])}, c["segment"], ref_label=label)
+    n_points = sum(c[k] for k in c if k.startswith("n_b"))
+    lines = figures.traces(c["t"], {  # third row: why the first two start late
+        "K_lat (m/s² per u)": (c["K_lat"], dashed["K_lat"]),
+        "u_fr": (c["u_fr"], dashed["u_fr"]),
+        f"Points in buckets (fit needs {cfg.min_points_total}, each bucket ≥ {cfg.bucket_min_points})":
+            (n_points, float(cfg.min_points_total), f"{cfg.min_points_total} points needed"),
+    }, c["segment"], ref_label=label, first_fit=result.t_first_fit)
     notes = list(result.warnings)
     if result.t_first_fit is None:
         notes.append(f"never enough points to fit ({int(c['accepted'].sum())} accepted, "
