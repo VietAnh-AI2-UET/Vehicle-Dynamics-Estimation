@@ -9,16 +9,24 @@ from dash import dcc, html
 from . import figures
 from .online import DEFAULT_ONLINE_BACKEND
 
-# Manoeuvre logs per tab: (key, title shown in the sidebar).
-A_LOGS: tuple[tuple[str, str], ...] = (
-    ("circle", "Circle (ISO 4138)"),
-    ("step", "Step-steer (ISO 7401)"),
-    ("sweep", "Sine sweep (ISO 7401)"),
-)
-D_LOGS: tuple[tuple[str, str], ...] = (
+# Drive segments for the online tabs (a) and (d): one ego log each, run in this order.
+SEGMENTS: tuple[str, ...] = ("seg1", "seg2", "seg3", "seg4", "seg5", "seg6")
+# ISO logs that give tab (d) its batch prior K_lat0, u_fr0: (key, title).
+D_ISO_LOGS: tuple[tuple[str, str], ...] = (
     ("step", "Step"),
     ("sweep", "Sine sweep"),
     ("ramp", "Slow ramp"),
+)
+# Number inputs per online tab: (id, label, default). Empty = not used.
+A_NUMBERS: tuple[tuple[str, str, float | None], ...] = (
+    ("a-cf0", "Cf0 by hand (N/rad), overrides the file", None),
+    ("a-cr0", "Cr0 by hand (N/rad), overrides the file", None),
+    ("a-ktbar", "Torsion-bar stiffness k_tbar (Nm/rad), 0 = no twist correction", 0.0),
+)
+D_NUMBERS: tuple[tuple[str, str, float | None], ...] = (
+    ("d-tmax", "t_max: largest torque command (Nm)", 10.0),
+    ("d-minpts", "Points needed before the first fit", 4000),
+    ("d-band", "Band around the ISO prior (±%), 0 = no band", 30),
 )
 
 # dcc.Tabs ships its own light styles; these match the mock's dark tab bar.
@@ -68,7 +76,7 @@ def upload_id(tab: str, log: str, kind: str) -> str:
 
     Args:
         tab: ``"a"``, ``"d"`` or ``"o"`` (Sidebar O).
-        log: Manoeuvre key, or ``"measured"`` / ``"reference"`` / ``"nominal"`` / an ``O_FILES`` key.
+        log: Segment / ISO-log key, or ``"measured"`` / ``"reference"`` / ``"nominal"`` / an ``O_FILES`` key.
         kind: ``"ego"``, ``"gt"`` or ``"file"``.
 
     Returns:
@@ -115,43 +123,51 @@ def sim_bar() -> html.Div:
 
 
 def tab_a() -> dcc.Tab:
-    """Tab (a): sidebar A (3 log pairs, measured, reference, Run) and panel A.
+    """Tab (a), online: drive segments, measured file, stiffness prior, tuning, reference; panel A.
 
-    Panel A: error line, circle plot, output-error plot, parameter table.
+    Panel A: error line, notice, parameter traces, yaw-rate check, parameter table.
 
     Returns:
         The tab.
     """
-    sidebar = _sidebar("a", "Run identification (a)", [
-        _group("Manoeuvre logs", "ego columns: t, Steering wheel angle, Lateral acceleration raw, "
-               "Yaw rate raw, Vehicle speed. gt only feeds the output error.",
-               [_pair("a", key, title) for key, title in A_LOGS]),
-        _group("Measured parameters (required)", "parameter, value, source. Rows: m, lf, lr, steering_ratio; "
-               "optional Iz.", [_upload(upload_id("a", "measured", "file"), "csv")]),
-        _group("Reference parameters (optional)", "Simulator only. e.g. Cf0, Cr0, K_us, Iz.",
+    sidebar = _sidebar("a", "Run online (a)", [
+        _group("Drive segments (in order)", "Raw ego logs of normal driving, several speeds. Each segment "
+               "restarts the motion state; learned values carry over. Start with a standstill (gyro offset).",
+               [_upload(upload_id("a", seg, "ego"), f"Segment {i}") for i, seg in enumerate(SEGMENTS, 1)]),
+        _group("Measured parameters (required)", "parameter, value, source. Rows: m, lf, lr, steering_ratio "
+               "(start value of i_s); optional Iz.", [_upload(upload_id("a", "measured", "file"), "csv")]),
+        _group("Stiffness prior", "nominal-set csv (parameter, value): Cf0, Cr0, optional Iz. Online grip = "
+               "k × prior; the front/rear ratio stays the prior's. Numbers typed below win over the file.",
+               [_upload(upload_id("a", "nominal", "file"), "csv"), *[_number(i, label, v) for i, label, v in A_NUMBERS]]),
+        _group("Reference parameters (optional)", "Simulator only. Cf0, Cr0, K_us: scores Cf, Cr, K_us.",
                [_upload(upload_id("a", "reference", "file"), "csv")]),
     ])
-    panel = _panel("a", "Nominal identification", "Offline, once, from ISO 4138 and ISO 7401 logs.", 2)
+    panel = _panel("a", "Nominal parameters, learned online",
+                   "k, i_s, delta_off from normal driving, one 10 ms sample at a time (paramsd-style EKF).", 2)
     return dcc.Tab(label="(a) Nominal", value="a", style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
                    children=html.Div(className="app", children=[sidebar, panel]))
 
 
 def tab_d() -> dcc.Tab:
-    """Tab (d): sidebar D (3 log pairs, reference, Run) and panel D.
+    """Tab (d), online: ISO logs for the prior, drive segments, tuning; panel D.
 
-    Panel D: error line, no-``T_req`` notice, output-error plot, parameter table.
+    Panel D: error line, notice, torque/lateral-acceleration cloud, K_lat and u_fr traces, table.
 
     Returns:
         The tab.
     """
-    sidebar = _sidebar("d", "Run identification (d)", [
-        _group("EPS logs", "ego columns: t, Steering wheel angle, Steering wheel speed, Steering torque, "
-               "Steering motor torque, Vehicle speed. Optional: T_req. gt gives Steering robot angle.",
-               [_pair("d", key, title) for key, title in D_LOGS]),
-        _group("Reference parameters (optional)", "Simulator or bench. Names: J_c, B_c, k_tb, T_fric, tau_d "
-               "(SI).", [_upload(upload_id("d", "reference", "file"), "csv")]),
+    sidebar = _sidebar("d", "Run online (d)", [
+        _group("Drive segments (in order)", "Raw ego logs of normal driving. ego columns: t, Vehicle speed, "
+               "Yaw rate raw, Steering wheel speed, Steering motor torque, Steering torque; optional T_req.",
+               [_upload(upload_id("d", seg, "ego"), f"Segment {i}") for i, seg in enumerate(SEGMENTS, 1)]),
+        _group("ISO logs for the prior (optional)", "Batch K_lat0, u_fr0 with the same gates and fit. "
+               "Without them: no start value and no band.",
+               [_upload(upload_id("d", key, "ego"), title) for key, title in D_ISO_LOGS]),
+        _group("Tuning", "All other tuning values: script/estimators/online/TUNING.md.",
+               [_number(i, label, v) for i, label, v in D_NUMBERS]),
     ])
-    panel = _panel("d", "EPS model and identification", "Offline, from step, sine sweep and slow ramp logs.", 1)
+    panel = _panel("d", "Steering torque per cornering, learned online",
+                   "K_lat and friction u_fr from normal driving (torqued-style buckets + TLS line).", 2)
     return dcc.Tab(label="(d) EPS", value="d", style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
                    children=html.Div(className="app", children=[sidebar, panel]))
 
@@ -306,21 +322,11 @@ def _panel(tab: str, title: str, subtitle: str, n_plots: int, extra: list | None
     ])
 
 
-def _pair(tab: str, log: str, title: str) -> html.Div:
-    """One manoeuvre: an ego upload and an optional gt upload.
-
-    Args:
-        tab: ``"a"`` or ``"d"``.
-        log: Manoeuvre key.
-        title: Shown above the two boxes.
-
-    Returns:
-        The pair.
-    """
-    return html.Div(className="pair", children=[
-        html.Span(title, className="pair-title"),
-        _upload(upload_id(tab, log, "ego"), "ego log"),
-        _upload(upload_id(tab, log, "gt"), "gt log (optional)"),
+def _number(component_id: str, label: str, value: float | None) -> html.Div:
+    """One number box with a label (online tuning in tabs (a), (d))."""
+    return html.Div(className="field", children=[
+        html.Span(label),
+        dcc.Input(id=component_id, type="number", value=value, debounce=True, className="number"),
     ])
 
 

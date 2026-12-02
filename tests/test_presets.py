@@ -10,15 +10,15 @@ from script.app.__main__ import create_app
 
 def test_files_name_every_upload_box_of_the_tab():
     a = presets.files("a")
-    assert a["a-circle-ego"].name == "circle-ego.csv" and a["a-sweep-gt"].name == "sine_sweep-gt.csv"
-    assert a["a-measured-file"].name == "vehicle-measured.csv" and len(a) == 8
+    assert a["a-seg1-ego"].name == "straight-ego.csv" and a["a-nominal-file"].name == "vehicle-nominal.csv"
+    assert a["a-measured-file"].name == "vehicle-measured.csv" and len(a) == 9
     d = presets.files("d")
-    assert d["d-ramp-ego"].name == "slow_ramp-ego.csv" and "d-measured-file" not in d and len(d) == 7
+    assert d["d-ramp-ego"].name == "slow_ramp-ego.csv" and "d-measured-file" not in d and len(d) == 9
 
 
 def test_load_reports_missing_files(tmp_path):
     found, missing = presets.load("d", tmp_path)
-    assert found == {} and len(missing) == 7
+    assert found == {} and len(missing) == 9
 
 
 @pytest.mark.parametrize("tab", ("a", "d"))

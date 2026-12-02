@@ -1,17 +1,18 @@
 """Fixed test files for tabs (a) and (d). One button fills every upload box of the tab.
 
-Tabs (a) and (d) always run the same simulator manoeuvres, so their inputs never change.
-The files come from ``data/sim``, written by "Run simulator".
+The files come from ``data/sim``, written by "Run simulator". Both tabs get the same
+"normal drive" (straight first, for the standstill gyro offset), as in the online evaluation.
 """
 
 import base64
 from pathlib import Path
 
+from script.estimators.online.evaluate.experiments import DRIVE
+
 SIM_ROOT = Path(__file__).resolve().parents[2] / "data" / "sim"
 
-# Manoeuvre key in the sidebar → simulator scenario folder.
-A_SCENARIOS = {"circle": "circle", "step": "step_steer", "sweep": "sine_sweep"}
-D_SCENARIOS = {"step": "step_steer", "sweep": "sine_sweep", "ramp": "slow_ramp"}
+# ISO key in sidebar D → simulator scenario folder (batch prior K_lat0, u_fr0).
+D_ISO_SCENARIOS = {"step": "step_steer", "sweep": "sine_sweep", "ramp": "slow_ramp"}
 
 
 def files(tab: str, root: Path = SIM_ROOT) -> dict[str, Path]:
@@ -22,16 +23,15 @@ def files(tab: str, root: Path = SIM_ROOT) -> dict[str, Path]:
         root: Simulator output folder.
 
     Returns:
-        One entry per upload box of the tab, in sidebar order.
+        One entry per upload box filled, in sidebar order.
     """
-    scenarios = A_SCENARIOS if tab == "a" else D_SCENARIOS
-    out = {}
-    for key, name in scenarios.items():
-        out[f"{tab}-{key}-ego"] = root / name / f"{name}-ego.csv"
-        out[f"{tab}-{key}-gt"] = root / name / f"{name}-gt.csv"
+    out = {f"{tab}-seg{i}-ego": root / name / f"{name}-ego.csv" for i, name in enumerate(DRIVE, 1)}
     if tab == "a":
         out["a-measured-file"] = root / "circle" / "vehicle-measured.csv"
-    out[f"{tab}-reference-file"] = root / next(iter(scenarios.values())) / "vehicle-reference.csv"
+        out["a-nominal-file"] = root / "circle" / "vehicle-nominal.csv"
+        out["a-reference-file"] = root / "circle" / "vehicle-reference.csv"
+    else:
+        out |= {f"d-{key}-ego": root / name / f"{name}-ego.csv" for key, name in D_ISO_SCENARIOS.items()}
     return out
 
 

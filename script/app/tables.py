@@ -1,17 +1,12 @@
 """Rows of the parameter tables: estimate, reference, error %, tier, status. Pure."""
 
-from dataclasses import asdict
-
 import numpy as np
 
-from script.estimators.EPS.run import EpsResult
-from script.estimators.nominal.run import NominalResult
+from script.estimators.online.EPS.run import EpsOnlineResult
+from script.estimators.online.nominal.run import NominalOnlineResult
 
 # Target error in % per parameter (PRD section 5). None = not set.
-NOMINAL_TARGETS: dict[str, float | None] = {"Cf0": 10, "Cr0": 10, "K_us": 10, "Iz": 5}
-EPS_TARGETS: dict[str, float | None] = {
-    "J_c": 15, "B_c": 10, "k_tb": 5, "T_fric": 10, "tau_d": 10,
-}
+NOMINAL_TARGETS: dict[str, float | None] = {"Cf": 10, "Cr": 10, "K_us": 10}
 
 # Output error target: RMS error ≤ this % of the gt amplitude.
 OUTPUT_ERROR_TARGET = 5.0
@@ -20,37 +15,64 @@ OUTPUT_ERROR_TARGET = 5.0
 COLUMNS: tuple[str, ...] = ("Parameter", "Reference", "Estimate", "Error %", "Target", "Tier", "Status")
 
 
-def nominal_rows(result: NominalResult, reference: dict[str, float]) -> list[dict]:
-    """Tab (a) table: measured rows (not scored), then estimated rows.
+def nominal_online_rows(result: NominalOnlineResult, reference: dict[str, float]) -> list[dict]:
+    """Tab (a) table: fixed inputs (not scored), learned values, then values worked out from them.
+
+    ``Cf``, ``Cr`` are scored against the reference ``Cf0``, ``Cr0``; ``K_us`` against ``K_us``.
 
     Args:
-        result: Result of ``nominal.run.identify``.
+        result: Result of ``online.nominal.run.identify``.
         reference: Reference parameters, may be empty.
 
     Returns:
         One dict per table row (keys = column names).
     """
-    measured = ["m", "lf", "lr", "steering_ratio"] + (["Iz"] if result.nominal.Iz_measured else [])
-    rows = [_measured_row(name, getattr(result.measured, name)) for name in measured]
-    for name, target in NOMINAL_TARGETS.items():
-        if name == "Iz" and result.nominal.Iz_measured:
-            continue
-        rows.append(row(name, getattr(result.nominal, name), reference.get(name), target))
+    p, s = result.prior, result.summary
+    rows = [_measured_row(name, value) for name, value in (("m", p.m), ("lf", p.lf), ("lr", p.lr))]
+    rows.append(_measured_row(f"Iz ({p.Iz_source})", p.Iz))
+    rows += [_learned_row("k", s.final["k"], 1.0, s.std["k"], s.t_converged["k"]),
+             _learned_row("i_s", s.final["i_s"], p.i_s0, s.std["i_s"], s.t_converged["i_s"]),
+             _learned_row("delta_off (rad)", s.final["delta_off"], 0.0, s.std["delta_off"], s.t_converged["delta_off"])]
+    estimates = {"Cf": s.final["Cf"], "Cr": s.final["Cr"], "K_us": s.K_us}
+    refs = {"Cf": reference.get("Cf0", reference.get("Cf")), "Cr": reference.get("Cr0", reference.get("Cr")),
+            "K_us": reference.get("K_us")}
+    rows += [row(name, estimates[name], refs[name], target) for name, target in NOMINAL_TARGETS.items()]
+    rows.append(_info_row("gyro offset removed (rad/s)", s.b_r))
+    rows.append(_info_row("share of samples learning", s.learn_fraction))
     return rows
 
 
-def eps_rows(result: EpsResult, reference: dict[str, float]) -> list[dict]:
-    """Tab (d) table: one row per EPS parameter.
+def eps_online_rows(result: EpsOnlineResult) -> list[dict]:
+    """Tab (d) table: final online values next to the batch prior. No references exist for these.
 
     Args:
-        result: Result of ``EPS.run.identify``.
-        reference: Reference parameters, may be empty.
+        result: Result of ``online.EPS.run.identify``.
 
     Returns:
         One dict per table row.
     """
-    estimates = asdict(result.column.params) | asdict(result.limits)
-    return [row(name, estimates[name], reference.get(name), target) for name, target in EPS_TARGETS.items()]
+    c = result.trace.columns
+    rows = [
+        row("K_lat (m/s² per u)", float(c["K_lat"][-1]), None, None) | {"Reference": _fmt(result.prior.K_lat0), "Tier": "ISO prior"},
+        row("u_fr", float(c["u_fr"][-1]), None, None) | {"Reference": _fmt(result.prior.u_fr0), "Tier": "ISO prior"},
+    ]
+    rows.append(_info_row("first fit at (s)", result.t_first_fit))
+    rows.append(_info_row("accepted samples", float(c["accepted"].sum())))
+    rows.append(_info_row("torque input", None) | {"Estimate": result.input_signal})
+    return rows
+
+
+def _learned_row(name: str, value: float, start: float, std: float, t_settled: float | None) -> dict:
+    """A learned value with no reference: start value under Reference, std and settle time in Target."""
+    settled = f"settled at {t_settled:.0f} s" if t_settled is not None else "not settled"
+    return {"Parameter": name, "Reference": f"start {_fmt(start)}", "Estimate": _fmt(value),
+            "Error %": "—", "Target": f"± {_fmt(std, '.2g')}, {settled}", "Tier": "No reference", "Status": ""}
+
+
+def _info_row(name: str, value: float | None) -> dict:
+    """A diagnostic number, not scored."""
+    return {"Parameter": name, "Reference": "—", "Estimate": _fmt(value), "Error %": "—",
+            "Target": "—", "Tier": "Info", "Status": ""}
 
 
 def row(name: str, estimate: float | None, reference: float | None, target: float | None) -> dict:

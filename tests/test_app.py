@@ -8,7 +8,6 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import tests.test_eps as eps_plant
 from script.app import layout, online, simulator_run, tables, uploads
 from script.app.__main__ import create_app
 from script.app.callbacks import _states, run_a, run_closed_loop, run_d, start_line
@@ -29,51 +28,44 @@ def circle(tmp_path_factory) -> Path:
     return out / "circle"
 
 
-def _raw_eps(folder: Path, log, with_gt: bool = True) -> tuple:
-    """Writes one synthetic EPS log in raw vehicle format (real names, deg, km/h), plus gt."""
-    ego = folder / f"{log.name}-ego.csv"
-    with ego.open("w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["t", "Steering wheel angle", "Steering wheel speed", "Steering torque",
-                    "Steering motor torque", "Vehicle speed"])
-        for k in range(len(log.t)):
-            w.writerow([log.t[k], np.degrees(log.delta_sw[k]), np.degrees(log.delta_sw_dot[k]),
-                        log.T_sens[k], log.T_EPS[k], log.v[k] * 3.6])
-    if not with_gt:
-        return _upload(ego), None
-    gt = folder / f"{log.name}-gt.csv"
-    with gt.open("w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["t", "Steering robot angle"])
-        w.writerows(zip(log.t, np.degrees(log.delta_sw)))
-    return _upload(ego), _upload(gt)
+# ---------- run_a (online) ----------
+
+def _nominal_file(folder: Path) -> Path:
+    path = folder / "nominal-set.csv"
+    path.write_text("parameter,value\nCf0,80000\nCr0,90000\nIz,2800\n")
+    return path
 
 
-# ---------- run_a ----------
-
-def test_run_a_on_simulator_circle(circle):
-    out = run_a(
-        {"circle": (_upload(circle / "circle-ego.csv"), _upload(circle / "circle-gt.csv"))},
-        _upload(circle / "vehicle-measured.csv"),
-        _upload(circle / "vehicle-reference.csv"),
-    )
+def test_run_a_online_on_simulator_circle(circle, tmp_path):
+    out = run_a([_upload(circle / "circle-ego.csv")], _upload(circle / "vehicle-measured.csv"),
+                _upload(_nominal_file(tmp_path)), _upload(circle / "vehicle-reference.csv"))
     assert out.error == ""
     rows = {r["Parameter"]: r for r in out.rows}
     assert rows["m"]["Tier"] == "Measured"
-    assert rows["K_us"]["Tier"] == "Reference" and rows["K_us"]["Status"] in ("Pass", "Fail")
-    assert rows["Cf0"]["Estimate"] == "—"  # circle alone cannot give Cf0
+    assert rows["Cf"]["Tier"] == "Reference" and rows["Cf"]["Status"] in ("Pass", "Fail")
+    assert rows["k"]["Tier"] == "No reference"
     assert len(out.figures) == 2
+    assert set(out.nominal) == {"Cf0", "Cr0", "Iz"}  # start values for Sidebar O
 
 
-def test_run_a_needs_measured(circle):
-    out = run_a({"circle": (_upload(circle / "circle-ego.csv"), None)}, None, None)
-    assert "measured" in out.error and out.figures == []
+def test_run_a_hand_prior_wins_over_file(circle, tmp_path):
+    up = [_upload(circle / "circle-ego.csv")]
+    out = run_a(up, _upload(circle / "vehicle-measured.csv"), _upload(_nominal_file(tmp_path)), None, Cf0=40000, Cr0=45000)
+    k = float(next(r for r in out.rows if r["Parameter"] == "k")["Estimate"])
+    assert out.nominal["Cf0"] == pytest.approx(k * 40000, rel=1e-3)
+
+
+def test_run_a_needs_measured_and_prior(circle):
+    assert "measured" in run_a([_upload(circle / "circle-ego.csv")], None, None, None).error
+    out = run_a([_upload(circle / "circle-ego.csv")], _upload(circle / "vehicle-measured.csv"), None, None)
+    assert "Cf0" in out.error and out.figures == []
+    assert "segment" in run_a([None], _upload(circle / "vehicle-measured.csv"), None, None).error
 
 
 def test_run_a_missing_column_is_named(tmp_path, circle):
     bad = tmp_path / "bad-ego.csv"
     bad.write_text("t,Vehicle speed\n0,36\n0.01,36\n")
-    out = run_a({"circle": (_upload(bad), None)}, _upload(circle / "vehicle-measured.csv"), None)
+    out = run_a([_upload(bad)], _upload(circle / "vehicle-measured.csv"), _upload(_nominal_file(tmp_path)), None)
     assert "delta_sw" in out.error
 
 
@@ -94,25 +86,20 @@ def test_run_closed_loop_errors(tmp_path):
     assert "T_driver_model" in run_closed_loop(_upload(bad)).error
 
 
-# ---------- run_d ----------
+# ---------- run_d (online) ----------
 
-def test_run_d_on_raw_eps_logs(tmp_path):
-    pairs = {"step": _raw_eps(tmp_path, eps_plant._step()), "sweep": _raw_eps(tmp_path, eps_plant._sweep()),
-             "ramp": _raw_eps(tmp_path, eps_plant._ramp())}
-    ref = tmp_path / "ref.csv"
-    ref.write_text(f"parameter,value,source\nT_fric,{eps_plant.T_FRIC},sim\ntau_d,{eps_plant.TAU_D},sim\n")
-    out = run_d(pairs, _upload(ref))
+def test_run_d_online_on_simulator_circle(circle):
+    out = run_d([_upload(circle / "circle-ego.csv")], {"step": None}, 10.0, 500, 0)
     assert out.error == ""
-    assert "No T_req" in out.notice  # FR-U12
+    assert "T_req" in out.notice  # FR-U12: no T_req → motor torque
     rows = {r["Parameter"]: r for r in out.rows}
-    assert rows["T_fric"]["Status"] == "Pass" and rows["tau_d"]["Status"] == "Pass"
-    assert rows["J_c"]["Tier"] == "No reference" and rows["J_c"]["Status"] == ""
-    angle = [r for r in out.rows if r["Parameter"].startswith("delta_sw predicted")][0]
-    assert angle["Status"] == "Pass"  # AC-08: sweep reproduced within 5 % of amplitude
+    assert rows["torque input"]["Estimate"] == "T_EPS"
+    assert len(out.figures) == 2
 
 
-def test_run_d_without_logs_is_an_error():
-    assert "no EPS log" in run_d({"step": (None, None)}, None).error
+def test_run_d_errors(circle):
+    assert "no drive segment" in run_d([None], {}).error
+    assert "t_max" in run_d([_upload(circle / "circle-ego.csv")], {}, 0).error
 
 
 # ---------- run_online ----------
@@ -258,15 +245,19 @@ def test_page_and_run_callback_over_http(circle):
     assert client.get("/").status_code == 200
     assert client.get("/_dash-layout").status_code == 200
 
-    keys = [layout.upload_id("a", k, kind) for k, _ in layout.A_LOGS for kind in ("ego", "gt")]
-    keys += [layout.upload_id("a", "measured", "file"), layout.upload_id("a", "reference", "file")]
-    files = {"a-circle-ego": circle / "circle-ego.csv", "a-measured-file": circle / "vehicle-measured.csv"}
+    keys = [layout.upload_id("a", seg, "ego") for seg in layout.SEGMENTS]
+    keys += [layout.upload_id("a", k, "file") for k in ("measured", "nominal", "reference")]
+    nominal = circle.parent / "nominal-set.csv"
+    nominal.write_text("parameter,value\nCf0,80000\nCr0,90000\nIz,2800\n")
+    files = {"a-seg1-ego": circle / "circle-ego.csv", "a-measured-file": circle / "vehicle-measured.csv",
+             "a-nominal-file": nominal}
     values = {k: _upload(files[k]) if k in files else (None, None) for k in keys}
     state = [
         {"id": s.component_id, "property": s.component_property,
          "value": values[s.component_id["index"]][0 if s.component_property == "contents" else 1]}
         for s in _states(keys)
     ]
+    state += [{"id": i, "property": "value", "value": v} for i, _, v in layout.A_NUMBERS]
     output = next(k for k in app.callback_map if "a-plot-0.figure" in k)
     body = {
         "output": output,
@@ -280,6 +271,7 @@ def test_page_and_run_callback_over_http(circle):
     response = resp.get_json()["response"]
     assert response["a-error"]["children"] in ("", None)
     assert "K_us" in json.dumps(response["a-table"]["children"])
+    assert response["a-nominal"]["data"]["Cf0"] > 0
 
 
 def test_run_online_over_http(circle):

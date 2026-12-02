@@ -1,5 +1,8 @@
 """What happens on Run. ``run_a`` / ``run_d`` / ``run_closed_loop`` / ``online.run_online`` pass data between modules.
 
+Tabs (a) and (d) run the online estimators (``script/estimators/online``); the offline
+ISO identification modules stay in the repo but are no longer on the page.
+
 They are plain functions, so tests call them without a browser.
 """
 
@@ -7,13 +10,18 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
 import plotly.graph_objects as go
 from dash import MATCH, Dash, Input, Output, State, html
 
-from script.estimators.EPS import inputs as eps_inputs
-from script.estimators.EPS.run import identify as identify_eps
-from script.estimators.nominal import inputs as nominal_inputs
-from script.estimators.nominal.run import identify as identify_nominal
+from script.estimators.online.EPS import inputs as eps_inputs
+from script.estimators.online.EPS import run as eps_run
+from script.estimators.online.EPS.config import EpsOnlineConfig
+from script.estimators.online.EPS.learner import LatPrior
+from script.estimators.online.nominal import inputs as nominal_inputs
+from script.estimators.online.nominal import run as nominal_run
+from script.estimators.online.nominal.config import NominalOnlineConfig
+from script.estimators.online.nominal.prior import build_prior
 
 from . import figures, layout, online, presets, simulator_run, tables, uploads
 from .uploads import Upload
@@ -28,7 +36,7 @@ class TabOutput:
         rows: Parameter table rows.
         notice: Yellow notice, e.g. no ``T_req``. Empty = hidden.
         error: Red error that blocked the run. Empty = none.
-        nominal: Run (a) only: nominal set for Sidebar O (``online.nominal_from_result``).
+        nominal: Run (a) only: learned ``Cf``, ``Cr`` and ``Iz`` as start values for Sidebar O.
     """
 
     figures: list[go.Figure] = field(default_factory=list)
@@ -38,81 +46,124 @@ class TabOutput:
     nominal: dict | None = None
 
 
-def run_a(pairs: dict[str, tuple[Upload, Upload]], measured: Upload, reference: Upload) -> TabOutput:
-    """Run (a): M12 on each pair, nominal identification, plots, table.
+def run_a(segments: list[Upload], measured: Upload, nominal: Upload, reference: Upload,
+          Cf0: float | None = None, Cr0: float | None = None, k_tbar: float | None = 0.0) -> TabOutput:
+    """Run (a), online: M12 on each drive segment, EKF over the drive, plots, table.
 
     Args:
-        pairs: Manoeuvre key → (ego upload, gt upload).
+        segments: Ego uploads in drive order (None entries are skipped).
         measured: Measured parameters upload (required).
-        reference: Reference parameters upload, or None.
+        nominal: Nominal-set upload with ``Cf0``, ``Cr0`` (optional ``Iz``), or None.
+        reference: Reference parameters upload, or None (scoring only).
+        Cf0: Front stiffness prior typed by hand, or None. Wins over the file.
+        Cr0: Rear stiffness prior typed by hand, or None.
+        k_tbar: Torsion-bar stiffness for the twist correction, 0 or None = off.
 
     Returns:
-        Panel A content, or only ``error`` when the run is blocked.
+        Panel A content, or only ``error`` when the run is blocked. ``nominal`` holds the
+        learned ``Cf``, ``Cr`` (and ``Iz``) as start values for Sidebar O.
     """
     try:
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
-            logs = {k: uploads.load_pair(ego, gt, folder) for k, (ego, gt) in pairs.items()}
-            logs = {k: log for k, log in logs.items() if log is not None}
             if measured is None:
                 raise ValueError("measured parameters file is required")
-            result = identify_nominal(
-                nominal_inputs.load_measured(uploads.to_path(measured, folder)),
-                **{k: nominal_inputs.from_table(log.ego, k) for k, log in logs.items()},
-            )
+            logs = _segment_tables(segments, folder)
+            if not logs:
+                raise ValueError("no drive segment: upload at least one ego log")
+            measured_params = nominal_inputs.load_measured(uploads.to_path(measured, folder))
+            nominal_set = nominal_inputs.load_nominal_set(uploads.to_path(nominal, folder)) if nominal else None
+            prior = build_prior(measured_params, nominal_set, _number(Cf0), _number(Cr0))
+            config = NominalOnlineConfig(k_tbar=_number(k_tbar) or 0.0)
+            result = nominal_run.identify(measured_params, prior, [nominal_inputs.from_table(t, n) for n, t in logs],
+                                          config)
             ref = uploads.read_parameters(uploads.to_path(reference, folder))
     except ValueError as err:
         return TabOutput(error=str(err))
 
-    nominal = online.nominal_from_result(result)
-    first = next(iter(result.predictions.values()), None)
-    if first is None:
-        return TabOutput(
-            figures=[figures.circle_fit(result.circle), figures.empty("No prediction: Cf0, Cr0 or Iz missing")],
-            rows=tables.nominal_rows(result, ref), nominal=nominal,
-        )
-    gt = logs[first.name].gt
-    predicted = {"r": first.r, "vy": first.vy, "a_y": first.a_y}
-    measured = {"r": _gt(gt, "gt_yaw_rate"), "vy": _gt(gt, "gt_vy"), "a_y": _gt(gt, "gt_ay")}
+    c, s = result.trace.columns, result.summary
+    ref_cf, ref_cr = ref.get("Cf0", ref.get("Cf")), ref.get("Cr0", ref.get("Cr"))
+    params = figures.traces(c["t"], {
+        "Cf (N/rad)": (c["Cf"], ref_cf), "Cr (N/rad)": (c["Cr"], ref_cr),
+        "i_s": (c["i_s"], None), "delta_off (°)": (np.degrees(c["delta_off"]), None),
+    }, c["segment"])
+    yaw = figures.overlay(c["t"], {"r measured, offset removed": np.degrees(c["r_meas"]),
+                                   "r predicted": np.degrees(c["r_pred"])}, "Yaw rate (°/s)",
+                          "Prediction one step ahead with the current parameters")
+    notice = "; ".join(result.prior.warnings)
     return TabOutput(
-        figures=[figures.circle_fit(result.circle), figures.output_error(first.t, predicted, measured)],
-        rows=tables.nominal_rows(result, ref) + [
-            tables.output_error_row(f"{k} predicted vs gt ({first.name})", predicted[k], measured[k]) for k in predicted
-        ],
-        nominal=nominal,
+        figures=[params, yaw], rows=tables.nominal_online_rows(result, ref), notice=notice,
+        nominal={"Cf0": s.final["Cf"], "Cr0": s.final["Cr"], "Iz": result.prior.Iz},
     )
 
 
-def run_d(pairs: dict[str, tuple[Upload, Upload]], reference: Upload) -> TabOutput:
-    """Run (d): M12 on each pair, EPS identification, plot, table, ``T_req`` notice.
+def run_d(segments: list[Upload], iso: dict[str, Upload], t_max: float | None = 10.0,
+          min_points: float | None = 4000, band_pct: float | None = 30) -> TabOutput:
+    """Run (d), online: batch prior from ISO logs, then buckets + TLS over the drive.
 
     Args:
-        pairs: Manoeuvre key → (ego upload, gt upload).
-        reference: Reference parameters upload, or None.
+        segments: Ego uploads in drive order (None entries are skipped).
+        iso: ISO key (``step``, ``sweep``, ``ramp``) → ego upload or None, for the prior.
+        t_max: Largest torque command in Nm (normalises torque).
+        min_points: Points needed before the first fit.
+        band_pct: Band around the prior in %, 0 = no band.
 
     Returns:
         Panel D content, or only ``error`` when the run is blocked.
     """
     try:
+        t_max, min_points, band_pct = _number(t_max), _number(min_points), _number(band_pct)
+        cfg = EpsOnlineConfig(t_max=10.0 if t_max is None else t_max,
+                              min_points_total=4000 if min_points is None else int(min_points),
+                              sanity_band=0.0 if band_pct is None else band_pct / 100)
+        if cfg.t_max <= 0:
+            raise ValueError("t_max must be above 0")
+        if cfg.sanity_band < 0:
+            raise ValueError("band must be 0 or more")
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
-            logs = {k: uploads.load_pair(ego, gt, folder) for k, (ego, gt) in pairs.items()}
-            logs = {k: log for k, log in logs.items() if log is not None}
-            result = identify_eps(**{k: eps_inputs.from_table(log.ego, k) for k, log in logs.items()})
-            ref = uploads.read_parameters(uploads.to_path(reference, folder))
+            logs = _segment_tables(segments, folder)
+            if not logs:
+                raise ValueError("no drive segment: upload at least one ego log")
+            iso_logs = [eps_inputs.from_table(t, n) for n, t in _segment_tables(list(iso.values()), folder)]
+            prior = eps_run.identify_prior(iso_logs, cfg).prior if iso_logs else LatPrior()
+            # Band 0 = the prior is shown for comparison only: no start value, no clamp.
+            used = prior if cfg.sanity_band > 0 else LatPrior()
+            result = eps_run.identify([eps_inputs.from_table(t, n) for n, t in logs], used, cfg)
+            result.prior = prior
     except ValueError as err:
         return TabOutput(error=str(err))
 
-    shown = result.predictions.get("sweep") or next(iter(result.predictions.values()))
-    robot_angle = _gt(logs[shown.name].gt, "gt_robot_angle")
-    return TabOutput(
-        figures=[figures.output_error(shown.t, {"delta_sw": shown.delta_sw}, {"delta_sw": robot_angle})],
-        rows=tables.eps_rows(result, ref) + [
-            tables.output_error_row(f"delta_sw predicted vs gt robot angle ({shown.name})", shown.delta_sw, robot_angle)
-        ],
-        notice="" if result.input_signal == "T_req" else
-        "No T_req in log: τ_d covers motor torque → angle only; controller latency can't be identified.",
-    )
+    c, pts = result.trace.columns, result.trace.points
+    cloud = figures.torque_cloud(pts["a_lat"], pts["u"], {"Online": float(c["K_lat"][-1]),
+                                                           "ISO prior": result.prior.K_lat0})
+    lines = figures.traces(c["t"], {"K_lat (m/s² per u)": (c["K_lat"], result.prior.K_lat0),
+                                    "u_fr": (c["u_fr"], result.prior.u_fr0)}, c["segment"])
+    notes = list(result.warnings)
+    if result.t_first_fit is None:
+        notes.append(f"never enough points to fit ({int(c['accepted'].sum())} accepted, "
+                     f"{cfg.min_points_total} needed, every bucket ≥ {cfg.bucket_min_points}); values held at the prior")
+    if result.prior.K_lat0 is not None and result.prior.K_lat0 <= 0:
+        notes.append("ISO prior K_lat0 ≤ 0: the ISO logs gave no usable line (in the simulator, open-loop EPS torque "
+                     "has no tyre aligning torque)" + ("; set the band to 0" if cfg.sanity_band > 0 else ""))
+    return TabOutput(figures=[cloud, lines], rows=tables.eps_online_rows(result), notice="; ".join(notes))
+
+
+def _segment_tables(segment_uploads: list[Upload], folder: Path) -> list[tuple[str, dict]]:
+    """M12 on each ego upload, in order → ``(name, cleaned ego table)``. Missing uploads are skipped."""
+    out = []
+    for i, up in enumerate(segment_uploads):
+        log = uploads.load_pair(up, None, folder / f"s{i}")
+        if log is not None:
+            out.append((Path(up[1]).stem.removesuffix("-ego"), log.ego))
+    return out
+
+
+def _number(value) -> float | None:
+    """A number box value → float, or None when empty."""
+    if value is None or value == "":
+        return None
+    return float(value)
 
 
 def run_closed_loop(upload: Upload) -> TabOutput:
@@ -159,10 +210,10 @@ def register(app: Dash, *, state_replay_url: str | None = None, run_demo=False) 
     Args:
         app: The Dash app.
     """
-    a_keys = [layout.upload_id("a", k, kind) for k, _ in layout.A_LOGS for kind in ("ego", "gt")]
-    a_keys += [layout.upload_id("a", "measured", "file"), layout.upload_id("a", "reference", "file")]
-    d_keys = [layout.upload_id("d", k, kind) for k, _ in layout.D_LOGS for kind in ("ego", "gt")]
-    d_keys += [layout.upload_id("d", "reference", "file")]
+    a_segs = [layout.upload_id("a", seg, "ego") for seg in layout.SEGMENTS]
+    a_keys = a_segs + [layout.upload_id("a", k, "file") for k in ("measured", "nominal", "reference")]
+    d_segs = [layout.upload_id("d", seg, "ego") for seg in layout.SEGMENTS]
+    d_keys = d_segs + [layout.upload_id("d", k, "ego") for k, _ in layout.D_ISO_LOGS]
     o_keys = [layout.upload_id("o", k, "file") for k, _, _ in layout.O_FILES]
     o_keys += [layout.upload_id("o", "nominal", "file")]
     hidden, shown = {"display": "none"}, {}
@@ -215,18 +266,24 @@ def register(app: Dash, *, state_replay_url: str | None = None, run_demo=False) 
     def lock_simulation_thresholds(backend):
         return tuple(backend != 'legacy' and tid.startswith('o-gate-') for tid, _, _ in layout.O_THRESHOLDS)
 
-    @app.callback(*_outputs("a", 2), Output("a-nominal", "data"), Input("a-run", "n_clicks"), *_states(a_keys), prevent_initial_call=True)
+    a_numbers = [State(i, "value") for i, _, _ in layout.A_NUMBERS]
+    d_numbers = [State(i, "value") for i, _, _ in layout.D_NUMBERS]
+
+    @app.callback(*_outputs("a", 2), Output("a-nominal", "data"), Input("a-run", "n_clicks"), *_states(a_keys),
+                  *a_numbers, prevent_initial_call=True)
     def on_run_a(_, *values):
-        up = _collect(a_keys, values)
-        pairs = {k: (up[f"a-{k}-ego"], up[f"a-{k}-gt"]) for k, _ in layout.A_LOGS}
-        out = run_a(pairs, up["a-measured-file"], up["a-reference-file"])
+        up = _collect(a_keys, values[: 2 * len(a_keys)])
+        Cf0, Cr0, k_tbar = values[2 * len(a_keys):]
+        out = run_a([up[k] for k in a_segs], up["a-measured-file"], up["a-nominal-file"], up["a-reference-file"],
+                    Cf0, Cr0, k_tbar)
         return (*_show(out, 2), out.nominal)
 
-    @app.callback(*_outputs("d", 1), Input("d-run", "n_clicks"), *_states(d_keys), prevent_initial_call=True)
+    @app.callback(*_outputs("d", 2), Input("d-run", "n_clicks"), *_states(d_keys), *d_numbers, prevent_initial_call=True)
     def on_run_d(_, *values):
-        up = _collect(d_keys, values)
-        pairs = {k: (up[f"d-{k}-ego"], up[f"d-{k}-gt"]) for k, _ in layout.D_LOGS}
-        return _show(run_d(pairs, up["d-reference-file"]), 1)
+        up = _collect(d_keys, values[: 2 * len(d_keys)])
+        t_max, min_points, band = values[2 * len(d_keys):]
+        iso = {k: up[layout.upload_id("d", k, "ego")] for k, _ in layout.D_ISO_LOGS}
+        return _show(run_d([up[k] for k in d_segs], iso, t_max, min_points, band), 2)
 
     closed = {"type": "upload", "index": layout.upload_id("e", "closed", "file")}
 
@@ -280,7 +337,7 @@ def start_line(from_a: dict | None, override: str | None) -> str:
     if override:
         return f"Vehicle nominal: override ({override})"
     if from_a:
-        return f"Vehicle nominal: from (a), Cf0 = {from_a['Cf0']:.4g}, Cr0 = {from_a['Cr0']:.4g}"
+        return f"Vehicle nominal: learned in online (a), Cf0 = {from_a['Cf0']:.4g}, Cr0 = {from_a['Cr0']:.4g}"
     return "Vehicle nominal: not run, upload a nominal set below"
 
 
