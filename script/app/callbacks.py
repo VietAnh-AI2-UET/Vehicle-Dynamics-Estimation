@@ -87,9 +87,11 @@ def run_a(segments: list[Upload], measured: Upload, nominal: Upload, reference: 
         "Cf (N/rad)": (c["Cf"], ref_cf), "Cr (N/rad)": (c["Cr"], ref_cr),
         "i_s": (c["i_s"], None), "delta_off (°)": (np.degrees(c["delta_off"]), None),
     }, c["segment"])
-    yaw = figures.overlay(c["t"], {"r measured, offset removed": np.degrees(c["r_meas"]),
-                                   "r predicted": np.degrees(c["r_pred"])}, "Yaw rate (°/s)",
+    step = max(1, len(c["t"]) // 6000)  # plot speed only
+    yaw = figures.overlay(c["t"][::step], {"r measured, offset removed": np.degrees(c["r_meas"][::step]),
+                                           "r predicted": np.degrees(c["r_pred"][::step])}, "Yaw rate (°/s)",
                           "Prediction one step ahead with the current parameters")
+    yaw.update_layout(height=380, xaxis_title="Drive time (s)")
     notice = "; ".join(result.prior.warnings)
     return TabOutput(
         figures=[params, yaw], rows=tables.nominal_online_rows(result, ref), notice=notice,
@@ -137,8 +139,10 @@ def run_d(segments: list[Upload], iso: dict[str, Upload], t_max: float | None = 
     c, pts = result.trace.columns, result.trace.points
     cloud = figures.torque_cloud(pts["a_lat"], pts["u"], {"Online": float(c["K_lat"][-1]),
                                                            "ISO prior": result.prior.K_lat0})
-    lines = figures.traces(c["t"], {"K_lat (m/s² per u)": (c["K_lat"], result.prior.K_lat0),
-                                    "u_fr": (c["u_fr"], result.prior.u_fr0)}, c["segment"])
+    # A non-positive prior is meaningless (see notice); drawing it would squash the online line.
+    k0 = result.prior.K_lat0 if result.prior.K_lat0 is not None and result.prior.K_lat0 > 0 else None
+    lines = figures.traces(c["t"], {"K_lat (m/s² per u)": (c["K_lat"], k0),
+                                    "u_fr": (c["u_fr"], result.prior.u_fr0)}, c["segment"], ref_label="ISO prior")
     notes = list(result.warnings)
     if result.t_first_fit is None:
         notes.append(f"never enough points to fit ({int(c['accepted'].sum())} accepted, "

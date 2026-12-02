@@ -32,7 +32,7 @@ def empty(message: str = "Run to see results") -> go.Figure:
 
 
 def traces(t: np.ndarray, series: dict[str, tuple[np.ndarray, float | None]], segments: np.ndarray | None = None,
-           max_points: int = 3000) -> go.Figure:
+           max_points: int = 3000, ref_label: str = "Reference") -> go.Figure:
     """Online parameters over time, one row each, with the reference as a dashed line.
 
     Args:
@@ -40,6 +40,7 @@ def traces(t: np.ndarray, series: dict[str, tuple[np.ndarray, float | None]], se
         series: Row title → (values, reference or None).
         segments: Segment index per sample; boundaries are drawn as dotted lines. None = no lines.
         max_points: Thin the lines to about this many points (plot speed only).
+        ref_label: Legend name of the dashed line, e.g. ``"ISO prior"``.
 
     Returns:
         The figure.
@@ -51,12 +52,12 @@ def traces(t: np.ndarray, series: dict[str, tuple[np.ndarray, float | None]], se
         fig.add_trace(go.Scatter(x=t[::step], y=values[::step], name="Online", line=dict(color="#2bb3a8"),
                                  showlegend=i == 1), row=i, col=1)
         if ref is not None:
-            fig.add_trace(go.Scatter(x=[t[0], t[-1]], y=[ref, ref], name="Reference",
+            fig.add_trace(go.Scatter(x=[t[0], t[-1]], y=[ref, ref], name=ref_label,
                                      line=dict(color="#dfe5eb", dash="dash"), showlegend=i == 1), row=i, col=1)
     if segments is not None and len(segments):
         for k in np.flatnonzero(np.diff(segments) != 0) + 1:
             fig.add_vline(x=float(t[k]), line=dict(color="#94a1ae", dash="dot", width=1))
-    fig.update_layout(**_LOOK, height=max(360, 170 * len(series)))
+    fig.update_layout(**_LOOK, height=max(360, 190 * len(series)))
     fig.update_xaxes(title_text="Drive time (s)", row=len(series), col=1)
     return fig
 
@@ -83,7 +84,7 @@ def torque_cloud(a_lat: np.ndarray, u: np.ndarray, lines: dict[str, float | None
         if K is not None and np.isfinite(K) and K != 0:
             fig.add_trace(go.Scatter(x=a, y=a / K, mode="lines", name=f"{label}: K_lat = {K:.3g}",
                                      line=dict(color=color, dash="solid" if color == "#ec6a6a" else "dash")))
-    fig.update_layout(**_LOOK, xaxis_title="a_lat (m/s²)", yaxis_title="u = torque / t_max")
+    fig.update_layout(**_LOOK, height=420, xaxis_title="a_lat (m/s²)", yaxis_title="u = torque / t_max")
     return fig
 
 

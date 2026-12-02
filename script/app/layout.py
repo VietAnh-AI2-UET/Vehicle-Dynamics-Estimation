@@ -88,6 +88,10 @@ O_THRESHOLDS: tuple[tuple[str, str, float], ...] = (
     ("o-hysteresis", "Hysteresis (Nm)", 0.25),
 )
 ONLINE_TABS: tuple[str, ...] = ("b", "c", "e")
+# Panels whose figures set their own height (multi-row traces); the others use the fixed 360 px box.
+AUTO_HEIGHT_TABS: tuple[str, ...] = ("a", "b", "d")
+# Panels whose plots stack full width instead of side by side.
+STACKED_TABS: tuple[str, ...] = ("a", "d")
 # Tabs that always run the same simulator tests; they get a "Load test files" button.
 FIXED_TEST_TABS: tuple[str, ...] = ("a", "d")
 ONLINE_BACKENDS = {
@@ -345,9 +349,9 @@ def _panel(tab: str, title: str, subtitle: str, n_plots: int, extra: list | None
         html.Div(className="panel-head", children=html.Div([html.H2(title), html.P(subtitle)])),
         html.P(id=f"{tab}-error", className="error"),
         html.P(id=f"{tab}-notice", className="notice"),
-        dcc.Loading(html.Div(className="plots" if n_plots > 1 else "plots one", children=[
+        dcc.Loading(html.Div(className="plots" if n_plots > 1 and tab not in STACKED_TABS else "plots one", children=[
             dcc.Graph(id=f"{tab}-plot-{i}", figure=figures.empty(), className="plot-graph",
-                      style={'height':'auto','minHeight':'360px'} if tab=='b' else {})
+                      style={'height':'auto','minHeight':'360px'} if tab in AUTO_HEIGHT_TABS else {})
             for i in range(n_plots)
         ])),
         html.Div(id=f"{tab}-table", className="table-card"),
