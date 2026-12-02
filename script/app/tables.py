@@ -6,6 +6,12 @@ from script.estimators.online.EPS.run import EpsOnlineResult
 from script.estimators.online.nominal.run import NominalOnlineResult
 
 
+# Targets of the learned values in tab (a): (allowed error, absolute?).
+# k: PRD's ≤ 10 % on Cf0, Cr0 (Cf = k·Cf0, so k's error is Cf's error).
+# i_s, delta_off: no PRD target; proposed = the ±5 % settle band of the online evaluation
+# (delta_off: 5 % of its injected 0.03 rad offset = 0.0015 rad ≈ 0.09°).
+ONLINE_A_TARGETS: dict[str, tuple[float, bool]] = {"k": (10.0, False), "i_s": (5.0, False), "delta_off": (0.0015, True)}
+
 # Output error target: RMS error ≤ this % of the gt amplitude.
 OUTPUT_ERROR_TARGET = 5.0
 
@@ -27,17 +33,14 @@ def nominal_online_rows(result: NominalOnlineResult, reference: dict[str, float]
     rows = [_measured_row(name, value) for name, value in (("m", p.m), ("lf", p.lf), ("lr", p.lr))]
     rows.append(_measured_row(f"Iz ({p.Iz_source})", p.Iz))
     ref_cf = reference.get("Cf0", reference.get("Cf"))
-    k_row = _learned_row("k", s.final["k"], 1.0, s.std["k"], s.t_converged["k"])
-    if ref_cf:  # reference k = reference Cf0 / prior Cf0
-        k_ref = ref_cf / p.Cf0
-        k_row |= {"Reference": f"{_fmt(k_ref)} (start 1)", "Error %": _fmt(abs(s.final["k"] - k_ref) / k_ref * 100, ".1f"),
-                  "Tier": "Reference"}
-    rows += [k_row,
-             _with_reference(_learned_row("i_s", s.final["i_s"], p.i_s0, s.std["i_s"], s.t_converged["i_s"]),
-                             s.final["i_s"], reference.get("steering_ratio"), p.i_s0),
-             _with_reference(_learned_row("delta_off (rad)", s.final["delta_off"], 0.0, s.std["delta_off"],
-                                          s.t_converged["delta_off"]),
-                             s.final["delta_off"], reference.get("delta_off"), 0.0, absolute=True)]
+    learned = (  # name, estimate, start, std, settle time, reference
+        ("k", s.final["k"], 1.0, s.std["k"], s.t_converged["k"], ref_cf / p.Cf0 if ref_cf else None),
+        ("i_s", s.final["i_s"], p.i_s0, s.std["i_s"], s.t_converged["i_s"], reference.get("steering_ratio")),
+        ("delta_off (rad)", s.final["delta_off"], 0.0, s.std["delta_off"], s.t_converged["delta_off"],
+         reference.get("delta_off")),
+    )
+    rows += [_learned_row(name, est, start, std, t_set, ref, *ONLINE_A_TARGETS[name.split()[0]])
+             for name, est, start, std, t_set, ref in learned]
     return rows
 
 
@@ -61,21 +64,31 @@ def eps_online_rows(result: EpsOnlineResult) -> list[dict]:
     return rows
 
 
-def _with_reference(r: dict, estimate: float, reference: float | None, start: float, absolute: bool = False) -> dict:
-    """Adds a reference to a learned-value row. ``absolute``: error in the value's unit (a true 0 has no %)."""
+def _learned_row(name: str, value: float, start: float, std: float, t_settled: float | None,
+                 reference: float | None, target: float, absolute: bool) -> dict:
+    """One learned value: estimate ± std (settle time), reference, error, target, Pass/Fail.
+
+    Args:
+        name: Row label.
+        value: Final estimate.
+        start: Start value of the filter.
+        std: Final standard deviation.
+        t_settled: Time from which the filter's own uncertainty stayed small, or None.
+        reference: True value, or None (then no error, no status).
+        target: Allowed error: % of the reference, or an absolute value when ``absolute``.
+        absolute: Error in the value's unit (for a true value of 0, where % has no meaning).
+    """
+    settled = f"settled {t_settled:.0f} s" if t_settled is not None else "not settled"
+    target_text = f"≤ {_fmt(target)}" if absolute else f"≤ {target:g} %"
+    out = {"Parameter": name, "Reference": f"start {_fmt(start)}",
+           "Estimate": f"{_fmt(value)} ± {_fmt(std, '.2g')} ({settled})", "Error %": "—",
+           "Target": target_text, "Tier": "No reference", "Status": ""}
     if reference is None:
-        return r
-    err = abs(estimate - reference)
-    shown = _fmt(err, ".2g") if absolute else _fmt(err / abs(reference) * 100, ".1f")
-    return r | {"Reference": f"{_fmt(reference)} (start {_fmt(start)})", "Tier": "Reference",
-                "Error %": shown + (" (abs)" if absolute else "")}
-
-
-def _learned_row(name: str, value: float, start: float, std: float, t_settled: float | None) -> dict:
-    """A learned value with no reference: start value under Reference, std and settle time in Target."""
-    settled = f"settled at {t_settled:.0f} s" if t_settled is not None else "not settled"
-    return {"Parameter": name, "Reference": f"start {_fmt(start)}", "Estimate": _fmt(value),
-            "Error %": "—", "Target": f"± {_fmt(std, '.2g')}, {settled}", "Tier": "No reference", "Status": ""}
+        return out
+    err = abs(value - reference) if absolute else abs(value - reference) / abs(reference) * 100
+    return out | {"Reference": f"{_fmt(reference)} (start {_fmt(start)})", "Tier": "Reference",
+                  "Error %": _fmt(err, ".2g") + " (abs)" if absolute else _fmt(err, ".1f"),
+                  "Status": "Pass" if err <= target else "Fail"}
 
 
 def _info_row(name: str, value: float | None) -> dict:

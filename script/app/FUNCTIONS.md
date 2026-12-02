@@ -37,4 +37,5 @@ python -m script.app
 | --- | --- | --- |
 | `ONLINE_BACKENDS` | `layout.py` | Backend choices in Sidebar O |
 | `SEGMENTS`, `D_ISO_LOGS`, `A_NUMBERS`, `D_NUMBERS` | `layout.py` | Upload slots and number boxes of tabs (a), (d) |
+| `ONLINE_A_TARGETS` | `tables.py` | Tab (a) Pass/Fail limits: k ≤ 10 % (PRD, via Cf0), i_s ≤ 5 %, delta_off ≤ 0.0015 rad (proposed) |
 | `OUTPUT_ERROR_TARGET` | `tables.py` | 5% of amplitude |

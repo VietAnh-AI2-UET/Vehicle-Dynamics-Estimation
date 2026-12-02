@@ -46,6 +46,7 @@ def test_run_a_online_on_simulator_circle(circle, tmp_path):
     assert rows["k"]["Tier"] == "Reference"  # reference k = reference Cf0 / prior Cf0 = 1 here
     assert rows["i_s"]["Tier"] == "Reference"  # steering_ratio row of the sim reference
     assert rows["delta_off (rad)"]["Error %"].endswith("(abs)")  # true offset is 0: absolute error
+    assert all(rows[n]["Status"] in ("Pass", "Fail") for n in ("k", "i_s", "delta_off (rad)"))
     assert out.figures[0].layout.annotations[0].text.startswith("k ")  # k plotted, not Cf / Cr
     assert len(out.figures) == 2
     assert set(out.nominal) == {"Cf0", "Cr0", "Iz"}  # start values for Sidebar O
@@ -54,7 +55,7 @@ def test_run_a_online_on_simulator_circle(circle, tmp_path):
 def test_run_a_hand_prior_wins_over_file(circle, tmp_path):
     up = [_upload(circle / "circle-ego.csv")]
     out = run_a(up, _upload(circle / "vehicle-measured.csv"), _upload(_nominal_file(tmp_path)), None, Cf0=40000, Cr0=45000)
-    k = float(next(r for r in out.rows if r["Parameter"] == "k")["Estimate"])
+    k = float(next(r for r in out.rows if r["Parameter"] == "k")["Estimate"].split(" ±")[0])
     assert out.nominal["Cf0"] == pytest.approx(k * 40000, rel=1e-3)
 
 
