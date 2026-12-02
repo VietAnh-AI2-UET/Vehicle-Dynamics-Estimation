@@ -25,7 +25,8 @@ def write_all(out_dir: Path, result: "EpsOnlineResult") -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = [out_dir / "online-eps-trace.csv", out_dir / "online-eps-summary.csv", out_dir / "online-eps-points.csv"]
     cols = result.trace.columns
-    names = ["t", "segment", "K_lat", "u_fr"] + [c for c in cols if c.startswith("n_b")] + ["fitted", "accepted"]
+    names = ["t", "segment", "K_lat", "u_fr", "K_lat_fit", "u_fr_fit"] + [c for c in cols if c.startswith("n_b")]
+    names += ["fitted", "accepted"]
     _write_columns(paths[0], {c: cols[c] for c in names})
     write_summary(result, paths[1])
     _write_columns(paths[2], result.trace.points)

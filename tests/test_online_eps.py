@@ -164,3 +164,24 @@ def test_cli_prior_then_drive_matches_memory(tmp_path):
 def test_cli_needs_something_to_do(capsys):
     assert cli.main([]) == 1
     assert "nothing to do" in capsys.readouterr().err
+
+
+def test_non_physical_prior_is_never_a_band():
+    """A negative K_lat0 (failed ISO fit) must not clamp the online value to nonsense."""
+    res = identify([_drive("drive", 200.0, 12)], LatPrior(K_lat0=-57.0, u_fr0=0.1), EpsOnlineConfig(sanity_band=0.3))
+    c = res.trace.columns
+    assert c["K_lat"][-1] == pytest.approx(K_LAT, rel=0.05)
+    assert c["K_lat"][-1] == pytest.approx(c["K_lat_fit"][-1])
+
+
+def test_batch_prior_rejects_a_falling_line():
+    seg = _drive("sweep", 120.0, 13)
+    seg.T_EPS = -seg.T_EPS  # torque falls as cornering grows
+    fit = identify_prior([seg])
+    assert fit.prior.K_lat0 is None and fit.prior.u_fr0 is None
+    assert fit.raw is not None and fit.raw[0] < 0
+
+
+def test_trace_keeps_raw_fit_next_to_clamped_value():
+    c = identify([_drive("drive", 200.0, 2)], LatPrior(K_lat0=3.0, u_fr0=0.01)).trace.columns
+    assert c["K_lat"][-1] == pytest.approx(3.9) and c["K_lat_fit"][-1] == pytest.approx(K_LAT, rel=0.05)

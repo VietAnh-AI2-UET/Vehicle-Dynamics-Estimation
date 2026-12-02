@@ -59,23 +59,24 @@ Matches the design table: straight → offset only; one steady path (circle) can
 
 | Case | Points | `K_lat` | `u_fr` |
 | --- | --- | --- | --- |
-| Batch prior: step + sweep + ramp | 1479 | −57 (meaningless) | 0.12 |
+| Batch prior: step + sweep + ramp | 1479 | −57 → **rejected** (≤ 0), no prior | — |
 | step alone | 777 | 28.0 | 0.054 |
-| sine sweep alone | 702 | −50 | 0.17 |
+| sine sweep alone | 702 | −50 → rejected | — |
 | slow ramp alone | 0 (2.8 m/s, speed gate) | — | — |
 | circle alone | 734 | 67 | 0.003 |
 | lane_keep alone | 1276 | 6.3 | 0.084 |
 | driver_override alone | 1615 | 9.5 | 0.077 |
-| Online, normal drive, ±30 % band around the batch prior | 8082 | −40 (clamped to a bad prior) | 0.087 |
+| Online, normal drive (rejected prior → no band) | 8082 | **10.15** | **0.078** (first fit at 195 s) |
+| Reference: same gates + TLS on clean simulator signals of the normal drive | 5535 | 10.95 | 0.106 |
 | Online, closed-loop drive, no prior, 1500-point minimum | 5782 | **6.8** | **0.088** (first fit at 42 s) |
 | driver_override, driver gate on | 1662 | 8.2 | 0.079 |
 | driver_override, driver gate off | 2417 | 9.9 | 0.151 |
 
 - **The simulator has no single `K_lat`.** Open-loop EPS torque is computed from the steering angle alone (no tyre aligning torque), so on step / sweep / circle, torque does not follow cornering. The sweep cloud is an ellipse even after the steering-rate gate. Only the closed-loop logs give a consistent value (6–9).
-- Consequence: the batch prior from ISO logs is unusable in this simulator, and the ±30 % band then locks the online value to it. On a real car (aligning torque present) this should not happen; to check on real data.
+- Consequence: the batch prior from ISO logs is unusable in this simulator. A first version let the ±30 % band lock the online value to it (K_lat = −40); now a non-positive prior is rejected and never becomes a start value or a band. Online vs the clean-signal reference: K_lat −7.3 %, u_fr −26 %. On a real car (aligning torque present) the ISO prior should be usable; to check on real data.
 - With default tuning (4000 points), the closed-loop logs alone never fit: about 2900 accepted points in 72 s. The 1500-point setting above is a tuning experiment.
 - **Driver gate matters:** without it, `u_fr` doubles (0.079 → 0.151) and `K_lat` shifts by +20 %.
-- Feed-forward check on closed-loop points: RMS error in `u` 0.126 with the online values vs 0.140 with the batch prior.
+- Feed-forward check on closed-loop points: RMS error in `u` 0.126 with the online values (the batch prior is rejected, so there is nothing to compare).
 
 ## To confirm on real data
 

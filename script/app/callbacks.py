@@ -137,7 +137,8 @@ def run_d(segments: list[Upload], iso: dict[str, Upload], t_max: float | None = 
             if not logs:
                 raise ValueError("no drive segment: upload at least one ego log")
             iso_logs = [eps_inputs.from_table(t, n) for n, t in _segment_tables(list(iso.values()), folder)]
-            prior = eps_run.identify_prior(iso_logs, cfg).prior if iso_logs else LatPrior()
+            prior_fit = eps_run.identify_prior(iso_logs, cfg) if iso_logs else None
+            prior = prior_fit.prior if prior_fit else LatPrior()
             # Band 0 = the prior is shown for comparison only: no start value, no clamp.
             used = prior if cfg.sanity_band > 0 else LatPrior()
             result = eps_run.identify([eps_inputs.from_table(t, n) for n, t in logs], used, cfg)
@@ -147,13 +148,15 @@ def run_d(segments: list[Upload], iso: dict[str, Upload], t_max: float | None = 
         return TabOutput(error=str(err))
 
     c, pts = result.trace.columns, result.trace.points
-    lines_k = {"Online": float(c["K_lat"][-1]), "ISO prior": result.prior.K_lat0}
+    k_final, k_fit = float(c["K_lat"][-1]), float(c["K_lat_fit"][-1])
+    clamped = np.isfinite(k_fit) and not np.isclose(k_final, k_fit)
+    online = f"Online, held at band edge (fit {k_fit:.3g})" if clamped else "Online"
+    lines_k = {online: k_final, "ISO prior": result.prior.K_lat0}
     if reference is not None:  # dashed lines show the clean-signal reference when there is one
-        lines_k = {"Online": float(c["K_lat"][-1]), "Reference": reference[0]}
+        lines_k = {online: k_final, "Reference": reference[0]}
         dashed, label = {"K_lat": reference[0], "u_fr": reference[1]}, "Reference"
     else:  # else the ISO prior; a non-positive prior is meaningless (see notice) and would squash the line
-        k0 = result.prior.K_lat0 if result.prior.K_lat0 is not None and result.prior.K_lat0 > 0 else None
-        dashed, label = {"K_lat": k0, "u_fr": result.prior.u_fr0}, "ISO prior"
+        dashed, label = {"K_lat": result.prior.K_lat0, "u_fr": result.prior.u_fr0}, "ISO prior"
     cloud = figures.torque_cloud(pts["a_lat"], pts["u"], lines_k)
     lines = figures.traces(c["t"], {"K_lat (m/s² per u)": (c["K_lat"], dashed["K_lat"]),
                                     "u_fr": (c["u_fr"], dashed["u_fr"])}, c["segment"], ref_label=label)
@@ -161,9 +164,12 @@ def run_d(segments: list[Upload], iso: dict[str, Upload], t_max: float | None = 
     if result.t_first_fit is None:
         notes.append(f"never enough points to fit ({int(c['accepted'].sum())} accepted, "
                      f"{cfg.min_points_total} needed, every bucket ≥ {cfg.bucket_min_points}); values held at the prior")
-    if result.prior.K_lat0 is not None and result.prior.K_lat0 <= 0:
-        notes.append("ISO prior K_lat0 ≤ 0: the ISO logs gave no usable line (in the simulator, open-loop EPS torque "
-                     "has no tyre aligning torque)" + ("; set the band to 0" if cfg.sanity_band > 0 else ""))
+    if prior_fit is not None and prior_fit.raw is not None and prior_fit.prior.K_lat0 is None:
+        notes.append(f"ISO logs gave K_lat0 = {prior_fit.raw[0]:.3g} (≤ 0, torque falls as cornering grows): not a "
+                     "car property, so no prior and no band are used (in the simulator, open-loop EPS torque has "
+                     "no tyre aligning torque)")
+    if clamped:
+        notes.append(f"K_lat held at the ±{cfg.sanity_band * 100:g} % band edge: the fit says {k_fit:.3g}")
     if refs and reference is None:
         notes.append("references given, but no segment had both its gt and sim-truth file with a hands-off "
                      "point: no reference K_lat, u_fr")

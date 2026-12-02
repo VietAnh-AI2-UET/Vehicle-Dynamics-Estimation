@@ -42,6 +42,7 @@ def run_drive(
 
     Until the first valid fit, K_lat and u_fr hold the prior values (NaN without a prior).
     After each fit they are clamped to ``prior · (1 ± sanity_band)``. A failed fit keeps the old values.
+    Non-positive prior values are ignored (``usable_prior``). ``K_lat_fit``, ``u_fr_fit`` keep the raw fit.
 
     Args:
         segments: Drive segments in order.
@@ -56,11 +57,14 @@ def run_drive(
     store = Buckets(config.bucket_bounds, config.bucket_max_points)
     nb = store.n_buckets
     n = sum(len(s.t) for s in segments)
-    names = ["t", "segment", "K_lat", "u_fr", "fitted", "accepted", "a_lat", "u"] + [f"n_b{i}" for i in range(nb)]
+    names = ["t", "segment", "K_lat", "u_fr", "K_lat_fit", "u_fr_fit", "fitted", "accepted", "a_lat", "u"]
+    names += [f"n_b{i}" for i in range(nb)]
     cols = {c: np.empty(n) for c in names}
     pts = {c: [] for c in ("t", "a_lat", "u", "bucket")}
+    prior = usable_prior(prior)
     K_lat = prior.K_lat0 if prior.K_lat0 is not None else np.nan
     u_fr = prior.u_fr0 if prior.u_fr0 is not None else np.nan
+    K_fit = u_fit = np.nan  # last raw TLS result, before the band
     fitted, next_fit = False, -np.inf
     i, t_end = 0, 0.0
     for s_idx, seg in enumerate(segments):
@@ -80,9 +84,11 @@ def run_drive(
                 next_fit = t + config.fit_period
                 new = _fit(store, prior, config)
                 if new is not None:
-                    K_lat, u_fr, fitted = new[0], new[1], True
+                    K_lat, u_fr, K_fit, u_fit = new
+                    fitted = True
             cols["t"][i], cols["segment"][i] = t, s_idx
             cols["K_lat"][i], cols["u_fr"][i], cols["fitted"][i], cols["accepted"][i] = K_lat, u_fr, fitted, accepted
+            cols["K_lat_fit"][i], cols["u_fr_fit"][i] = K_fit, u_fit
             cols["a_lat"][i], cols["u"][i] = sp.a_lat[j], sp.u[j]
             for b in range(nb):
                 cols[f"n_b{b}"][i] = store.count[b]
@@ -91,16 +97,34 @@ def run_drive(
     return EpsTrace(columns=cols, points={c: np.array(v) for c, v in pts.items()}, segment_names=[s.name for s in segments])
 
 
-def _fit(store: Buckets, prior: LatPrior, config: EpsOnlineConfig) -> tuple[float, float] | None:
-    """Fits the stored points and clamps the result to the prior band."""
+def usable_prior(prior: LatPrior) -> LatPrior:
+    """Drops prior values that cannot be physical, so they never become a start value or a band.
+
+    A torque that grows the other way from cornering (``K_lat0 ≤ 0``) or a negative friction
+    is a failed fit, not a car property; a band around it would lock the online value to nonsense.
+
+    Args:
+        prior: Offline values.
+
+    Returns:
+        The prior with each non-positive value replaced by None.
+    """
+    ok = lambda x: x is not None and np.isfinite(x) and x > 0  # noqa: E731
+    return LatPrior(K_lat0=prior.K_lat0 if ok(prior.K_lat0) else None,
+                    u_fr0=prior.u_fr0 if ok(prior.u_fr0) else None)
+
+
+def _fit(store: Buckets, prior: LatPrior, config: EpsOnlineConfig) -> tuple[float, float, float, float] | None:
+    """Fits the stored points; returns ``(K_lat, u_fr)`` clamped to the prior band, then the raw fit."""
     a, u = store.points()
     line = fit_line(a, u, config.u_scale)
     lat = lat_params(line, config.friction_factor) if line is not None else None
     if lat is None:
         return None
-    K_lat, u_fr = lat
+    K_fit, u_fit = lat
+    K_lat, u_fr = K_fit, u_fit
     if prior.K_lat0 is not None:
         K_lat = clamp(K_lat, *band(prior.K_lat0, config.sanity_band))
     if prior.u_fr0 is not None:
         u_fr = clamp(u_fr, *band(prior.u_fr0, config.sanity_band))
-    return K_lat, u_fr
+    return K_lat, u_fr, K_fit, u_fit

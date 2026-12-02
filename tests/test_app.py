@@ -112,6 +112,28 @@ def test_run_d_scores_against_clean_simulator_reference(circle):
     assert rows["K_lat (m/s² per u)"]["Status"] == "" and rows["K_lat (m/s² per u)"]["Error %"] == "—"
 
 
+def test_run_d_ignores_a_negative_iso_prior(tmp_path):
+    from tests.test_online_eps import _drive
+    seg = _drive("lane", 200.0, 3)
+    ego = tmp_path / "lane-ego.csv"
+    with ego.open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["t", "Vehicle speed", "Yaw rate, raw", "Steering wheel speed", "Steering motor torque",
+                    "Steering torque", "Steering wheel angle", "Lateral acceleration, raw"])
+        for k in range(len(seg.t)):
+            w.writerow([seg.t[k], seg.v[k] * 3.6, np.degrees(seg.r[k]), np.degrees(seg.delta_sw_dot[k]),
+                        seg.T_EPS[k], seg.T_sens[k], 0.0, 0.0])
+    iso = tmp_path / "iso-ego.csv"
+    rows = ego.read_text().splitlines()
+    head, body = rows[0], [r.split(",") for r in rows[1:]]
+    iso.write_text("\n".join([head] + [",".join(r[:4] + [str(-float(r[4]))] + r[5:]) for r in body]) + "\n")
+    out = run_d([_upload(ego)], {"sweep": _upload(iso)}, 10.0, 4000, 30)
+    assert out.error == ""
+    assert "no prior and no band" in out.notice
+    k = float(out.rows[0]["Estimate"].split(" ")[0])
+    assert k > 0  # not locked to the negative prior's band
+
+
 def test_run_d_errors(circle):
     assert "no drive segment" in run_d([None], {}).error
     assert "t_max" in run_d([_upload(circle / "circle-ego.csv")], {}, 0).error

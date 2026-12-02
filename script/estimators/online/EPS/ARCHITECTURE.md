@@ -16,7 +16,7 @@ flowchart LR
 2. **Gates.** Keep the point only if: fast enough (`v_min`), steering wheel not turning fast (`steer_rate_max`), and driver not steering (`T_sens`, and `T_driver_ecu` if present). A driver's hand, not the command, would explain the motion.
 3. **Bucket.** Store it in its cornering bucket (left/right × straight/mild/sharp). Each bucket is a ring buffer, so long straight driving cannot swamp the fit.
 4. **Fit** (at most once per `fit_period`), once every bucket and the total have enough points. Fit a straight line through the cloud with Total Least Squares: both axes are noisy, so it takes the line closest to the points perpendicularly. `K_lat` = 1 ÷ slope. `u_fr` = `friction_factor` × how thick the cloud is around the line.
-5. **Clamp** to ±`sanity_band` around the offline values. Not enough points yet → keep the old values.
+5. **Clamp** to ±`sanity_band` around the offline values. Not enough points yet → keep the old values. A non-positive offline value (torque falling as cornering grows: a failed fit, not a car property) is ignored, so it never becomes a start value or a band. The raw fit is kept next to the clamped value (`K_lat_fit`, `u_fr_fit`).
 
 ## Batch prior
 
