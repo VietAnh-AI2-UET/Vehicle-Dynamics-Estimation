@@ -43,7 +43,9 @@ def test_run_a_online_on_simulator_circle(circle, tmp_path):
     rows = {r["Parameter"]: r for r in out.rows}
     assert rows["m"]["Tier"] == "Measured"
     assert rows["Cf"]["Tier"] == "Reference" and rows["Cf"]["Status"] in ("Pass", "Fail")
-    assert rows["k"]["Tier"] == "No reference"
+    assert rows["k"]["Tier"] == "Reference"  # reference k = reference Cf0 / prior Cf0 = 1 here
+    assert rows["i_s"]["Tier"] == "No reference"
+    assert out.figures[0].layout.annotations[0].text.startswith("k ")  # k plotted, not Cf / Cr
     assert len(out.figures) == 2
     assert set(out.nominal) == {"Cf0", "Cr0", "Iz"}  # start values for Sidebar O
 

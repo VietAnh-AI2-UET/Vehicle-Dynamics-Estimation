@@ -30,7 +30,13 @@ def nominal_online_rows(result: NominalOnlineResult, reference: dict[str, float]
     p, s = result.prior, result.summary
     rows = [_measured_row(name, value) for name, value in (("m", p.m), ("lf", p.lf), ("lr", p.lr))]
     rows.append(_measured_row(f"Iz ({p.Iz_source})", p.Iz))
-    rows += [_learned_row("k", s.final["k"], 1.0, s.std["k"], s.t_converged["k"]),
+    ref_cf = reference.get("Cf0", reference.get("Cf"))
+    k_row = _learned_row("k", s.final["k"], 1.0, s.std["k"], s.t_converged["k"])
+    if ref_cf:  # reference k = reference Cf0 / prior Cf0
+        k_ref = ref_cf / p.Cf0
+        k_row |= {"Reference": f"{_fmt(k_ref)} (start 1)", "Error %": _fmt(abs(s.final["k"] - k_ref) / k_ref * 100, ".1f"),
+                  "Tier": "Reference"}
+    rows += [k_row,
              _learned_row("i_s", s.final["i_s"], p.i_s0, s.std["i_s"], s.t_converged["i_s"]),
              _learned_row("delta_off (rad)", s.final["delta_off"], 0.0, s.std["delta_off"], s.t_converged["delta_off"])]
     estimates = {"Cf": s.final["Cf"], "Cr": s.final["Cr"], "K_us": s.K_us}
