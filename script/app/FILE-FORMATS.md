@@ -20,6 +20,6 @@ Cf0,80000,simulator
 K_us,0.0038,simulator
 ```
 
-- (a) scores the learned `Cf`, `Cr` against `Cf0`, `Cr0`, and `K_us` against `K_us`. (d) has no reference: `K_lat` is compared with its ISO prior only.
+- (a) scores the learned `Cf`, `Cr` against `Cf0`, `Cr0`, `K_us` against `K_us`, `k` against `Cf0` ÷ prior `Cf0`, `i_s` against `steering_ratio`, and `delta_off` against `delta_off` (absolute error, since the true offset is usually 0). The simulator writes all of them. (d) has no reference: `K_lat` is compared with its ISO prior only.
 - SI units.
 - With a reference: error % and Pass/Fail. Without: "No reference".

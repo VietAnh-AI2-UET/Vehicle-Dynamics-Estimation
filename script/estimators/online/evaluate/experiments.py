@@ -47,7 +47,9 @@ def truth_values(sim: SimData, offset: float) -> dict[str, float]:
     """True values of what online (a) estimates (scoring only)."""
     m = sim.measured
     p = BicycleParams(m=m.m, Iz=sim.truth["Iz"], lf=m.lf, lr=m.lr, Cf=sim.truth["Cf0"], Cr=sim.truth["Cr0"], steering_ratio=m.steering_ratio)
-    return {"Cf": sim.truth["Cf0"], "Cr": sim.truth["Cr0"], "i_s": m.steering_ratio, "delta_off": offset, "K_us": understeer_gradient(p)}
+    i_s = sim.truth.get("steering_ratio", m.steering_ratio)  # reference row when the sim writes it
+    return {"Cf": sim.truth["Cf0"], "Cr": sim.truth["Cr0"], "i_s": i_s, "delta_off": sim.truth.get("delta_off", 0.0) + offset,
+            "K_us": understeer_gradient(p)}
 
 
 def offline_baseline(sim: SimData) -> off_run.NominalResult:

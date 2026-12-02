@@ -271,7 +271,7 @@ def test_measured_and_reference_split(outputs):
         assert [r["parameter"] for r in csv.DictReader(f)] == ["m", "lf", "lr", "steering_ratio"]
     with (outputs / "circle" / "vehicle-reference.csv").open() as f:
         assert [r["parameter"] for r in csv.DictReader(f)] == [
-            "Cf0", "Cr0", "Iz", "K_us", "J_c", "B_c", "k_tb", "T_fric", "tau_d",
+            "Cf0", "Cr0", "Iz", "K_us", "steering_ratio", "delta_off", "J_c", "B_c", "k_tb", "T_fric", "tau_d",
             "J_sw", "B_sw", "T_fric_sw", "k_tbar", "trail_m",
         ]
 

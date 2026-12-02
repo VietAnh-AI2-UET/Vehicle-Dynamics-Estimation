@@ -175,7 +175,7 @@ def tab_a() -> dcc.Tab:
                [_upload(upload_id("a", "nominal", "file"),
                         "vehicle-nominal.csv (data/sim/), or nominal-set.csv from offline (a)"),
                 *[_number(i, label, v) for i, label, v in A_NUMBERS]]),
-        _group("Reference parameters (optional)", "Simulator only. Cf0, Cr0, K_us: scores Cf, Cr, K_us.",
+        _group("Reference parameters (optional)", "Simulator only. Cf0, Cr0, K_us, steering_ratio, delta_off: scores k, i_s, delta_off, Cf, Cr, K_us.",
                [_upload(upload_id("a", "reference", "file"), "vehicle-reference.csv (data/sim/<any scenario>/)")]),
     ])
     panel = _panel("a", "Nominal parameters, learned online",

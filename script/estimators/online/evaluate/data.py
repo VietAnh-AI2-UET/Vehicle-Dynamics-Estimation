@@ -20,7 +20,8 @@ class SimData:
         ego: Scenario → cleaned ego table.
         refs: Scenario → reference columns (scoring only).
         measured: Measured parameters (the steering ratio is also the true i_s).
-        truth: True ``Cf0``, ``Cr0``, ``Iz``, ``K_us`` from ``vehicle-reference.csv`` (scoring only).
+        truth: True ``Cf0``, ``Cr0``, ``Iz``, ``K_us``, ``steering_ratio``, ``delta_off`` from
+            ``vehicle-reference.csv`` (scoring only).
     """
 
     ego: dict[str, dict[str, np.ndarray]]

@@ -84,12 +84,14 @@ def run_a(segments: list[Upload], measured: Upload, nominal: Upload, reference: 
     c, s = result.trace.columns, result.summary
     # The filter learns k, i_s, delta_off; Cf = k·Cf0 and Cr = k·Cr0 follow from k, so only k is plotted.
     # Reference k = reference Cf0 / prior Cf0 (exact only when the prior has the right front/rear ratio).
+    # i_s and delta_off references come from the reference file's steering_ratio and delta_off rows.
     ref_cf = ref.get("Cf0", ref.get("Cf"))
     k_ref = ref_cf / result.prior.Cf0 if ref_cf else None
+    d_ref = ref.get("delta_off")
     params = figures.traces(c["t"], {
         "k (grip scale: Cf = k·Cf0, Cr = k·Cr0)": (c["k"], k_ref),
-        "i_s (steering ratio)": (c["i_s"], None),
-        "delta_off (°, steering offset)": (np.degrees(c["delta_off"]), None),
+        "i_s (steering ratio)": (c["i_s"], ref.get("steering_ratio")),
+        "delta_off (°, steering offset)": (np.degrees(c["delta_off"]), None if d_ref is None else np.degrees(d_ref)),
     }, c["segment"])
     step = max(1, len(c["t"]) // 6000)  # plot speed only
     yaw = figures.overlay(c["t"][::step], {"r measured, offset removed": np.degrees(c["r_meas"][::step]),

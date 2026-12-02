@@ -37,8 +37,11 @@ def nominal_online_rows(result: NominalOnlineResult, reference: dict[str, float]
         k_row |= {"Reference": f"{_fmt(k_ref)} (start 1)", "Error %": _fmt(abs(s.final["k"] - k_ref) / k_ref * 100, ".1f"),
                   "Tier": "Reference"}
     rows += [k_row,
-             _learned_row("i_s", s.final["i_s"], p.i_s0, s.std["i_s"], s.t_converged["i_s"]),
-             _learned_row("delta_off (rad)", s.final["delta_off"], 0.0, s.std["delta_off"], s.t_converged["delta_off"])]
+             _with_reference(_learned_row("i_s", s.final["i_s"], p.i_s0, s.std["i_s"], s.t_converged["i_s"]),
+                             s.final["i_s"], reference.get("steering_ratio"), p.i_s0),
+             _with_reference(_learned_row("delta_off (rad)", s.final["delta_off"], 0.0, s.std["delta_off"],
+                                          s.t_converged["delta_off"]),
+                             s.final["delta_off"], reference.get("delta_off"), 0.0, absolute=True)]
     estimates = {"Cf": s.final["Cf"], "Cr": s.final["Cr"], "K_us": s.K_us}
     refs = {"Cf": reference.get("Cf0", reference.get("Cf")), "Cr": reference.get("Cr0", reference.get("Cr")),
             "K_us": reference.get("K_us")}
@@ -66,6 +69,16 @@ def eps_online_rows(result: EpsOnlineResult) -> list[dict]:
     rows.append(_info_row("accepted samples", float(c["accepted"].sum())))
     rows.append(_info_row("torque input", None) | {"Estimate": result.input_signal})
     return rows
+
+
+def _with_reference(r: dict, estimate: float, reference: float | None, start: float, absolute: bool = False) -> dict:
+    """Adds a reference to a learned-value row. ``absolute``: error in the value's unit (a true 0 has no %)."""
+    if reference is None:
+        return r
+    err = abs(estimate - reference)
+    shown = _fmt(err, ".2g") if absolute else _fmt(err / abs(reference) * 100, ".1f")
+    return r | {"Reference": f"{_fmt(reference)} (start {_fmt(start)})", "Tier": "Reference",
+                "Error %": shown + (" (abs)" if absolute else "")}
 
 
 def _learned_row(name: str, value: float, start: float, std: float, t_settled: float | None) -> dict:
