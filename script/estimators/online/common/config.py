@@ -80,5 +80,5 @@ def tuning_markdown(cls: type, title: str) -> str:
     """
     lines = [f"## {title}", "", "| Name | Default | Unit | Meaning and effect |", "| --- | --- | --- | --- |"]
     for name, value, unit, doc in tuning_rows(cls):
-        lines.append(f"| `{name}` | `{value}` | {unit} | {doc} |")
+        lines.append(f"| `{name}` | `{value}` | {unit} | {doc.replace('|', chr(92) + '|')} |")
     return "\n".join(lines) + "\n"

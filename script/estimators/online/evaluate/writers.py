@@ -96,6 +96,8 @@ def _figures(out_dir: Path, nominal: dict, eps: dict) -> list[Path]:
     for ax, (col, true, label) in zip(axes, (("Cf", r.truth["Cf"], "Cf [N/rad]"), ("Cr", r.truth["Cr"], "Cr [N/rad]"),
                                              ("i_s", r.truth["i_s"], "i_s [-]"), ("delta_off", r.truth["delta_off"], "delta_off [rad]"))):
         ax.plot(c["t"], c[col], lw=1, label="online")
+        ct = nominal["runs"]["twist"].result.trace.columns
+        ax.plot(ct["t"], ct[col], lw=1, label="online, twist correction")
         ax.axhline(true, color="k", ls="--", lw=1, label="truth")
         ax.set_ylabel(label)
         _shade_segments(ax, c, r.result.trace.segment_names)
