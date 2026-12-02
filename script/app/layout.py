@@ -6,16 +6,44 @@ callback can show every chosen file name.
 
 from dash import dcc, html
 
+from script.estimators.online.evaluate.experiments import DRIVE
+
 from . import figures
 from .online import DEFAULT_ONLINE_BACKEND
 
 # Drive segments for the online tabs (a) and (d): one ego log each, run in this order.
 SEGMENTS: tuple[str, ...] = ("seg1", "seg2", "seg3", "seg4", "seg5", "seg6")
+# What each simulator scenario teaches, shown next to its file name in the segment slots.
+SCENARIO_ROLES: dict[str, str] = {
+    "straight": "standstill, then straight to 27 m/s → gyro offset, steering offset",
+    "lane_keep": "lane keeping at 22 m/s, driver hands on → i_s, k",
+    "circle": "circle, speed 5 → 22 m/s → k at many speeds",
+    "driver_override": "driver takes over at 18 m/s → k, i_s; tests the driver gate",
+    "step_steer": "ISO 7401 step at 22 m/s",
+    "sine_sweep": "ISO 7401 sine sweep at 22 m/s",
+    "slow_ramp": "slow ramp at 2.8 m/s (dropped by the 15 m/s gate)",
+}
+
+
+def segment_label(i: int, scenario: str) -> str:
+    """Label of one upload slot: which file to load and what it is for.
+
+    Args:
+        i: Slot number, from 1.
+        scenario: Simulator scenario name, e.g. ``"straight"``.
+
+    Returns:
+        e.g. ``"1. straight-ego.csv — standstill, then straight …"``.
+    """
+    return f"{i}. {scenario}-ego.csv — {SCENARIO_ROLES.get(scenario, '')}"
+
+
+SEGMENT_LABELS: tuple[str, ...] = tuple(segment_label(i, name) for i, name in enumerate(DRIVE, 1))
 # ISO logs that give tab (d) its batch prior K_lat0, u_fr0: (key, title).
 D_ISO_LOGS: tuple[tuple[str, str], ...] = (
-    ("step", "Step"),
-    ("sweep", "Sine sweep"),
-    ("ramp", "Slow ramp"),
+    ("step", f"step_steer-ego.csv — {SCENARIO_ROLES['step_steer']}"),
+    ("sweep", f"sine_sweep-ego.csv — {SCENARIO_ROLES['sine_sweep']}"),
+    ("ramp", f"slow_ramp-ego.csv — {SCENARIO_ROLES['slow_ramp']}"),
 )
 # Number inputs per online tab: (id, label, default). Empty = not used.
 A_NUMBERS: tuple[tuple[str, str, float | None], ...] = (
@@ -131,16 +159,20 @@ def tab_a() -> dcc.Tab:
         The tab.
     """
     sidebar = _sidebar("a", "Run online (a)", [
-        _group("Drive segments (in order)", "Raw ego logs of normal driving, several speeds. Each segment "
-               "restarts the motion state; learned values carry over. Start with a standstill (gyro offset).",
-               [_upload(upload_id("a", seg, "ego"), f"Segment {i}") for i, seg in enumerate(SEGMENTS, 1)]),
+        _group("Drive segments (in order)", "Files from data/sim/<scenario>/. Suggested drive below; any "
+               "subset or other ego logs work. Each segment restarts the motion state; learned values carry over. "
+               "Keep straight first: its standstill gives the gyro offset.",
+               [_upload(upload_id("a", seg, "ego"), label) for seg, label in zip(SEGMENTS, SEGMENT_LABELS)]),
         _group("Measured parameters (required)", "parameter, value, source. Rows: m, lf, lr, steering_ratio "
-               "(start value of i_s); optional Iz.", [_upload(upload_id("a", "measured", "file"), "csv")]),
-        _group("Stiffness prior", "nominal-set csv (parameter, value): Cf0, Cr0, optional Iz. Online grip = "
-               "k × prior; the front/rear ratio stays the prior's. Numbers typed below win over the file.",
-               [_upload(upload_id("a", "nominal", "file"), "csv"), *[_number(i, label, v) for i, label, v in A_NUMBERS]]),
+               "(start value of i_s); optional Iz.",
+               [_upload(upload_id("a", "measured", "file"), "vehicle-measured.csv (data/sim/<any scenario>/)")]),
+        _group("Stiffness prior", "parameter, value: Cf0, Cr0, optional Iz. Online grip = k × prior; the "
+               "front/rear ratio stays the prior's. Numbers typed below win over the file.",
+               [_upload(upload_id("a", "nominal", "file"),
+                        "vehicle-nominal.csv (data/sim/), or nominal-set.csv from offline (a)"),
+                *[_number(i, label, v) for i, label, v in A_NUMBERS]]),
         _group("Reference parameters (optional)", "Simulator only. Cf0, Cr0, K_us: scores Cf, Cr, K_us.",
-               [_upload(upload_id("a", "reference", "file"), "csv")]),
+               [_upload(upload_id("a", "reference", "file"), "vehicle-reference.csv (data/sim/<any scenario>/)")]),
     ])
     panel = _panel("a", "Nominal parameters, learned online",
                    "k, i_s, delta_off from normal driving, one 10 ms sample at a time (paramsd-style EKF).", 2)
@@ -157,11 +189,12 @@ def tab_d() -> dcc.Tab:
         The tab.
     """
     sidebar = _sidebar("d", "Run online (d)", [
-        _group("Drive segments (in order)", "Raw ego logs of normal driving. ego columns: t, Vehicle speed, "
-               "Yaw rate raw, Steering wheel speed, Steering motor torque, Steering torque; optional T_req.",
-               [_upload(upload_id("d", seg, "ego"), f"Segment {i}") for i, seg in enumerate(SEGMENTS, 1)]),
-        _group("ISO logs for the prior (optional)", "Batch K_lat0, u_fr0 with the same gates and fit. "
-               "Without them: no start value and no band.",
+        _group("Drive segments (in order)", "Files from data/sim/<scenario>/. Suggested drive below; any "
+               "subset or other ego logs work. Only closed-loop driving (lane_keep, driver_override) gives a "
+               "consistent K_lat in the simulator.",
+               [_upload(upload_id("d", seg, "ego"), label) for seg, label in zip(SEGMENTS, SEGMENT_LABELS)]),
+        _group("ISO logs for the prior (optional)", "Files from data/sim/<scenario>/. Batch K_lat0, u_fr0 with "
+               "the same gates and fit. Without them: no start value and no band.",
                [_upload(upload_id("d", key, "ego"), title) for key, title in D_ISO_LOGS]),
         _group("Tuning", "All other tuning values: script/estimators/online/TUNING.md.",
                [_number(i, label, v) for i, label, v in D_NUMBERS]),

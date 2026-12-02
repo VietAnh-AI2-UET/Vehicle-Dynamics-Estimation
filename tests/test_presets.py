@@ -49,3 +49,14 @@ def test_online_sidebar_has_no_load_button():
     from script.app import layout
     page = str(layout.build_layout())
     assert "a-autoload" in page and "d-autoload" in page and "o-autoload" not in page
+
+
+def test_slot_labels_name_the_file_the_button_loads():
+    from script.app import layout
+    for tab in ("a", "d"):
+        files = presets.files(tab)
+        for seg, label in zip(layout.SEGMENTS, layout.SEGMENT_LABELS):
+            assert label.split(" ")[1] == files[f"{tab}-{seg}-ego"].name
+    d = presets.files("d")
+    for key, title in layout.D_ISO_LOGS:
+        assert title.startswith(d[f"d-{key}-ego"].name)
