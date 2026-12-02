@@ -18,6 +18,7 @@ class SamplePoints:
         a_lat: ``v·r − g·sin(roll)`` in m/s².
         u: Torque from ``lag`` seconds ago divided by ``t_max``.
         speed_ok: Speed gate passed.
+        steady_ok: Steering-rate (quasi-steady) gate passed.
         driver_ok: Driver gate passed (no driver torque above the thresholds).
         accepted: Both gates passed and the lag history is available.
     """
@@ -25,6 +26,7 @@ class SamplePoints:
     a_lat: np.ndarray
     u: np.ndarray
     speed_ok: np.ndarray
+    steady_ok: np.ndarray
     driver_ok: np.ndarray
     accepted: np.ndarray
 
@@ -49,10 +51,11 @@ def sample_points(log: EpsOnlineLog, input_signal: str, config: EpsOnlineConfig,
     u = np.full(len(log.t), np.nan)
     u[lag_n:] = torque[: len(torque) - lag_n] / config.t_max
     speed_ok = log.v >= config.v_min
+    steady_ok = np.abs(log.delta_sw_dot) <= config.steer_rate_max
     driver_ok = np.abs(log.T_sens) <= config.t_sens_max
     if log.T_driver_ecu is not None:
         driver_ok &= np.abs(log.T_driver_ecu) <= config.t_driver_max
     if not driver_gate:
         driver_ok = np.ones_like(speed_ok)
-    accepted = speed_ok & driver_ok & ~np.isnan(u)
-    return SamplePoints(a_lat=a_lat, u=u, speed_ok=speed_ok, driver_ok=driver_ok, accepted=accepted)
+    accepted = speed_ok & steady_ok & driver_ok & ~np.isnan(u)
+    return SamplePoints(a_lat=a_lat, u=u, speed_ok=speed_ok, steady_ok=steady_ok, driver_ok=driver_ok, accepted=accepted)

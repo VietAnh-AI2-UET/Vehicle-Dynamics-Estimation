@@ -15,6 +15,14 @@ class NominalOnlineConfig:
     ay_max: float = tunable(
         4.0, "Learn only while |a_y| is at or below this. Above it the tyres leave their linear range and k would "
         "fall for the wrong reason. Higher: more data, more bias from non-linear tyres.", "m/s²")
+    ay_min_shape: float = tunable(
+        0.5, "k and i_s learn only while |a_y| is at or above this; below it only delta_off learns. Straight road "
+        "says almost nothing about k and i_s, but road bank and noise would still drag them. Higher: k and i_s "
+        "safer, learn from less data.", "m/s²")
+    yaw_bias_from_standstill: bool = tunable(
+        True, "Average the yaw rate while standing still and subtract it as the gyro offset. Off: give the offset "
+        "from M2, or it ends up in delta_off.")
+    standstill_v: float = tunable(0.1, "Speed below which the car counts as standing still (for the gyro offset).", "m/s")
     k_min: float = tunable(0.5, "Lowest allowed tyre-grip scale k. Stops a bad stretch of data from collapsing grip.")
     k_max: float = tunable(2.0, "Highest allowed tyre-grip scale k.")
     i_s_band: float = tunable(

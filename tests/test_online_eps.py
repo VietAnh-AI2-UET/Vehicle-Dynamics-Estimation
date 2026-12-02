@@ -26,7 +26,8 @@ def _drive(name: str, duration: float, seed: int, v: float = V, driver: float = 
     u = a / K_LAT + U_FR * np.sign(a) + rng.normal(0, 0.005, len(t))
     a_meas = a + rng.normal(0, 0.03, len(t))
     T_sens = rng.normal(0, 0.05, len(t)) + driver
-    return EpsOnlineLog(name=name, t=t, v=np.full(len(t), v), r=a_meas / v, T_EPS=u * T_MAX, T_sens=T_sens)
+    return EpsOnlineLog(name=name, t=t, v=np.full(len(t), v), r=a_meas / v, delta_sw_dot=np.gradient(a, DT) / 5.0,
+                        T_EPS=u * T_MAX, T_sens=T_sens)
 
 
 def test_tls_recovers_slope_with_noise_on_both_axes():
@@ -99,6 +100,13 @@ def test_ecu_driver_torque_gate():
     assert identify([seg]).trace.columns["accepted"].sum() == 0
 
 
+def test_steering_rate_gate():
+    seg = _drive("d", 10.0, 6)
+    seg.delta_sw_dot = np.full(len(seg.t), 1.0)
+    assert identify([seg]).trace.columns["accepted"].sum() == 0
+    assert identify([seg], config=EpsOnlineConfig(steer_rate_max=2.0)).trace.columns["accepted"].sum() > 0
+
+
 def test_lag_shifts_torque():
     seg = _drive("d", 10.0, 7)
     c = identify([seg], config=EpsOnlineConfig(lag=0.1)).trace.columns
@@ -117,7 +125,7 @@ def test_batch_prior_uses_same_fit_and_skips_slow_logs():
 
 def test_from_table_requires_columns_and_ignores_nan_optional():
     seg = _drive("d", 1.0, 0)
-    table = {c: getattr(seg, c) for c in ("t", "v", "r", "T_EPS", "T_sens")}
+    table = {c: getattr(seg, c) for c in ("t", "v", "r", "delta_sw_dot", "T_EPS", "T_sens")}
     table["T_req"] = np.full(len(seg.t), np.nan)
     assert from_table(table, "d").T_req is None
     del table["T_sens"]
@@ -133,9 +141,9 @@ def test_every_tuning_field_is_documented():
 def _write(seg: EpsOnlineLog, path):
     with path.open("w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["t", "v", "r", "T_EPS", "T_sens"])
+        w.writerow(["t", "v", "r", "delta_sw_dot", "T_EPS", "T_sens"])
         for i in range(len(seg.t)):
-            w.writerow([repr(float(getattr(seg, c)[i])) for c in ("t", "v", "r", "T_EPS", "T_sens")])
+            w.writerow([repr(float(getattr(seg, c)[i])) for c in ("t", "v", "r", "delta_sw_dot", "T_EPS", "T_sens")])
 
 
 def test_cli_prior_then_drive_matches_memory(tmp_path):

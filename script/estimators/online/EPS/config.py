@@ -20,6 +20,10 @@ class EpsOnlineConfig:
         "the command, explains the motion. Lower: cleaner data, fewer points.", "Nm")
     t_driver_max: float = tunable(
         1.0, "Driver gate: drop a sample when |ECU driver torque| is above this (only if the log has it).", "Nm")
+    steer_rate_max: float = tunable(
+        0.5, "Quasi-steady gate: drop a sample when the steering wheel turns faster than this. While it turns "
+        "fast, column inertia, damping and delay dominate the torque, so u no longer maps to a_lat (the cloud "
+        "becomes an ellipse). Lower: thinner cloud, fewer points.", "rad/s")
     lag: float = tunable(
         0.0, "Pair the torque from this long ago with today's lateral acceleration, to cover the delay from "
         "torque to cornering. Wrong value thickens the cloud and inflates u_fr.", "s")

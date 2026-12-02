@@ -25,6 +25,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--nominal-set", type=Path, help="offline (a) nominal-set.csv (Cf0, Cr0, Iz)")
     parser.add_argument("--Cf0", type=float, help="front stiffness prior by hand, N/rad")
     parser.add_argument("--Cr0", type=float, help="rear stiffness prior by hand, N/rad")
+    parser.add_argument("--yaw-bias", type=float, help="known yaw-rate sensor offset, rad/s (e.g. from M2)")
     parser.add_argument("--config", type=Path, help="JSON tuning overrides")
     parser.add_argument("--out", type=Path, default=run.DEFAULT_OUT_DIR, help="output folder")
     return parser.parse_args(argv)
@@ -41,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     """
     args = parse_args(argv)
     try:
-        written = run.run(args.measured, args.drive, args.nominal_set, args.Cf0, args.Cr0, args.config, args.out)
+        written = run.run(args.measured, args.drive, args.nominal_set, args.Cf0, args.Cr0, args.config, args.out, args.yaw_bias)
     except (ValueError, OSError) as err:
         print(f"error: {err}", file=sys.stderr)
         return 1

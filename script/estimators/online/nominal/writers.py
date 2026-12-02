@@ -50,6 +50,7 @@ def write_summary(result: "NominalOnlineResult", path: Path) -> None:
         ["K_us", s.K_us, "", s.K_us_prior, "", "from final Cf, Cr; ratio Cf/Cr fixed by the prior"],
         ["Iz", p.Iz, "", p.Iz, "", f"fixed, source: {p.Iz_source}"],
         ["learn_fraction", s.learn_fraction, "", "", "", "share of samples with learning on"],
+        ["b_r", s.b_r, "", "", "", "rad/s; gyro offset removed (standstill average or given)"],
     ]
     rows += [["warning", "", "", "", "", w] for w in p.warnings]
     with Path(path).open("w", newline="") as f:
@@ -64,6 +65,6 @@ def _fmt(name: str, value) -> str:
         return ""
     if isinstance(value, str):
         return value
-    if name in ("segment", "gated"):
+    if name in ("segment", "gated", "shape_learn"):
         return str(int(value))
     return f"{float(value):.6g}"

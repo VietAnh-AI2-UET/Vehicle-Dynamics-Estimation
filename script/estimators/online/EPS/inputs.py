@@ -9,7 +9,7 @@ import numpy as np
 from ..common.reader import check_columns, read_columns
 
 # Columns every log must have (M12 names, SI, 100 Hz).
-REQUIRED_COLUMNS: tuple[str, ...] = ("t", "v", "r", "T_EPS", "T_sens")
+REQUIRED_COLUMNS: tuple[str, ...] = ("t", "v", "r", "delta_sw_dot", "T_EPS", "T_sens")
 
 # Read when present: controller request (preferred input), ECU driver torque (gate), road roll.
 OPTIONAL_COLUMNS: tuple[str, ...] = ("T_req", "T_driver_ecu", "roll")
@@ -24,6 +24,7 @@ class EpsOnlineLog:
         t: Time in s.
         v: Speed in m/s.
         r: Yaw rate in rad/s.
+        delta_sw_dot: Steering wheel speed in rad/s (quasi-steady gate).
         T_EPS: Steering motor torque in Nm.
         T_sens: Torsion-bar torque in Nm (driver gate).
         T_req: Controller torque request in Nm, or None.
@@ -35,6 +36,7 @@ class EpsOnlineLog:
     t: np.ndarray
     v: np.ndarray
     r: np.ndarray
+    delta_sw_dot: np.ndarray
     T_EPS: np.ndarray
     T_sens: np.ndarray
     T_req: np.ndarray | None = None
@@ -69,8 +71,9 @@ def from_table(table: dict[str, np.ndarray], name: str) -> EpsOnlineLog:
 def load_log(path: Path) -> EpsOnlineLog:
     """Reads one cleaned ego csv as a segment named after the file."""
     path = Path(path)
+    table = read_columns(path, REQUIRED_COLUMNS, OPTIONAL_COLUMNS)  # its errors already name the file
     try:
-        return from_table(read_columns(path, REQUIRED_COLUMNS, OPTIONAL_COLUMNS), path.stem.removesuffix("-ego"))
+        return from_table(table, path.stem.removesuffix("-ego"))
     except ValueError as err:
         raise ValueError(f"{path}: {err}") from None
 

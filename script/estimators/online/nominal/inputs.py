@@ -61,8 +61,9 @@ def load_log(path: Path) -> OnlineLog:
         The segment.
     """
     path = Path(path)
+    table = read_columns(path, REQUIRED_COLUMNS)  # its errors already name the file
     try:
-        return from_table(read_columns(path, REQUIRED_COLUMNS), path.stem.removesuffix("-ego"))
+        return from_table(table, path.stem.removesuffix("-ego"))
     except ValueError as err:
         raise ValueError(f"{path}: {err}") from None
 

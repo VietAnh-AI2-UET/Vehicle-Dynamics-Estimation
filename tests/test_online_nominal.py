@@ -186,3 +186,26 @@ def test_cli_reports_missing_column(tmp_path, capsys):
     assert cli.main(["--measured", str(tmp_path / "m.csv"), "--drive", str(tmp_path / "bad-ego.csv"),
                      "--Cf0", "1", "--Cr0", "1"]) == 1
     assert "a_y" in capsys.readouterr().err
+
+
+def test_standstill_gyro_offset_is_removed_not_learned_as_steering_offset(drive):
+    b_r = 0.005
+    t = np.arange(0.0, 5.0, DT)
+    rng = np.random.default_rng(11)
+    still = OnlineLog(name="still", t=t, delta_sw=np.zeros_like(t), r=b_r + rng.normal(0, 0.003, len(t)),
+                      v=np.zeros_like(t), a_y=np.zeros_like(t))
+    biased = [dataclasses.replace(s, r=s.r + b_r) for s in drive]
+    s = identify(_measured(), _prior(), [still, *biased]).summary
+    assert s.b_r == pytest.approx(b_r, abs=0.0005)
+    assert s.final["delta_off"] == pytest.approx(D_OFF_TRUE, abs=0.003)
+    assert s.final["k"] == pytest.approx(K_TRUE, rel=0.05)
+    given = identify(_measured(), _prior(), biased, NominalOnlineConfig(yaw_bias_from_standstill=False), yaw_bias=b_r)
+    assert given.summary.final["delta_off"] == pytest.approx(D_OFF_TRUE, abs=0.003)
+
+
+def test_straight_road_moves_only_delta_off():
+    straight = _plant("straight", 25.0, 30.0, seed=12, amp=0.02)  # |a_y| stays below ay_min_shape
+    tr = identify(_measured(), _prior(), [straight]).trace.columns
+    assert not tr["shape_learn"].any()
+    assert np.all(tr["k"] == 1.0) and np.all(tr["i_s"] == I_S0)
+    assert tr["delta_off"][-1] == pytest.approx(D_OFF_TRUE, abs=0.003)

@@ -42,6 +42,7 @@ def run(
     Cr0: float | None = None,
     config_path: Path | None = None,
     out_dir: Path = DEFAULT_OUT_DIR,
+    yaw_bias: float | None = None,
 ) -> list[Path]:
     """Runs online (a) end to end from files.
 
@@ -53,6 +54,7 @@ def run(
         Cr0: Rear stiffness prior by hand (overrides the nominal set).
         config_path: JSON tuning overrides, or None for defaults.
         out_dir: Output folder.
+        yaw_bias: Known yaw-rate sensor offset in rad/s, or None.
 
     Returns:
         Paths of the written files.
@@ -61,7 +63,7 @@ def run(
     nominal_set = inputs.load_nominal_set(nominal_set_path) if nominal_set_path else None
     prior = build_prior(measured, nominal_set, Cf0, Cr0)
     segments = [inputs.load_log(p) for p in drive_paths]
-    result = identify(measured, prior, segments, config_io.load(NominalOnlineConfig, config_path))
+    result = identify(measured, prior, segments, config_io.load(NominalOnlineConfig, config_path), yaw_bias)
     return writers.write_all(out_dir, result)
 
 
@@ -70,6 +72,7 @@ def identify(
     prior: NominalPrior,
     segments: list[OnlineLog],
     config: NominalOnlineConfig | None = None,
+    yaw_bias: float | None = None,
 ) -> NominalOnlineResult:
     """Runs online (a) on data already in memory. The UI will call this.
 
@@ -78,6 +81,7 @@ def identify(
         prior: Prior from ``prior.build_prior``.
         segments: Drive segments in order (``inputs.from_table`` per cleaned table).
         config: Tuning, or None for defaults.
+        yaw_bias: Known yaw-rate sensor offset in rad/s (e.g. M2 output), or None.
 
     Returns:
         Trace and summary.
@@ -88,5 +92,5 @@ def identify(
     if not segments:
         raise ValueError("no drive segment given")
     config = config or NominalOnlineConfig()
-    trace = run_drive(CarEkf(prior, config), segments)
+    trace = run_drive(CarEkf(prior, config, yaw_bias), segments)
     return NominalOnlineResult(prior=prior, config=config, trace=trace, summary=summarise(trace, prior, config))

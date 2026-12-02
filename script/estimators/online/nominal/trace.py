@@ -12,7 +12,7 @@ from .prior import NominalPrior
 
 TRACE_COLUMNS: tuple[str, ...] = (
     "t", "segment", "k", "i_s", "delta_off", "Cf", "Cr",
-    "std_k", "std_i_s", "std_delta_off", "gated", "r_pred", "r_meas",
+    "std_k", "std_i_s", "std_delta_off", "gated", "shape_learn", "b_r", "r_pred", "r_meas",
 )
 
 
@@ -40,6 +40,7 @@ class NominalSummary:
         K_us: Understeer gradient from the final ``Cf``, ``Cr``, in rad/(m/s²).
         K_us_prior: Same from ``Cf0``, ``Cr0``.
         learn_fraction: Share of samples where learning was on.
+        b_r: Gyro offset removed at the end of the drive, in rad/s.
     """
 
     final: dict[str, float]
@@ -48,6 +49,7 @@ class NominalSummary:
     K_us: float
     K_us_prior: float
     learn_fraction: float
+    b_r: float = 0.0
 
 
 def run_drive(ekf: CarEkf, segments: list[OnlineLog]) -> NominalTrace:
@@ -79,7 +81,8 @@ def run_drive(ekf: CarEkf, segments: list[OnlineLog]) -> NominalTrace:
             cols["k"][i], cols["i_s"][i], cols["delta_off"][i] = k, ekf.x[I_S], ekf.x[D_OFF]
             cols["Cf"][i], cols["Cr"][i] = k * ekf.prior.Cf0, k * ekf.prior.Cr0
             cols["std_k"][i], cols["std_i_s"][i], cols["std_delta_off"][i] = std[K], std[I_S], std[D_OFF]
-            cols["gated"][i], cols["r_pred"][i], cols["r_meas"][i] = out.gated, out.r_pred, seg.r[j]
+            cols["gated"][i], cols["shape_learn"][i], cols["b_r"][i] = out.gated, out.shape_learn, ekf.b_r
+            cols["r_pred"][i], cols["r_meas"][i] = out.r_pred, seg.r[j] - ekf.b_r
             i += 1
         t_end = cols["t"][i - 1]
     return NominalTrace(columns=cols, segment_names=[s.name for s in segments])
@@ -113,7 +116,7 @@ def summarise(trace: NominalTrace, prior: NominalPrior, config: NominalOnlineCon
     return NominalSummary(
         final=final, std=std, t_converged=t_conv,
         K_us=understeer_gradient(p), K_us_prior=understeer_gradient(p0),
-        learn_fraction=float(1.0 - np.mean(c["gated"])),
+        learn_fraction=float(1.0 - np.mean(c["gated"])), b_r=float(c["b_r"][-1]),
     )
 
 
