@@ -28,12 +28,14 @@ class EpsOnlineConfig:
         0.0, "Pair the torque from this long ago with today's lateral acceleration, to cover the delay from "
         "torque to cornering. Wrong value thickens the cloud and inflates u_fr.", "s")
     bucket_bounds: list = tunable(
-        [-3.0, -0.5, -0.3, 0.0, 0.3, 0.5, 3.0],
-        "Lateral-acceleration edges of the buckets (left/right × straight-ish/mild/sharp). Samples outside the "
-        "outer edges are dropped. Buckets stop straight driving from swamping the fit.", "m/s²")
+        [-3.0, -1.5, -0.5, -0.3, 0.0, 0.3, 0.5, 1.5, 3.0],
+        "Lateral-acceleration edges of the buckets (left/right × straight-ish/mild/medium/sharp). Samples outside "
+        "the outer edges are dropped. Buckets stop straight driving from swamping the fit; the 1.5 edge stops one "
+        "long steady curve from overwriting every sharp point. Every bucket must fill, so more buckets: later first "
+        "fit.", "m/s²")
     bucket_max_points: int = tunable(
-        2000, "Ring-buffer size per bucket; the oldest point is replaced. Higher: steadier fit, slower to follow "
-        "change.")
+        4000, "Ring-buffer size per bucket; the oldest point is replaced. Too small and one long curve (a 60 s "
+        "bend gives ~2200 points) replaces the whole bucket. Higher: steadier fit, slower to follow change.")
     bucket_min_points: int = tunable(
         100, "Each bucket needs at least this many points before a fit. Higher: safer fit, later first fit.")
     min_points_total: int = tunable(

@@ -45,8 +45,8 @@ Every threshold, bound and noise level of online (a) and (d). Defaults are first
 | `t_driver_max` | `1.0` | Nm | Driver gate: drop a sample when \|ECU driver torque\| is above this (only if the log has it). |
 | `steer_rate_max` | `0.5` | rad/s | Quasi-steady gate: drop a sample when the steering wheel turns faster than this. While it turns fast, column inertia, damping and delay dominate the torque, so u no longer maps to a_lat (the cloud becomes an ellipse). Lower: thinner cloud, fewer points. |
 | `lag` | `0.0` | s | Pair the torque from this long ago with today's lateral acceleration, to cover the delay from torque to cornering. Wrong value thickens the cloud and inflates u_fr. |
-| `bucket_bounds` | `[-3.0, -0.5, -0.3, 0.0, 0.3, 0.5, 3.0]` | m/s² | Lateral-acceleration edges of the buckets (left/right × straight-ish/mild/sharp). Samples outside the outer edges are dropped. Buckets stop straight driving from swamping the fit. |
-| `bucket_max_points` | `2000` | - | Ring-buffer size per bucket; the oldest point is replaced. Higher: steadier fit, slower to follow change. |
+| `bucket_bounds` | `[-3.0, -1.5, -0.5, -0.3, 0.0, 0.3, 0.5, 1.5, 3.0]` | m/s² | Lateral-acceleration edges of the buckets (left/right × straight-ish/mild/medium/sharp). Samples outside the outer edges are dropped. Buckets stop straight driving from swamping the fit; the 1.5 edge stops one long steady curve from overwriting every sharp point. Every bucket must fill, so more buckets: later first fit. |
+| `bucket_max_points` | `4000` | - | Ring-buffer size per bucket; the oldest point is replaced. Too small and one long curve (a 60 s bend gives ~2200 points) replaces the whole bucket. Higher: steadier fit, slower to follow change. |
 | `bucket_min_points` | `100` | - | Each bucket needs at least this many points before a fit. Higher: safer fit, later first fit. |
 | `min_points_total` | `4000` | - | All buckets together need at least this many points before a fit (≈ 40 s of accepted data at 100 Hz). Higher: safer fit, later first fit. |
 | `fit_period` | `1.0` | s | Refit at most this often. Lower: quicker updates, more CPU. |
