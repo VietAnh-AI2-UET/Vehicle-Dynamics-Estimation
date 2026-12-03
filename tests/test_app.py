@@ -11,6 +11,7 @@ import pytest
 from script.app import layout, online, simulator_run, tables, uploads
 from script.app.__main__ import create_app
 from script.app.callbacks import _states, run_a, run_closed_loop, run_d, start_line
+from script.sim.join import join
 from script.sim.run import run as run_sim
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,6 +58,58 @@ def test_run_a_hand_prior_wins_over_file(circle, tmp_path):
     out = run_a(up, _upload(circle / "vehicle-measured.csv"), _upload(_nominal_file(tmp_path)), None, Cf0=40000, Cr0=45000)
     k = float(next(r for r in out.rows if r["Parameter"] == "k")["Estimate"].split(" ±")[0])
     assert out.nominal["Cf0"] == pytest.approx(k * 40000, rel=1e-3)
+
+
+def test_joined_drive_log_splits_back_into_its_segments(circle, tmp_path):
+    a, b = tmp_path / "ld01_x-ego.csv", tmp_path / "ld02_y-ego.csv"
+    for p in (a, b):
+        p.write_bytes((circle / "circle-ego.csv").read_bytes())
+    joined = join([a, b], tmp_path / "long_drive" / "long_drive-ego.csv")
+    with joined.open() as f:
+        rows = list(csv.reader(f))
+    with (circle / "circle-ego.csv").open() as f:
+        n = sum(1 for _ in f) - 1
+    assert rows[0][-1] == "Segment" and len(rows) == 1 + 2 * n
+    t = np.array([float(r[0]) for r in rows[1:]])
+    assert np.all(np.diff(t) > 0)  # time runs on across the join
+    pieces = uploads.split_segments(_upload(joined))
+    assert [name for _, name in pieces] == ["ld01_x-ego.csv", "ld02_y-ego.csv"]
+    first = base64.b64decode(pieces[0][0].split(",", 1)[1]).decode().splitlines()
+    assert "Segment" not in first[0] and len(first) == 1 + n
+    plain = _upload(circle / "circle-ego.csv")
+    assert uploads.split_segments(plain) == [plain] and uploads.split_segments(None) == []
+
+
+def test_join_leaves_a_column_empty_where_a_segment_lacks_it(tmp_path):
+    a, b = tmp_path / "s1" / "s1-sim-truth.csv", tmp_path / "s2" / "s2-sim-truth.csv"
+    for p, text in ((a, "t,x\n0,1\n0.01,2\n"), (b, "t,x,y\n0,3,9\n0.01,4,9\n")):
+        p.parent.mkdir()
+        p.write_text(text)
+    rows = join([a, b], tmp_path / "out.csv").read_text().splitlines()
+    assert rows == ["t,x,y,Segment", "0.0,1,,s1", "0.01,2,,s1", "0.02,3,9,s2", "0.03,4,9,s2"]
+
+
+def test_run_a_on_one_joined_log_resets_at_each_segment(circle, tmp_path):
+    a, b = tmp_path / "ld01_x-ego.csv", tmp_path / "ld02_y-ego.csv"
+    for p in (a, b):
+        p.write_bytes((circle / "circle-ego.csv").read_bytes())
+    joined = join([a, b], tmp_path / "long_drive-ego.csv")
+    out = run_a(uploads.split_segments(_upload(joined)), _upload(circle / "vehicle-measured.csv"),
+                _upload(_nominal_file(tmp_path)), None)
+    once = run_a([_upload(a)], _upload(circle / "vehicle-measured.csv"), _upload(_nominal_file(tmp_path)), None)
+    assert out.error == ""
+    end = lambda o: max(o.figures[0].data[0].x)  # noqa: E731 - drive time at the last sample
+    assert end(out) == pytest.approx(2 * end(once), rel=0.01)
+
+
+def test_run_a_repeat_feeds_the_drive_again(circle, tmp_path):
+    args = ([_upload(circle / "circle-ego.csv")], _upload(circle / "vehicle-measured.csv"),
+            _upload(_nominal_file(tmp_path)), None)
+    once, twice = run_a(*args), run_a(*args, repeat=2)
+    end = lambda out: max(out.figures[0].data[0].x)  # noqa: E731 - drive time at the last sample
+    assert end(twice) == pytest.approx(2 * end(once), rel=0.01)
+    assert "repeat" in run_a(*args, repeat=0).error
+    assert "repeat" in run_a(*args, repeat=1.5).error
 
 
 def test_run_a_needs_measured_and_prior(circle):
@@ -260,10 +313,16 @@ def test_run_all_simulates_every_scenario(tmp_path):
     configs = simulator_run.scenario_configs()
     summary = simulator_run.run_all(tmp_path)
     assert summary.failed == {}
-    assert sorted(summary.done) == sorted(c.stem for c in configs)
+    drives = ["long_drive", "long_drive_kstep"]
+    assert sorted(summary.done) == sorted([c.stem for c in configs] + drives)  # a long drive is one scenario
     assert (tmp_path / "circle" / "circle-ego.csv").is_file()
     assert (tmp_path / "straight" / "road-tilt-observations.csv").is_file()
-    assert simulator_run.summary_lines(summary)[0].startswith(f"Simulated {len(configs)}/{len(configs)} ")
+    for drive in drives:  # one folder per long drive, no segment folders
+        assert {p.name for p in (tmp_path / drive).iterdir()} == {
+            f"{drive}-ego.csv", f"{drive}-gt.csv", f"{drive}-sim-truth.csv",
+            "vehicle-measured.csv", "vehicle-reference.csv"}
+    assert not list(tmp_path.glob("ld*"))
+    assert simulator_run.summary_lines(summary)[0].startswith(f"Simulated {len(configs) + 2}/{len(configs) + 2} ")
 
 
 def test_run_all_keeps_going_after_a_bad_config(tmp_path):
@@ -282,7 +341,7 @@ def test_page_and_run_callback_over_http(circle):
     assert client.get("/").status_code == 200
     assert client.get("/_dash-layout").status_code == 200
 
-    keys = [layout.upload_id("a", seg, "ego") for seg in layout.SEGMENTS]
+    keys = [layout.upload_id("a", seg, "ego") for seg in layout.SEGMENTS] + ["a-long-file"]
     keys += [layout.upload_id("a", k, "file") for k in ("measured", "nominal", "reference")]
     nominal = circle.parent / "nominal-set.csv"
     nominal.write_text("parameter,value\nCf0,80000\nCr0,90000\nIz,2800\n")
@@ -294,6 +353,7 @@ def test_page_and_run_callback_over_http(circle):
          "value": values[s.component_id["index"]][0 if s.component_property == "contents" else 1]}
         for s in _states(keys)
     ]
+    state += [{"id": "a-drive", "property": "value", "value": "normal"}]
     state += [{"id": i, "property": "value", "value": v} for i, _, v in layout.A_NUMBERS]
     output = next(k for k in app.callback_map if "a-plot-0.figure" in k)
     body = {

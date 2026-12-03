@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 import plotly.graph_objects as go
-from dash import MATCH, Dash, Input, Output, State, html
+from dash import MATCH, Dash, Input, Output, State, html, no_update
 
 from script.estimators.online.EPS import inputs as eps_inputs
 from script.estimators.online.EPS import run as eps_run
@@ -48,7 +48,8 @@ class TabOutput:
 
 
 def run_a(segments: list[Upload], measured: Upload, nominal: Upload, reference: Upload,
-          Cf0: float | None = None, Cr0: float | None = None, k_tbar: float | None = 0.0) -> TabOutput:
+          Cf0: float | None = None, Cr0: float | None = None, k_tbar: float | None = 0.0,
+          repeat: float | None = 1) -> TabOutput:
     """Run (a), online: M12 on each drive segment, EKF over the drive, plots, table.
 
     Args:
@@ -59,6 +60,7 @@ def run_a(segments: list[Upload], measured: Upload, nominal: Upload, reference: 
         Cf0: Front stiffness prior typed by hand, or None. Wins over the file.
         Cr0: Rear stiffness prior typed by hand, or None.
         k_tbar: Torsion-bar stiffness for the twist correction, 0 or None = off.
+        repeat: Feed the segments this many times in a row (learned values carry over), None = 1.
 
     Returns:
         Panel A content, or only ``error`` when the run is blocked. ``nominal`` holds the
@@ -72,6 +74,11 @@ def run_a(segments: list[Upload], measured: Upload, nominal: Upload, reference: 
             logs = _segment_tables(segments, folder)
             if not logs:
                 raise ValueError("no drive segment: upload at least one ego log")
+            times = _number(repeat)
+            times = 1 if times is None else times
+            if times < 1 or times != int(times):
+                raise ValueError("repeat must be a whole number, 1 or more")
+            logs = logs * int(times)
             measured_params = nominal_inputs.load_measured(uploads.to_path(measured, folder))
             nominal_set = nominal_inputs.load_nominal_set(uploads.to_path(nominal, folder)) if nominal else None
             prior = build_prior(measured_params, nominal_set, _number(Cf0), _number(Cr0))
@@ -266,7 +273,8 @@ def register(app: Dash, *, state_replay_url: str | None = None, run_demo=False) 
         app: The Dash app.
     """
     a_segs = [layout.upload_id("a", seg, "ego") for seg in layout.SEGMENTS]
-    a_keys = a_segs + [layout.upload_id("a", k, "file") for k in ("measured", "nominal", "reference")]
+    a_long = layout.upload_id("a", "long", "file")
+    a_keys = a_segs + [a_long] + [layout.upload_id("a", k, "file") for k in ("measured", "nominal", "reference")]
     d_segs = [layout.upload_id("d", seg, "ego") for seg in layout.SEGMENTS]
     d_keys = d_segs + [layout.upload_id("d", k, "ego") for k, _ in layout.D_ISO_LOGS] + ["d-refs-file"]
     o_keys = [layout.upload_id("o", k, "file") for k, _, _ in layout.O_FILES]
@@ -286,6 +294,10 @@ def register(app: Dash, *, state_replay_url: str | None = None, run_demo=False) 
 
     for tab, keys in (("a", a_keys), ("d", d_keys)):
         _register_autoload(app, tab, keys)
+
+    @app.callback(Output("a-slots", "style"), Output("a-long", "style"), Input("a-drive", "value"))
+    def show_drive_boxes(drive):
+        return (shown, hidden) if drive == "normal" else (hidden, shown)
 
     @app.callback(Output("sim-status", "children"), Input("sim-run", "n_clicks"), prevent_initial_call=True)
     def on_run_simulator(_):
@@ -327,12 +339,13 @@ def register(app: Dash, *, state_replay_url: str | None = None, run_demo=False) 
     d_numbers = [State(i, "value") for i, _, _ in layout.D_NUMBERS]
 
     @app.callback(*_outputs("a", 2), Output("a-nominal", "data"), Input("a-run", "n_clicks"), *_states(a_keys),
-                  *a_numbers, prevent_initial_call=True)
+                  State("a-drive", "value"), *a_numbers, prevent_initial_call=True)
     def on_run_a(_, *values):
         up = _collect(a_keys, values[: 2 * len(a_keys)])
-        Cf0, Cr0, k_tbar = values[2 * len(a_keys):]
-        out = run_a([up[k] for k in a_segs], up["a-measured-file"], up["a-nominal-file"], up["a-reference-file"],
-                    Cf0, Cr0, k_tbar)
+        drive, Cf0, Cr0, k_tbar, repeat = values[2 * len(a_keys):]
+        segments = [up[k] for k in a_segs] if drive == "normal" else uploads.split_segments(up[a_long])
+        out = run_a(segments, up["a-measured-file"], up["a-nominal-file"], up["a-reference-file"],
+                    Cf0, Cr0, k_tbar, repeat)
         return (*_show(out, 2), out.nominal)
 
     @app.callback(*_outputs("d", 2), Input("d-run", "n_clicks"), *_states(d_keys), *d_numbers, prevent_initial_call=True)
@@ -406,18 +419,26 @@ def _outputs(tab: str, n_plots: int) -> list[Output]:
 
 
 def _register_autoload(app: Dash, tab: str, keys: list[str]) -> None:
-    """ "Load test files" of tab (a) or (d): fills each upload box with its fixed simulator file."""
+    """ "Load test files" of tab (a) or (d): fills each upload box with its fixed simulator file.
+
+    Tab (a) loads the test drive picked in ``a-drive``. Boxes that drive does not use keep their files.
+    """
     ids = [{"type": "upload", "index": k} for k in keys]
+    drive_state = [State("a-drive", "value")] if tab == "a" else []
 
     @app.callback(*[Output(i, "contents") for i in ids], *[Output(i, "filename") for i in ids],
                   Output(f"{tab}-autoload-status", "children"),
-                  Input(f"{tab}-autoload", "n_clicks"), prevent_initial_call=True)
-    def autoload(_):
-        found, missing = presets.load(tab)
-        values = [found.get(k) for k in keys]
-        status = f"Loaded {len(found)} files from data/sim."
+                  Input(f"{tab}-autoload", "n_clicks"), *drive_state, prevent_initial_call=True)
+    def autoload(_, drive="normal"):
+        found, missing = presets.load(tab, drive=drive)
+        used = presets.files(tab, drive=drive)
+        values = [found.get(k) if k in used else (no_update, no_update) for k in keys]
+        n_files = sum(len(v[1]) if isinstance(v[1], list) else 1 for v in found.values())
+        status = f"Loaded {n_files} files from data/sim."
         if missing:
-            status += " Missing: " + ", ".join(p.name for p in missing) + '. Press "Run simulator" first.'
+            names = [p.name for p in missing]
+            listed = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+            status += f" Missing: {listed}. Press \"Run simulator\" first."
         return (*[v[0] if v else None for v in values], *[v[1] if v else None for v in values], status)
 
 

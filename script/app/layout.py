@@ -10,47 +10,29 @@ from script.estimators.online.evaluate.experiments import DRIVE
 
 from . import figures
 from .online import DEFAULT_ONLINE_BACKEND
+from .presets import A_DRIVES
 
 # Drive segments for the online tabs (a) and (d): one ego log each, run in this order.
 SEGMENTS: tuple[str, ...] = ("seg1", "seg2", "seg3", "seg4", "seg5", "seg6")
-# What each simulator scenario teaches, shown next to its file name in the segment slots.
-SCENARIO_ROLES: dict[str, str] = {
-    "straight": "standstill, then straight to 27 m/s → gyro offset, steering offset",
-    "lane_keep": "lane keeping at 22 m/s, driver hands on → i_s, k",
-    "circle": "circle, speed 5 → 22 m/s → k at many speeds",
-    "driver_override": "driver takes over at 18 m/s → k, i_s; tests the driver gate",
-    "step_steer": "ISO 7401 step at 22 m/s",
-    "sine_sweep": "ISO 7401 sine sweep at 22 m/s",
-    "slow_ramp": "slow ramp at 2.8 m/s (dropped by the 15 m/s gate)",
-}
-
-
-def segment_label(i: int, scenario: str) -> str:
-    """Label of one upload slot: which file to load and what it is for.
-
-    Args:
-        i: Slot number, from 1.
-        scenario: Simulator scenario name, e.g. ``"straight"``.
-
-    Returns:
-        e.g. ``"1. straight-ego.csv — standstill, then straight …"``.
-    """
-    return f"{i}. {scenario}-ego.csv — {SCENARIO_ROLES.get(scenario, '')}"
-
-
-SEGMENT_LABELS: tuple[str, ...] = tuple(segment_label(i, name) for i, name in enumerate(DRIVE, 1))
+# Label of each segment slot in tabs (a) and (d): only the file name, e.g. "1. straight-ego.csv".
+SEGMENT_FILES: tuple[str, ...] = tuple(f"{i}. {name}-ego.csv" for i, name in enumerate(DRIVE, 1))
 # ISO logs that give tab (d) its batch prior K_lat0, u_fr0: (key, title).
 D_ISO_LOGS: tuple[tuple[str, str], ...] = (
-    ("step", f"step_steer-ego.csv — {SCENARIO_ROLES['step_steer']}"),
-    ("sweep", f"sine_sweep-ego.csv — {SCENARIO_ROLES['sine_sweep']}"),
-    ("ramp", f"slow_ramp-ego.csv — {SCENARIO_ROLES['slow_ramp']}"),
+    ("step", "step_steer-ego.csv"),
+    ("sweep", "sine_sweep-ego.csv"),
+    ("ramp", "slow_ramp-ego.csv"),
 )
 # Number inputs per online tab: (id, label, default). Empty = not used.
-A_NUMBERS: tuple[tuple[str, str, float | None], ...] = (
+A_PRIOR_NUMBERS: tuple[tuple[str, str, float | None], ...] = (
     ("a-cf0", "Cf0 by hand (N/rad), overrides the file", None),
     ("a-cr0", "Cr0 by hand (N/rad), overrides the file", None),
     ("a-ktbar", "Torsion-bar stiffness k_tbar (Nm/rad), 0 = no twist correction", 0.0),
 )
+# Run (a) feeds the segments this many times in a row; learned values carry over.
+A_DRIVE_NUMBERS: tuple[tuple[str, str, float | None], ...] = (
+    ("a-repeat", "Repeat the drive (times)", 1),
+)
+A_NUMBERS = A_PRIOR_NUMBERS + A_DRIVE_NUMBERS  # order of the Run (a) callback's number values
 D_NUMBERS: tuple[tuple[str, str, float | None], ...] = (
     ("d-tmax", "t_max: largest torque command (Nm)", 10.0),
     ("d-minpts", "Points needed before the first fit", 4000),
@@ -163,20 +145,26 @@ def tab_a() -> dcc.Tab:
         The tab.
     """
     sidebar = _sidebar("a", "Run online (a)", [
-        _group("Drive segments (in order)", "Files from data/sim/<scenario>/. Suggested drive below; any "
-               "subset or other ego logs work. Each segment restarts the motion state; learned values carry over. "
-               "Keep straight first: its standstill gives the gyro offset.",
-               [_upload(upload_id("a", seg, "ego"), label) for seg, label in zip(SEGMENTS, SEGMENT_LABELS)]),
-        _group("Measured parameters (required)", "parameter, value, source. Rows: m, lf, lr, steering_ratio "
-               "(start value of i_s); optional Iz.",
-               [_upload(upload_id("a", "measured", "file"), "vehicle-measured.csv (data/sim/<any scenario>/)")]),
-        _group("Stiffness prior", "parameter, value: Cf0, Cr0, optional Iz. Online grip = k × prior; the "
-               "front/rear ratio stays the prior's. Numbers typed below win over the file.",
-               [_upload(upload_id("a", "nominal", "file"),
-                        "vehicle-nominal.csv (data/sim/), or nominal-set.csv from offline (a)"),
-                *[_number(i, label, v) for i, label, v in A_NUMBERS]]),
-        _group("Reference parameters (optional)", "Simulator only. Cf0 (for k), steering_ratio, delta_off: scores k, i_s, delta_off.",
-               [_upload(upload_id("a", "reference", "file"), "vehicle-reference.csv (data/sim/<any scenario>/)")]),
+        _group("Drive segments (in order)", "", [
+            html.Div(className="field", children=[
+                html.Span("Test drive"),
+                dcc.Dropdown(id="a-drive", options=[{"label": v, "value": k} for k, v in A_DRIVES.items()],
+                             value="normal", clearable=False),
+            ]),
+            html.Div(id="a-slots", children=[
+                _upload(upload_id("a", seg, "ego"), label) for seg, label in zip(SEGMENTS, SEGMENT_FILES)]),
+            html.Div(id="a-long", style={"display": "none"}, children=[
+                _upload(upload_id("a", "long", "file"),
+                        "long_drive-ego.csv (one log; its Segment column marks where segments join)")]),
+        ]),
+        _group("Measured parameters (required)", "",
+               [_upload(upload_id("a", "measured", "file"), "vehicle-measured.csv")]),
+        _group("Stiffness prior", "",
+               [_upload(upload_id("a", "nominal", "file"), "vehicle-nominal.csv or nominal-set.csv"),
+                *[_number(i, label, v) for i, label, v in A_PRIOR_NUMBERS]]),
+        _group("Drive length", "", [_number(i, label, v) for i, label, v in A_DRIVE_NUMBERS]),
+        _group("Reference parameters (optional)", "",
+               [_upload(upload_id("a", "reference", "file"), "vehicle-reference.csv")]),
     ])
     panel = _panel("a", "Nominal parameters, learned online",
                    "k, i_s, delta_off from normal driving, one 10 ms sample at a time (paramsd-style EKF).", 2)
@@ -193,19 +181,14 @@ def tab_d() -> dcc.Tab:
         The tab.
     """
     sidebar = _sidebar("d", "Run online (d)", [
-        _group("Drive segments (in order)", "Files from data/sim/<scenario>/. Suggested drive below; any "
-               "subset or other ego logs work. Only closed-loop driving (lane_keep, driver_override) gives a "
-               "consistent K_lat in the simulator.",
-               [_upload(upload_id("d", seg, "ego"), label) for seg, label in zip(SEGMENTS, SEGMENT_LABELS)]),
-        _group("ISO logs for the prior (optional)", "Files from data/sim/<scenario>/. Batch K_lat0, u_fr0 with "
-               "the same gates and fit. Without them: no start value and no band.",
+        _group("Drive segments (in order)", "",
+               [_upload(upload_id("d", seg, "ego"), label) for seg, label in zip(SEGMENTS, SEGMENT_FILES)]),
+        _group("ISO logs for the prior (optional)", "",
                [_upload(upload_id("d", key, "ego"), title) for key, title in D_ISO_LOGS]),
-        _group("Tuning", "All other tuning values: script/estimators/online/TUNING.md.",
+        _group("Tuning", "",
                [_number(i, label, v) for i, label, v in D_NUMBERS]),
-        _group("References (optional, simulator)", "Select all <scenario>-gt.csv and <scenario>-sim-truth.csv "
-               "files of the segments at once. Reference K_lat, u_fr = the same gates and fit on the clean "
-               "simulator signals (true torque, true yaw rate, true hands-on flag). Scoring only.",
-               [_upload(upload_id("d", "refs", "file"), "gt + sim-truth files of the segments (several)",
+        _group("References (optional, simulator)", "",
+               [_upload(upload_id("d", "refs", "file"), "<scenario>-gt.csv + <scenario>-sim-truth.csv (several)",
                         multiple=True)]),
     ])
     panel = _panel("d", "Steering torque per cornering, learned online",
@@ -342,9 +325,9 @@ def _sidebar(tab: str, run_label: str, groups: list) -> html.Aside:
 
 
 def _group(title: str, hint: str, children: list) -> html.Section:
-    """One sidebar section: title, hint, content."""
+    """One sidebar section: title, hint (left out when empty), content."""
     return html.Section(className="group", children=[
-        html.Span(title, className="group-title"), html.Small(hint, className="hint"), *children,
+        html.Span(title, className="group-title"), *([html.Small(hint, className="hint")] if hint else []), *children,
     ])
 
 
