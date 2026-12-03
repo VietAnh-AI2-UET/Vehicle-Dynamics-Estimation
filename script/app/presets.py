@@ -1,8 +1,8 @@
 """Fixed test files for tabs (a) and (d). One button fills every upload box of the tab.
 
-The files come from ``data/sim``, written by "Run simulator". Both tabs get the same
-"normal drive" (straight first, for the standstill gyro offset), as in the online evaluation.
-Tab (a) can load a long drive instead: the 1200 s chain in ``script/sim/configs/long_drive``,
+The files come from ``data/sim``, written by "Run simulator". Tab (a) loads the 6-segment
+"normal drive" (straight first, for the standstill gyro offset) or a long drive. Tab (d)
+loads only a long drive. A long drive is the 1200 s chain in ``script/sim/configs/long_drive``,
 joined into one log (``<drive>/<drive>-ego.csv``) by "Run simulator".
 """
 
@@ -20,6 +20,9 @@ A_DRIVES: dict[str, str] = {
     "long": "Long drive (35 segments, 1200 s)",
     "long_kstep": "Long drive, grip ×0.85 from 800 s",
 }
+
+# Test drives tab (d) can load: only the long drives.
+D_DRIVES: dict[str, str] = {k: v for k, v in A_DRIVES.items() if k != "normal"}
 
 # Long-drive key → folder in data/sim that holds its joined log ``<folder>-ego.csv``.
 LONG_DRIVE_FOLDERS = {"long": "long_drive", "long_kstep": "long_drive_kstep"}
@@ -46,40 +49,41 @@ def long_drive(kstep: bool, configs: Path = CONFIGS) -> list[str]:
     return [n for n in names if int(n[2:4]) < first] + after
 
 
-def files(tab: str, root: Path = SIM_ROOT, drive: str = "normal") -> dict[str, Path | list[Path]]:
+def files(tab: str, root: Path = SIM_ROOT, drive: str | None = None) -> dict[str, Path | list[Path]]:
     """Upload box id → file to load into it.
 
     Args:
         tab: ``"a"`` or ``"d"``.
         root: Simulator output folder.
-        drive: Tab (a) only, an ``A_DRIVES`` key. A long drive fills the box ``a-long-file`` with its joined log.
+        drive: An ``A_DRIVES`` key (tab a, default "normal") or ``D_DRIVES`` key (tab d, default "long").
+            A long drive fills the box ``<tab>-long-file`` with its joined log.
 
     Returns:
         One entry per upload box filled, in sidebar order. The (d) references box takes a list.
     """
-    if tab == "a" and drive != "normal":
-        folder = LONG_DRIVE_FOLDERS[drive]
-        out = {"a-long-file": root / folder / f"{folder}-ego.csv"}
-    else:
+    drive = drive or ("normal" if tab == "a" else "long")
+    folder = LONG_DRIVE_FOLDERS.get(drive, "")
+    if drive == "normal":
         out = {f"{tab}-seg{i}-ego": root / name / f"{name}-ego.csv" for i, name in enumerate(DRIVE, 1)}
+    else:
+        out = {f"{tab}-long-file": root / folder / f"{folder}-ego.csv"}
     if tab == "a":
         out["a-measured-file"] = root / "circle" / "vehicle-measured.csv"
         out["a-nominal-file"] = root / "circle" / "vehicle-nominal.csv"
         out["a-reference-file"] = root / "circle" / "vehicle-reference.csv"
     else:
         out |= {f"d-{key}-ego": root / name / f"{name}-ego.csv" for key, name in D_ISO_SCENARIOS.items()}
-        scenarios = list(dict.fromkeys(DRIVE))  # each drive scenario once
-        out["d-refs-file"] = [root / n / f"{n}-{kind}.csv" for n in scenarios for kind in ("gt", "sim-truth")]
+        out["d-refs-file"] = [root / folder / f"{folder}-{kind}.csv" for kind in ("gt", "sim-truth")]
     return out
 
 
-def load(tab: str, root: Path = SIM_ROOT, drive: str = "normal") -> tuple[dict[str, tuple[str, str]], list[Path]]:
+def load(tab: str, root: Path = SIM_ROOT, drive: str | None = None) -> tuple[dict[str, tuple[str, str]], list[Path]]:
     """Reads the tab's fixed files as ``dcc.Upload`` values.
 
     Args:
         tab: ``"a"`` or ``"d"``.
         root: Simulator output folder.
-        drive: Tab (a) only, an ``A_DRIVES`` key.
+        drive: A test-drive key, as in ``files``.
 
     Returns:
         ``(uploads, missing)``: box id → ``(data URL, file name)`` for every file found

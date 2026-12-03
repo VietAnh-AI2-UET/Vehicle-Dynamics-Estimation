@@ -37,17 +37,18 @@ def to_path(upload: Upload, folder: Path) -> Path | None:
     return path
 
 
-def split_segments(upload: Upload) -> list[Upload]:
+def split_segments(upload: Upload, kind: str = "ego") -> list[Upload]:
     """Cuts one drive log at each change of its ``Segment`` column, one upload per piece.
 
     The car's motion jumps where the simulator joined two segments, so the filter must
     restart its motion state there. The ``Segment`` column is dropped from each piece.
 
     Args:
-        upload: ``(contents, filename)`` of one ego log, or None.
+        upload: ``(contents, filename)`` of one joined log, or None.
+        kind: Log kind for the piece names: ``"ego"``, ``"gt"`` or ``"sim-truth"``.
 
     Returns:
-        ``(contents, "<segment>-ego.csv")`` per piece, in file order. A log without a
+        ``(contents, "<segment>-<kind>.csv")`` per piece, in file order. A log without a
         ``Segment`` column is one piece, returned unchanged. None gives an empty list.
     """
     if upload is None:
@@ -71,7 +72,7 @@ def split_segments(upload: Upload) -> list[Upload]:
         buf = io.StringIO()
         csv.writer(buf, lineterminator="\n").writerows([header, *body])
         data = base64.b64encode(buf.getvalue().encode()).decode()
-        out.append((f"data:text/csv;base64,{data}", f"{name}-ego.csv"))
+        out.append((f"data:text/csv;base64,{data}", f"{name}-{kind}.csv"))
     return out
 
 

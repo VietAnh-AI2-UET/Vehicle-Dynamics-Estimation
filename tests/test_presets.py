@@ -13,13 +13,15 @@ def test_files_name_every_upload_box_of_the_tab():
     assert a["a-seg1-ego"].name == "straight-ego.csv" and a["a-nominal-file"].name == "vehicle-nominal.csv"
     assert a["a-measured-file"].name == "vehicle-measured.csv" and len(a) == 9
     d = presets.files("d")
-    assert d["d-ramp-ego"].name == "slow_ramp-ego.csv" and "d-measured-file" not in d and len(d) == 10
-    assert [p.name for p in d["d-refs-file"]][:2] == ["straight-gt.csv", "straight-sim-truth.csv"]
+    assert d["d-ramp-ego"].name == "slow_ramp-ego.csv" and "d-measured-file" not in d and len(d) == 5
+    assert d["d-long-file"].name == "long_drive-ego.csv" and "d-seg1-ego" not in d
+    assert [p.name for p in d["d-refs-file"]] == ["long_drive-gt.csv", "long_drive-sim-truth.csv"]
+    assert presets.files("d", drive="long_kstep")["d-long-file"].name == "long_drive_kstep-ego.csv"
 
 
 def test_load_reports_missing_files(tmp_path):
     found, missing = presets.load("d", tmp_path)
-    assert found == {} and len(missing) == 9 + 8  # 9 single boxes + 4 scenarios × (gt, truth)
+    assert found == {} and len(missing) == 4 + 2  # long drive + 3 ISO logs, then (gt, truth)
 
 
 def test_long_drive_lists_every_segment_in_drive_order():
@@ -40,7 +42,7 @@ def _n_files(found):
     return sum(len(v[1]) if isinstance(v[1], list) else 1 for v in found.values())
 
 
-@pytest.mark.parametrize("tab, drive", (("a", "normal"), ("a", "long"), ("d", "normal")))
+@pytest.mark.parametrize("tab, drive", (("a", "normal"), ("a", "long"), ("d", "long")))
 def test_button_fills_every_box_over_http(tab, drive):
     found, missing = presets.load(tab, drive=drive)
     if missing:
@@ -49,7 +51,7 @@ def test_button_fills_every_box_over_http(tab, drive):
     client = app.server.test_client()
     key = next(k for k in app.callback_map if f"{tab}-autoload-status.children" in k)
     outputs = [o.rsplit(".", 1) for o in key.strip(".").split("...")]
-    state = [dict(id="a-drive", property="value", value=drive)] if tab == "a" else []
+    state = [dict(id=f"{tab}-drive", property="value", value=drive)]
     response = client.post("/_dash-update-component", json=dict(output=key,
         outputs=[dict(id=json.loads(i) if i.startswith("{") else i, property=prop) for i, prop in outputs],
         inputs=[dict(id=f"{tab}-autoload", property="n_clicks", value=1)], state=state,
@@ -75,10 +77,9 @@ def test_online_sidebar_has_no_load_button():
 
 def test_slot_labels_name_the_file_the_button_loads():
     from script.app import layout
-    for tab in ("a", "d"):
-        files = presets.files(tab)
-        for seg, label in zip(layout.SEGMENTS, layout.SEGMENT_FILES):
-            assert label.split(" ")[1] == files[f"{tab}-{seg}-ego"].name
+    files = presets.files("a")
+    for seg, label in zip(layout.SEGMENTS, layout.SEGMENT_FILES):
+        assert label.split(" ")[1] == files[f"a-{seg}-ego"].name
     d = presets.files("d")
     for key, title in layout.D_ISO_LOGS:
         assert title.startswith(d[f"d-{key}-ego"].name)

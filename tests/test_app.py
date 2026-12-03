@@ -165,6 +165,25 @@ def test_run_d_scores_against_clean_simulator_reference(circle):
     assert rows["K_lat (m/s² per u)"]["Status"] == "" and rows["K_lat (m/s² per u)"]["Error %"] == "—"
 
 
+def test_run_d_on_one_joined_long_drive_matches_its_segments(circle, tmp_path):
+    """A joined ego + gt + sim-truth log gives the same result as the segment files it came from."""
+    names = ("ld01_x", "ld02_y")
+    joined = {}
+    for kind in ("ego", "gt", "sim-truth"):
+        parts = []
+        for n in names:
+            parts.append(tmp_path / n / f"{n}-{kind}.csv")
+            parts[-1].parent.mkdir(exist_ok=True)
+            parts[-1].write_bytes((circle / f"circle-{kind}.csv").read_bytes())
+        joined[kind] = join(parts, tmp_path / "long_drive" / f"long_drive-{kind}.csv")
+    refs = tuple(map(list, zip(_upload(joined["gt"]), _upload(joined["sim-truth"]))))
+    out = run_d(uploads.split_segments(_upload(joined["ego"])), {}, 10.0, 500, 0, refs=refs)
+    seg_refs = tuple(map(list, zip(*[_upload(tmp_path / n / f"{n}-{k}.csv") for n in names for k in ("gt", "sim-truth")])))
+    apart = run_d([_upload(tmp_path / n / f"{n}-ego.csv") for n in names], {}, 10.0, 500, 0, refs=seg_refs)
+    assert out.error == "" and out.rows == apart.rows
+    assert {r["Parameter"]: r for r in out.rows}["K_lat (m/s² per u)"]["Tier"] == "Reference"
+
+
 def test_run_d_ignores_a_negative_iso_prior(tmp_path):
     from tests.test_online_eps import _drive
     seg = _drive("lane", 200.0, 3)

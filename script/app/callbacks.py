@@ -118,13 +118,13 @@ def run_d(segments: list[Upload], iso: dict[str, Upload], t_max: float | None = 
     """Run (d), online: batch prior from ISO logs, then buckets + TLS over the drive.
 
     Args:
-        segments: Ego uploads in drive order (None entries are skipped).
+        segments: Ego uploads in drive order (None entries are skipped), e.g. a long drive cut by ``split_segments``.
         iso: ISO key (``step``, ``sweep``, ``ramp``) → ego upload or None, for the prior.
         t_max: Largest torque command in Nm (normalises torque).
         min_points: Points needed before the first fit.
         band_pct: Band around the prior in %, 0 = no band.
         refs: Multi-file upload ``(contents list, name list)`` with each segment's ``<name>-gt.csv`` and
-            ``<name>-sim-truth.csv``, or None. Scoring only: gives reference ``K_lat``, ``u_fr``.
+            ``<name>-sim-truth.csv`` (or one joined gt + sim-truth log with a ``Segment`` column), or None. Scoring only: gives reference ``K_lat``, ``u_fr``.
 
     Returns:
         Panel D content, or only ``error`` when the run is blocked.
@@ -192,12 +192,15 @@ def _eps_reference(segments: list[Upload], refs: Upload, cfg: EpsOnlineConfig, f
     """Reference K_lat, u_fr from the segments' gt + sim truth (scoring only), or None.
 
     Each segment ``<name>-ego.csv`` is matched with ``<name>-gt.csv`` and ``<name>-sim-truth.csv``
-    from the multi-file upload; the clean signals go through ``evaluate.scoring.eps_reference``.
+    from the multi-file upload; a joined gt or sim-truth log is cut by its ``Segment`` column first.
+    The clean signals go through ``evaluate.scoring.eps_reference``.
     """
     if not refs:
         return None
-    contents, names = refs
-    files = {Path(n).name: (c, n) for c, n in zip(contents, names)}
+    files = {}
+    for c, n in zip(*refs):
+        kind = "sim-truth" if n.endswith("-sim-truth.csv") else "gt"
+        files |= {Path(name).name: (data, name) for data, name in uploads.split_segments((c, n), kind)}
     triples = []
     for i, up in enumerate(segments):
         if up is None:
@@ -275,8 +278,8 @@ def register(app: Dash, *, state_replay_url: str | None = None, run_demo=False) 
     a_segs = [layout.upload_id("a", seg, "ego") for seg in layout.SEGMENTS]
     a_long = layout.upload_id("a", "long", "file")
     a_keys = a_segs + [a_long] + [layout.upload_id("a", k, "file") for k in ("measured", "nominal", "reference")]
-    d_segs = [layout.upload_id("d", seg, "ego") for seg in layout.SEGMENTS]
-    d_keys = d_segs + [layout.upload_id("d", k, "ego") for k, _ in layout.D_ISO_LOGS] + ["d-refs-file"]
+    d_long = layout.upload_id("d", "long", "file")
+    d_keys = [d_long] + [layout.upload_id("d", k, "ego") for k, _ in layout.D_ISO_LOGS] + ["d-refs-file"]
     o_keys = [layout.upload_id("o", k, "file") for k, _, _ in layout.O_FILES]
     o_keys += [layout.upload_id("o", "nominal", "file")]
     hidden, shown = {"display": "none"}, {}
@@ -353,7 +356,8 @@ def register(app: Dash, *, state_replay_url: str | None = None, run_demo=False) 
         up = _collect(d_keys, values[: 2 * len(d_keys)])
         t_max, min_points, band = values[2 * len(d_keys):]
         iso = {k: up[layout.upload_id("d", k, "ego")] for k, _ in layout.D_ISO_LOGS}
-        return _show(run_d([up[k] for k in d_segs], iso, t_max, min_points, band, refs=up["d-refs-file"]), 2)
+        segments = uploads.split_segments(up[d_long])
+        return _show(run_d(segments, iso, t_max, min_points, band, refs=up["d-refs-file"]), 2)
 
     closed = {"type": "upload", "index": layout.upload_id("e", "closed", "file")}
 
@@ -421,15 +425,14 @@ def _outputs(tab: str, n_plots: int) -> list[Output]:
 def _register_autoload(app: Dash, tab: str, keys: list[str]) -> None:
     """ "Load test files" of tab (a) or (d): fills each upload box with its fixed simulator file.
 
-    Tab (a) loads the test drive picked in ``a-drive``. Boxes that drive does not use keep their files.
+    It loads the test drive picked in ``<tab>-drive``. Boxes that drive does not use keep their files.
     """
     ids = [{"type": "upload", "index": k} for k in keys]
-    drive_state = [State("a-drive", "value")] if tab == "a" else []
 
     @app.callback(*[Output(i, "contents") for i in ids], *[Output(i, "filename") for i in ids],
                   Output(f"{tab}-autoload-status", "children"),
-                  Input(f"{tab}-autoload", "n_clicks"), *drive_state, prevent_initial_call=True)
-    def autoload(_, drive="normal"):
+                  Input(f"{tab}-autoload", "n_clicks"), State(f"{tab}-drive", "value"), prevent_initial_call=True)
+    def autoload(_, drive=None):
         found, missing = presets.load(tab, drive=drive)
         used = presets.files(tab, drive=drive)
         values = [found.get(k) if k in used else (no_update, no_update) for k in keys]

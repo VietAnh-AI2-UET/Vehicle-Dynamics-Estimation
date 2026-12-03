@@ -10,11 +10,11 @@ from script.estimators.online.evaluate.experiments import DRIVE
 
 from . import figures
 from .online import DEFAULT_ONLINE_BACKEND
-from .presets import A_DRIVES
+from .presets import A_DRIVES, D_DRIVES
 
-# Drive segments for the online tabs (a) and (d): one ego log each, run in this order.
+# Normal-drive segments for tab (a): one ego log each, run in this order.
 SEGMENTS: tuple[str, ...] = ("seg1", "seg2", "seg3", "seg4", "seg5", "seg6")
-# Label of each segment slot in tabs (a) and (d): only the file name, e.g. "1. straight-ego.csv".
+# Label of each segment slot in tab (a): only the file name, e.g. "1. straight-ego.csv".
 SEGMENT_FILES: tuple[str, ...] = tuple(f"{i}. {name}-ego.csv" for i, name in enumerate(DRIVE, 1))
 # ISO logs that give tab (d) its batch prior K_lat0, u_fr0: (key, title).
 D_ISO_LOGS: tuple[tuple[str, str], ...] = (
@@ -173,7 +173,7 @@ def tab_a() -> dcc.Tab:
 
 
 def tab_d() -> dcc.Tab:
-    """Tab (d), online: ISO logs for the prior, drive segments, tuning; panel D.
+    """Tab (d), online: one long-drive log, ISO logs for the prior, tuning, references; panel D.
 
     Panel D: error line, notice, torque/lateral-acceleration cloud, K_lat and u_fr traces, table.
 
@@ -181,14 +181,21 @@ def tab_d() -> dcc.Tab:
         The tab.
     """
     sidebar = _sidebar("d", "Run online (d)", [
-        _group("Drive segments (in order)", "",
-               [_upload(upload_id("d", seg, "ego"), label) for seg, label in zip(SEGMENTS, SEGMENT_FILES)]),
+        _group("Long drive", "", [
+            html.Div(className="field", children=[
+                html.Span("Test drive"),
+                dcc.Dropdown(id="d-drive", options=[{"label": v, "value": k} for k, v in D_DRIVES.items()],
+                             value="long", clearable=False),
+            ]),
+            _upload(upload_id("d", "long", "file"),
+                    "long_drive-ego.csv (one log; its Segment column marks where segments join)"),
+        ]),
         _group("ISO logs for the prior (optional)", "",
                [_upload(upload_id("d", key, "ego"), title) for key, title in D_ISO_LOGS]),
         _group("Tuning", "",
                [_number(i, label, v) for i, label, v in D_NUMBERS]),
         _group("References (optional, simulator)", "",
-               [_upload(upload_id("d", "refs", "file"), "<scenario>-gt.csv + <scenario>-sim-truth.csv (several)",
+               [_upload(upload_id("d", "refs", "file"), "long_drive-gt.csv + long_drive-sim-truth.csv",
                         multiple=True)]),
     ])
     panel = _panel("d", "Steering torque per cornering, learned online",
