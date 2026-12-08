@@ -6,19 +6,37 @@ callback can show every chosen file name.
 
 from dash import dcc, html
 
+from script.estimators.online.evaluate.experiments import DRIVE
+
 from . import figures
 from .online import DEFAULT_ONLINE_BACKEND
+from .presets import A_DRIVES, D_DRIVES
 
-# Manoeuvre logs per tab: (key, title shown in the sidebar).
-A_LOGS: tuple[tuple[str, str], ...] = (
-    ("circle", "Circle (ISO 4138)"),
-    ("step", "Step-steer (ISO 7401)"),
-    ("sweep", "Sine sweep (ISO 7401)"),
+# Normal-drive segments for tab (a): one ego log each, run in this order.
+SEGMENTS: tuple[str, ...] = ("seg1", "seg2", "seg3", "seg4", "seg5", "seg6")
+# Label of each segment slot in tab (a): only the file name, e.g. "1. straight-ego.csv".
+SEGMENT_FILES: tuple[str, ...] = tuple(f"{i}. {name}-ego.csv" for i, name in enumerate(DRIVE, 1))
+# ISO logs that give tab (d) its batch prior K_lat0, u_fr0: (key, title).
+D_ISO_LOGS: tuple[tuple[str, str], ...] = (
+    ("step", "step_steer-ego.csv"),
+    ("sweep", "sine_sweep-ego.csv"),
+    ("ramp", "slow_ramp-ego.csv"),
 )
-D_LOGS: tuple[tuple[str, str], ...] = (
-    ("step", "Step"),
-    ("sweep", "Sine sweep"),
-    ("ramp", "Slow ramp"),
+# Number inputs per online tab: (id, label, default). Empty = not used.
+A_PRIOR_NUMBERS: tuple[tuple[str, str, float | None], ...] = (
+    ("a-cf0", "Cf0 by hand (N/rad), overrides the file", None),
+    ("a-cr0", "Cr0 by hand (N/rad), overrides the file", None),
+    ("a-ktbar", "Torsion-bar stiffness k_tbar (Nm/rad), 0 = no twist correction", 0.0),
+)
+# Run (a) feeds the segments this many times in a row; learned values carry over.
+A_DRIVE_NUMBERS: tuple[tuple[str, str, float | None], ...] = (
+    ("a-repeat", "Repeat the drive (times)", 1),
+)
+A_NUMBERS = A_PRIOR_NUMBERS + A_DRIVE_NUMBERS  # order of the Run (a) callback's number values
+D_NUMBERS: tuple[tuple[str, str, float | None], ...] = (
+    ("d-tmax", "t_max: largest torque command (Nm)", 10.0),
+    ("d-minpts", "Points needed before the first fit", 4000),
+    ("d-band", "Band around the ISO prior (±%), 0 = no band", 30),
 )
 
 # dcc.Tabs ships its own light styles; these match the mock's dark tab bar.
@@ -52,6 +70,10 @@ O_THRESHOLDS: tuple[tuple[str, str, float], ...] = (
     ("o-hysteresis", "Hysteresis (Nm)", 0.25),
 )
 ONLINE_TABS: tuple[str, ...] = ("b", "c", "e")
+# Panels whose figures set their own height (multi-row traces); the others use the fixed 360 px box.
+AUTO_HEIGHT_TABS: tuple[str, ...] = ("a", "b", "d")
+# Panels whose plots stack full width instead of side by side.
+STACKED_TABS: tuple[str, ...] = ("a", "d")
 # Tabs that always run the same simulator tests; they get a "Load test files" button.
 FIXED_TEST_TABS: tuple[str, ...] = ("a", "d")
 ONLINE_BACKENDS = {
@@ -68,7 +90,7 @@ def upload_id(tab: str, log: str, kind: str) -> str:
 
     Args:
         tab: ``"a"``, ``"d"`` or ``"o"`` (Sidebar O).
-        log: Manoeuvre key, or ``"measured"`` / ``"reference"`` / ``"nominal"`` / an ``O_FILES`` key.
+        log: Segment / ISO-log key, or ``"measured"`` / ``"reference"`` / ``"nominal"`` / an ``O_FILES`` key.
         kind: ``"ego"``, ``"gt"`` or ``"file"``.
 
     Returns:
@@ -115,43 +137,69 @@ def sim_bar() -> html.Div:
 
 
 def tab_a() -> dcc.Tab:
-    """Tab (a): sidebar A (3 log pairs, measured, reference, Run) and panel A.
+    """Tab (a), online: drive segments, measured file, stiffness prior, tuning, reference; panel A.
 
-    Panel A: error line, circle plot, output-error plot, parameter table.
+    Panel A: error line, notice, parameter traces, yaw-rate check, parameter table.
 
     Returns:
         The tab.
     """
-    sidebar = _sidebar("a", "Run identification (a)", [
-        _group("Manoeuvre logs", "ego columns: t, Steering wheel angle, Lateral acceleration raw, "
-               "Yaw rate raw, Vehicle speed. gt only feeds the output error.",
-               [_pair("a", key, title) for key, title in A_LOGS]),
-        _group("Measured parameters (required)", "parameter, value, source. Rows: m, lf, lr, steering_ratio; "
-               "optional Iz.", [_upload(upload_id("a", "measured", "file"), "csv")]),
-        _group("Reference parameters (optional)", "Simulator only. e.g. Cf0, Cr0, K_us, Iz.",
-               [_upload(upload_id("a", "reference", "file"), "csv")]),
+    sidebar = _sidebar("a", "Run online (a)", [
+        _group("Drive segments (in order)", "", [
+            html.Div(className="field", children=[
+                html.Span("Test drive"),
+                dcc.Dropdown(id="a-drive", options=[{"label": v, "value": k} for k, v in A_DRIVES.items()],
+                             value="normal", clearable=False),
+            ]),
+            html.Div(id="a-slots", children=[
+                _upload(upload_id("a", seg, "ego"), label) for seg, label in zip(SEGMENTS, SEGMENT_FILES)]),
+            html.Div(id="a-long", style={"display": "none"}, children=[
+                _upload(upload_id("a", "long", "file"),
+                        "long_drive-ego.csv (one log; its Segment column marks where segments join)")]),
+        ]),
+        _group("Measured parameters (required)", "",
+               [_upload(upload_id("a", "measured", "file"), "vehicle-measured.csv")]),
+        _group("Stiffness prior", "",
+               [_upload(upload_id("a", "nominal", "file"), "vehicle-nominal.csv or nominal-set.csv"),
+                *[_number(i, label, v) for i, label, v in A_PRIOR_NUMBERS]]),
+        _group("Drive length", "", [_number(i, label, v) for i, label, v in A_DRIVE_NUMBERS]),
+        _group("Reference parameters (optional)", "",
+               [_upload(upload_id("a", "reference", "file"), "vehicle-reference.csv")]),
     ])
-    panel = _panel("a", "Nominal identification", "Offline, once, from ISO 4138 and ISO 7401 logs.", 2)
+    panel = _panel("a", "Nominal parameters, learned online",
+                   "k, i_s, delta_off from normal driving, one 10 ms sample at a time (paramsd-style EKF).", 2)
     return dcc.Tab(label="(a) Nominal", value="a", style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
                    children=html.Div(className="app", children=[sidebar, panel]))
 
 
 def tab_d() -> dcc.Tab:
-    """Tab (d): sidebar D (3 log pairs, reference, Run) and panel D.
+    """Tab (d), online: one long-drive log, ISO logs for the prior, tuning, references; panel D.
 
-    Panel D: error line, no-``T_req`` notice, output-error plot, parameter table.
+    Panel D: error line, notice, torque/lateral-acceleration cloud, K_lat and u_fr traces, table.
 
     Returns:
         The tab.
     """
-    sidebar = _sidebar("d", "Run identification (d)", [
-        _group("EPS logs", "ego columns: t, Steering wheel angle, Steering wheel speed, Steering torque, "
-               "Steering motor torque, Vehicle speed. Optional: T_req. gt gives Steering robot angle.",
-               [_pair("d", key, title) for key, title in D_LOGS]),
-        _group("Reference parameters (optional)", "Simulator or bench. Names: J_c, B_c, k_tb, T_fric, tau_d "
-               "(SI).", [_upload(upload_id("d", "reference", "file"), "csv")]),
+    sidebar = _sidebar("d", "Run online (d)", [
+        _group("Long drive", "", [
+            html.Div(className="field", children=[
+                html.Span("Test drive"),
+                dcc.Dropdown(id="d-drive", options=[{"label": v, "value": k} for k, v in D_DRIVES.items()],
+                             value="long", clearable=False),
+            ]),
+            _upload(upload_id("d", "long", "file"),
+                    "long_drive-ego.csv (one log; its Segment column marks where segments join)"),
+        ]),
+        _group("ISO logs for the prior (optional)", "",
+               [_upload(upload_id("d", key, "ego"), title) for key, title in D_ISO_LOGS]),
+        _group("Tuning", "",
+               [_number(i, label, v) for i, label, v in D_NUMBERS]),
+        _group("References (optional, simulator)", "",
+               [_upload(upload_id("d", "refs", "file"), "long_drive-gt.csv + long_drive-sim-truth.csv",
+                        multiple=True)]),
     ])
-    panel = _panel("d", "EPS model and identification", "Offline, from step, sine sweep and slow ramp logs.", 1)
+    panel = _panel("d", "Steering torque per cornering, learned online",
+                   "K_lat and friction u_fr from normal driving (torqued-style buckets + TLS line).", 2)
     return dcc.Tab(label="(d) EPS", value="d", style=TAB_STYLE, selected_style=TAB_SELECTED_STYLE,
                    children=html.Div(className="app", children=[sidebar, panel]))
 
@@ -284,9 +332,9 @@ def _sidebar(tab: str, run_label: str, groups: list) -> html.Aside:
 
 
 def _group(title: str, hint: str, children: list) -> html.Section:
-    """One sidebar section: title, hint, content."""
+    """One sidebar section: title, hint (left out when empty), content."""
     return html.Section(className="group", children=[
-        html.Span(title, className="group-title"), html.Small(hint, className="hint"), *children,
+        html.Span(title, className="group-title"), *([html.Small(hint, className="hint")] if hint else []), *children,
     ])
 
 
@@ -296,9 +344,9 @@ def _panel(tab: str, title: str, subtitle: str, n_plots: int, extra: list | None
         html.Div(className="panel-head", children=html.Div([html.H2(title), html.P(subtitle)])),
         html.P(id=f"{tab}-error", className="error"),
         html.P(id=f"{tab}-notice", className="notice"),
-        dcc.Loading(html.Div(className="plots" if n_plots > 1 else "plots one", children=[
+        dcc.Loading(html.Div(className="plots" if n_plots > 1 and tab not in STACKED_TABS else "plots one", children=[
             dcc.Graph(id=f"{tab}-plot-{i}", figure=figures.empty(), className="plot-graph",
-                      style={'height':'auto','minHeight':'360px'} if tab=='b' else {})
+                      style={'height':'auto','minHeight':'360px'} if tab in AUTO_HEIGHT_TABS else {})
             for i in range(n_plots)
         ])),
         html.Div(id=f"{tab}-table", className="table-card"),
@@ -306,30 +354,21 @@ def _panel(tab: str, title: str, subtitle: str, n_plots: int, extra: list | None
     ])
 
 
-def _pair(tab: str, log: str, title: str) -> html.Div:
-    """One manoeuvre: an ego upload and an optional gt upload.
-
-    Args:
-        tab: ``"a"`` or ``"d"``.
-        log: Manoeuvre key.
-        title: Shown above the two boxes.
-
-    Returns:
-        The pair.
-    """
-    return html.Div(className="pair", children=[
-        html.Span(title, className="pair-title"),
-        _upload(upload_id(tab, log, "ego"), "ego log"),
-        _upload(upload_id(tab, log, "gt"), "gt log (optional)"),
+def _number(component_id: str, label: str, value: float | None) -> html.Div:
+    """One number box with a label (online tuning in tabs (a), (d))."""
+    return html.Div(className="field", children=[
+        html.Span(label),
+        dcc.Input(id=component_id, type="number", value=value, debounce=True, className="number"),
     ])
 
 
-def _upload(component_id: str, label: str, preset=None) -> html.Div:
-    """One csv upload box with a label. Shows the file name once chosen.
+def _upload(component_id: str, label: str, preset=None, multiple: bool = False) -> html.Div:
+    """One csv upload box with a label. Shows the file name(s) once chosen.
 
     Args:
         component_id: Id from ``upload_id``.
         label: Text next to the box.
+        multiple: Accept several files at once (contents and filename become lists).
 
     Returns:
         The box.
@@ -340,6 +379,7 @@ def _upload(component_id: str, label: str, preset=None) -> html.Div:
             id={"type": "upload", "index": component_id},
             accept=".csv",
             className="upload",
+            multiple=multiple,
             contents=preset[0] if preset else None, filename=preset[1] if preset else None,
             children=html.Div(preset[1] if preset else "Choose csv…", id={"type": "upload-name", "index": component_id}),
         ),

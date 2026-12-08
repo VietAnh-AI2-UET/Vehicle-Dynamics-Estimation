@@ -8,10 +8,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import tests.test_eps as eps_plant
 from script.app import layout, online, simulator_run, tables, uploads
 from script.app.__main__ import create_app
 from script.app.callbacks import _states, run_a, run_closed_loop, run_d, start_line
+from script.sim.join import join
 from script.sim.run import run as run_sim
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,51 +29,100 @@ def circle(tmp_path_factory) -> Path:
     return out / "circle"
 
 
-def _raw_eps(folder: Path, log, with_gt: bool = True) -> tuple:
-    """Writes one synthetic EPS log in raw vehicle format (real names, deg, km/h), plus gt."""
-    ego = folder / f"{log.name}-ego.csv"
-    with ego.open("w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["t", "Steering wheel angle", "Steering wheel speed", "Steering torque",
-                    "Steering motor torque", "Vehicle speed"])
-        for k in range(len(log.t)):
-            w.writerow([log.t[k], np.degrees(log.delta_sw[k]), np.degrees(log.delta_sw_dot[k]),
-                        log.T_sens[k], log.T_EPS[k], log.v[k] * 3.6])
-    if not with_gt:
-        return _upload(ego), None
-    gt = folder / f"{log.name}-gt.csv"
-    with gt.open("w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["t", "Steering robot angle"])
-        w.writerows(zip(log.t, np.degrees(log.delta_sw)))
-    return _upload(ego), _upload(gt)
+# ---------- run_a (online) ----------
+
+def _nominal_file(folder: Path) -> Path:
+    path = folder / "nominal-set.csv"
+    path.write_text("parameter,value\nCf0,80000\nCr0,90000\nIz,2800\n")
+    return path
 
 
-# ---------- run_a ----------
-
-def test_run_a_on_simulator_circle(circle):
-    out = run_a(
-        {"circle": (_upload(circle / "circle-ego.csv"), _upload(circle / "circle-gt.csv"))},
-        _upload(circle / "vehicle-measured.csv"),
-        _upload(circle / "vehicle-reference.csv"),
-    )
+def test_run_a_online_on_simulator_circle(circle, tmp_path):
+    out = run_a([_upload(circle / "circle-ego.csv")], _upload(circle / "vehicle-measured.csv"),
+                _upload(_nominal_file(tmp_path)), _upload(circle / "vehicle-reference.csv"))
     assert out.error == ""
     rows = {r["Parameter"]: r for r in out.rows}
     assert rows["m"]["Tier"] == "Measured"
-    assert rows["K_us"]["Tier"] == "Reference" and rows["K_us"]["Status"] in ("Pass", "Fail")
-    assert rows["Cf0"]["Estimate"] == "—"  # circle alone cannot give Cf0
+    assert "Cf" not in rows and "K_us" not in rows  # table shows only what the filter learns
+    assert rows["k"]["Tier"] == "Reference"  # reference k = reference Cf0 / prior Cf0 = 1 here
+    assert rows["i_s"]["Tier"] == "Reference"  # steering_ratio row of the sim reference
+    assert rows["delta_off (rad)"]["Error %"].endswith("(abs)")  # true offset is 0: absolute error
+    assert all(rows[n]["Status"] in ("Pass", "Fail") for n in ("k", "i_s", "delta_off (rad)"))
+    assert out.figures[0].layout.annotations[0].text.startswith("k ")  # k plotted, not Cf / Cr
     assert len(out.figures) == 2
+    assert set(out.nominal) == {"Cf0", "Cr0", "Iz"}  # start values for Sidebar O
 
 
-def test_run_a_needs_measured(circle):
-    out = run_a({"circle": (_upload(circle / "circle-ego.csv"), None)}, None, None)
-    assert "measured" in out.error and out.figures == []
+def test_run_a_hand_prior_wins_over_file(circle, tmp_path):
+    up = [_upload(circle / "circle-ego.csv")]
+    out = run_a(up, _upload(circle / "vehicle-measured.csv"), _upload(_nominal_file(tmp_path)), None, Cf0=40000, Cr0=45000)
+    k = float(next(r for r in out.rows if r["Parameter"] == "k")["Estimate"].split(" ±")[0])
+    assert out.nominal["Cf0"] == pytest.approx(k * 40000, rel=1e-3)
+
+
+def test_joined_drive_log_splits_back_into_its_segments(circle, tmp_path):
+    a, b = tmp_path / "ld01_x-ego.csv", tmp_path / "ld02_y-ego.csv"
+    for p in (a, b):
+        p.write_bytes((circle / "circle-ego.csv").read_bytes())
+    joined = join([a, b], tmp_path / "long_drive" / "long_drive-ego.csv")
+    with joined.open() as f:
+        rows = list(csv.reader(f))
+    with (circle / "circle-ego.csv").open() as f:
+        n = sum(1 for _ in f) - 1
+    assert rows[0][-1] == "Segment" and len(rows) == 1 + 2 * n
+    t = np.array([float(r[0]) for r in rows[1:]])
+    assert np.all(np.diff(t) > 0)  # time runs on across the join
+    pieces = uploads.split_segments(_upload(joined))
+    assert [name for _, name in pieces] == ["ld01_x-ego.csv", "ld02_y-ego.csv"]
+    first = base64.b64decode(pieces[0][0].split(",", 1)[1]).decode().splitlines()
+    assert "Segment" not in first[0] and len(first) == 1 + n
+    plain = _upload(circle / "circle-ego.csv")
+    assert uploads.split_segments(plain) == [plain] and uploads.split_segments(None) == []
+
+
+def test_join_leaves_a_column_empty_where_a_segment_lacks_it(tmp_path):
+    a, b = tmp_path / "s1" / "s1-sim-truth.csv", tmp_path / "s2" / "s2-sim-truth.csv"
+    for p, text in ((a, "t,x\n0,1\n0.01,2\n"), (b, "t,x,y\n0,3,9\n0.01,4,9\n")):
+        p.parent.mkdir()
+        p.write_text(text)
+    rows = join([a, b], tmp_path / "out.csv").read_text().splitlines()
+    assert rows == ["t,x,y,Segment", "0.0,1,,s1", "0.01,2,,s1", "0.02,3,9,s2", "0.03,4,9,s2"]
+
+
+def test_run_a_on_one_joined_log_resets_at_each_segment(circle, tmp_path):
+    a, b = tmp_path / "ld01_x-ego.csv", tmp_path / "ld02_y-ego.csv"
+    for p in (a, b):
+        p.write_bytes((circle / "circle-ego.csv").read_bytes())
+    joined = join([a, b], tmp_path / "long_drive-ego.csv")
+    out = run_a(uploads.split_segments(_upload(joined)), _upload(circle / "vehicle-measured.csv"),
+                _upload(_nominal_file(tmp_path)), None)
+    once = run_a([_upload(a)], _upload(circle / "vehicle-measured.csv"), _upload(_nominal_file(tmp_path)), None)
+    assert out.error == ""
+    end = lambda o: max(o.figures[0].data[0].x)  # noqa: E731 - drive time at the last sample
+    assert end(out) == pytest.approx(2 * end(once), rel=0.01)
+
+
+def test_run_a_repeat_feeds_the_drive_again(circle, tmp_path):
+    args = ([_upload(circle / "circle-ego.csv")], _upload(circle / "vehicle-measured.csv"),
+            _upload(_nominal_file(tmp_path)), None)
+    once, twice = run_a(*args), run_a(*args, repeat=2)
+    end = lambda out: max(out.figures[0].data[0].x)  # noqa: E731 - drive time at the last sample
+    assert end(twice) == pytest.approx(2 * end(once), rel=0.01)
+    assert "repeat" in run_a(*args, repeat=0).error
+    assert "repeat" in run_a(*args, repeat=1.5).error
+
+
+def test_run_a_needs_measured_and_prior(circle):
+    assert "measured" in run_a([_upload(circle / "circle-ego.csv")], None, None, None).error
+    out = run_a([_upload(circle / "circle-ego.csv")], _upload(circle / "vehicle-measured.csv"), None, None)
+    assert "Cf0" in out.error and out.figures == []
+    assert "segment" in run_a([None], _upload(circle / "vehicle-measured.csv"), None, None).error
 
 
 def test_run_a_missing_column_is_named(tmp_path, circle):
     bad = tmp_path / "bad-ego.csv"
     bad.write_text("t,Vehicle speed\n0,36\n0.01,36\n")
-    out = run_a({"circle": (_upload(bad), None)}, _upload(circle / "vehicle-measured.csv"), None)
+    out = run_a([_upload(bad)], _upload(circle / "vehicle-measured.csv"), _upload(_nominal_file(tmp_path)), None)
     assert "delta_sw" in out.error
 
 
@@ -94,25 +143,72 @@ def test_run_closed_loop_errors(tmp_path):
     assert "T_driver_model" in run_closed_loop(_upload(bad)).error
 
 
-# ---------- run_d ----------
+# ---------- run_d (online) ----------
 
-def test_run_d_on_raw_eps_logs(tmp_path):
-    pairs = {"step": _raw_eps(tmp_path, eps_plant._step()), "sweep": _raw_eps(tmp_path, eps_plant._sweep()),
-             "ramp": _raw_eps(tmp_path, eps_plant._ramp())}
-    ref = tmp_path / "ref.csv"
-    ref.write_text(f"parameter,value,source\nT_fric,{eps_plant.T_FRIC},sim\ntau_d,{eps_plant.TAU_D},sim\n")
-    out = run_d(pairs, _upload(ref))
+def test_run_d_online_on_simulator_circle(circle):
+    out = run_d([_upload(circle / "circle-ego.csv")], {"step": None}, 10.0, 500, 0)
     assert out.error == ""
-    assert "No T_req" in out.notice  # FR-U12
+    assert "T_req" in out.notice  # FR-U12: no T_req → motor torque
+    assert [r["Parameter"] for r in out.rows] == ["K_lat (m/s² per u)", "u_fr"]
+    assert all(r["Tier"] == "No reference" for r in out.rows)  # no gt / truth given
+    assert len(out.figures) == 2
+
+
+def test_run_d_scores_against_clean_simulator_reference(circle):
+    names = ("circle-gt.csv", "circle-sim-truth.csv")
+    refs = tuple(map(list, zip(*[_upload(circle / n) for n in names])))
+    out = run_d([_upload(circle / "circle-ego.csv")], {}, 10.0, 500, 0, refs=refs)
+    assert out.error == ""
     rows = {r["Parameter"]: r for r in out.rows}
-    assert rows["T_fric"]["Status"] == "Pass" and rows["tau_d"]["Status"] == "Pass"
-    assert rows["J_c"]["Tier"] == "No reference" and rows["J_c"]["Status"] == ""
-    angle = [r for r in out.rows if r["Parameter"].startswith("delta_sw predicted")][0]
-    assert angle["Status"] == "Pass"  # AC-08: sweep reproduced within 5 % of amplitude
+    assert rows["K_lat (m/s² per u)"]["Tier"] == "Reference"
+    # circle turns one way only: buckets never fill, no fit, no prior → reference shown, nothing scored
+    assert rows["K_lat (m/s² per u)"]["Status"] == "" and rows["K_lat (m/s² per u)"]["Error %"] == "—"
 
 
-def test_run_d_without_logs_is_an_error():
-    assert "no EPS log" in run_d({"step": (None, None)}, None).error
+def test_run_d_on_one_joined_long_drive_matches_its_segments(circle, tmp_path):
+    """A joined ego + gt + sim-truth log gives the same result as the segment files it came from."""
+    names = ("ld01_x", "ld02_y")
+    joined = {}
+    for kind in ("ego", "gt", "sim-truth"):
+        parts = []
+        for n in names:
+            parts.append(tmp_path / n / f"{n}-{kind}.csv")
+            parts[-1].parent.mkdir(exist_ok=True)
+            parts[-1].write_bytes((circle / f"circle-{kind}.csv").read_bytes())
+        joined[kind] = join(parts, tmp_path / "long_drive" / f"long_drive-{kind}.csv")
+    refs = tuple(map(list, zip(_upload(joined["gt"]), _upload(joined["sim-truth"]))))
+    out = run_d(uploads.split_segments(_upload(joined["ego"])), {}, 10.0, 500, 0, refs=refs)
+    seg_refs = tuple(map(list, zip(*[_upload(tmp_path / n / f"{n}-{k}.csv") for n in names for k in ("gt", "sim-truth")])))
+    apart = run_d([_upload(tmp_path / n / f"{n}-ego.csv") for n in names], {}, 10.0, 500, 0, refs=seg_refs)
+    assert out.error == "" and out.rows == apart.rows
+    assert {r["Parameter"]: r for r in out.rows}["K_lat (m/s² per u)"]["Tier"] == "Reference"
+
+
+def test_run_d_ignores_a_negative_iso_prior(tmp_path):
+    from tests.test_online_eps import _drive
+    seg = _drive("lane", 200.0, 3)
+    ego = tmp_path / "lane-ego.csv"
+    with ego.open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["t", "Vehicle speed", "Yaw rate, raw", "Steering wheel speed", "Steering motor torque",
+                    "Steering torque", "Steering wheel angle", "Lateral acceleration, raw"])
+        for k in range(len(seg.t)):
+            w.writerow([seg.t[k], seg.v[k] * 3.6, np.degrees(seg.r[k]), np.degrees(seg.delta_sw_dot[k]),
+                        seg.T_EPS[k], seg.T_sens[k], 0.0, 0.0])
+    iso = tmp_path / "iso-ego.csv"
+    rows = ego.read_text().splitlines()
+    head, body = rows[0], [r.split(",") for r in rows[1:]]
+    iso.write_text("\n".join([head] + [",".join(r[:4] + [str(-float(r[4]))] + r[5:]) for r in body]) + "\n")
+    out = run_d([_upload(ego)], {"sweep": _upload(iso)}, 10.0, 4000, 30)
+    assert out.error == ""
+    assert "no prior and no band" in out.notice
+    k = float(out.rows[0]["Estimate"].split(" ")[0])
+    assert k > 0  # not locked to the negative prior's band
+
+
+def test_run_d_errors(circle):
+    assert "no drive segment" in run_d([None], {}).error
+    assert "t_max" in run_d([_upload(circle / "circle-ego.csv")], {}, 0).error
 
 
 # ---------- run_online ----------
@@ -236,10 +332,16 @@ def test_run_all_simulates_every_scenario(tmp_path):
     configs = simulator_run.scenario_configs()
     summary = simulator_run.run_all(tmp_path)
     assert summary.failed == {}
-    assert sorted(summary.done) == sorted(c.stem for c in configs)
+    drives = ["long_drive", "long_drive_kstep"]
+    assert sorted(summary.done) == sorted([c.stem for c in configs] + drives)  # a long drive is one scenario
     assert (tmp_path / "circle" / "circle-ego.csv").is_file()
     assert (tmp_path / "straight" / "road-tilt-observations.csv").is_file()
-    assert simulator_run.summary_lines(summary)[0].startswith(f"Simulated {len(configs)}/{len(configs)} ")
+    for drive in drives:  # one folder per long drive, no segment folders
+        assert {p.name for p in (tmp_path / drive).iterdir()} == {
+            f"{drive}-ego.csv", f"{drive}-gt.csv", f"{drive}-sim-truth.csv",
+            "vehicle-measured.csv", "vehicle-reference.csv"}
+    assert not list(tmp_path.glob("ld*"))
+    assert simulator_run.summary_lines(summary)[0].startswith(f"Simulated {len(configs) + 2}/{len(configs) + 2} ")
 
 
 def test_run_all_keeps_going_after_a_bad_config(tmp_path):
@@ -258,15 +360,20 @@ def test_page_and_run_callback_over_http(circle):
     assert client.get("/").status_code == 200
     assert client.get("/_dash-layout").status_code == 200
 
-    keys = [layout.upload_id("a", k, kind) for k, _ in layout.A_LOGS for kind in ("ego", "gt")]
-    keys += [layout.upload_id("a", "measured", "file"), layout.upload_id("a", "reference", "file")]
-    files = {"a-circle-ego": circle / "circle-ego.csv", "a-measured-file": circle / "vehicle-measured.csv"}
+    keys = [layout.upload_id("a", seg, "ego") for seg in layout.SEGMENTS] + ["a-long-file"]
+    keys += [layout.upload_id("a", k, "file") for k in ("measured", "nominal", "reference")]
+    nominal = circle.parent / "nominal-set.csv"
+    nominal.write_text("parameter,value\nCf0,80000\nCr0,90000\nIz,2800\n")
+    files = {"a-seg1-ego": circle / "circle-ego.csv", "a-measured-file": circle / "vehicle-measured.csv",
+             "a-nominal-file": nominal}
     values = {k: _upload(files[k]) if k in files else (None, None) for k in keys}
     state = [
         {"id": s.component_id, "property": s.component_property,
          "value": values[s.component_id["index"]][0 if s.component_property == "contents" else 1]}
         for s in _states(keys)
     ]
+    state += [{"id": "a-drive", "property": "value", "value": "normal"}]
+    state += [{"id": i, "property": "value", "value": v} for i, _, v in layout.A_NUMBERS]
     output = next(k for k in app.callback_map if "a-plot-0.figure" in k)
     body = {
         "output": output,
@@ -279,7 +386,8 @@ def test_page_and_run_callback_over_http(circle):
     assert resp.status_code == 200
     response = resp.get_json()["response"]
     assert response["a-error"]["children"] in ("", None)
-    assert "K_us" in json.dumps(response["a-table"]["children"])
+    assert "delta_off" in json.dumps(response["a-table"]["children"])
+    assert response["a-nominal"]["data"]["Cf0"] > 0
 
 
 def test_run_online_over_http(circle):
