@@ -249,8 +249,10 @@ def split_vehicle(vehicle: Vehicle) -> tuple[dict[str, float], dict[str, float]]
 
     Returns:
         ``(measured, reference)``: ``m``, ``lf``, ``lr``, ``steering_ratio``
-        and ``Cf0``, ``Cr0``, ``Iz``, ``K_us``, ``J_c``, ``B_c``, ``k_tb``,
-        ``T_fric``, ``tau_d``, ``J_sw``, ``B_sw``, ``T_fric_sw``, ``k_tbar``, ``trail_m``.
+        and ``Cf0``, ``Cr0``, ``Iz``, ``K_us``, ``steering_ratio``, ``delta_off``, ``J_c``, ``B_c``,
+        ``k_tb``, ``T_fric``, ``tau_d``, ``J_sw``, ``B_sw``, ``T_fric_sw``, ``k_tbar``, ``trail_m``.
+        ``steering_ratio`` is in both: measured is the estimator's input, reference is the truth
+        online (a) is scored against. ``delta_off`` is 0: the simulator's steering sensor has no offset.
     """
     measured = {"m": vehicle.m, "lf": vehicle.lf, "lr": vehicle.lr, "steering_ratio": vehicle.steering_ratio}
     reference = {
@@ -258,6 +260,8 @@ def split_vehicle(vehicle: Vehicle) -> tuple[dict[str, float], dict[str, float]]
         "Cr0": vehicle.Cr,
         "Iz": vehicle.Iz,
         "K_us": understeer_gradient(vehicle),
+        "steering_ratio": vehicle.steering_ratio,
+        "delta_off": 0.0,
         **{name: getattr(vehicle, name) for name in (
             "J_c", "B_c", "k_tb", "T_fric", "tau_d", "J_sw", "B_sw", "T_fric_sw", "k_tbar", "trail_m")},
     }

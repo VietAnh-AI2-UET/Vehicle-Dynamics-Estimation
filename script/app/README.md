@@ -15,13 +15,17 @@ Make the demo files first: press **Run simulator** at the top of the page (every
 
 | Tab | Sidebar | What you upload | What you see |
 | --- | --- | --- | --- |
-| (a) Nominal | A | Circle, step, sweep logs + measured parameters | Base tyre grip, understeer, predicted vs `gt` |
-| (d) EPS | D | Step, sweep, slow-ramp logs | Column values, delay, limits |
+| (a) Nominal | A | Drive segments (ego) + measured parameters + stiffness prior | `k`, `i_s`, steering offset learned online; `Cf`, `Cr`, `K_us`; yaw-rate check |
+| (d) EPS | D | Drive segments (ego) + optional ISO logs (step, sweep, ramp) for the prior | `K_lat`, friction `u_fr` learned online; torque vs cornering cloud |
 | (b) State | O | Online ego log + vehicle files | Slide, road tilt, sensor offsets over time |
 | (c) Slow | O | same run as (b) | Tyre grip per kg over time, when updates happened |
 | (e) Driver | O | same run, plus handwheel calibration | Driver torque, hands-on flag; closed-loop plots |
 
-Run (a) first: its result becomes the start values for (b), (c), (e). Or upload a nominal file instead.
+Tabs (a) and (d) run the online estimators of `script/estimators/online/` (openpilot `paramsd` / `torqued` style). The offline ISO identification (`script/estimators/nominal`, `EPS`) is no longer on the page; its code stays in the repo (the online modules reuse its vehicle model, and its `nominal-set.csv` is a good stiffness prior).
+
+Run (a) first: the learned `Cf`, `Cr` (and `Iz`) become the start values for (b), (c), (e). Or upload a nominal file instead.
+
+**Load test files** in (a) and (d) fills the normal drive from `data/sim` (straight, lane_keep, circle, driver_override, lane_keep, circle). In (a) the prior is the simulator's `vehicle-nominal.csv`; type Cf0, Cr0 by hand to try a wrong prior, and k_tbar = 115 to correct the torsion-bar twist. In (d), the simulator's ISO logs give a negative K_lat0 (no tyre aligning torque in open-loop EPS torque): set the band to 0.
 
 ## Online backends (Sidebar O)
 
@@ -37,7 +41,7 @@ IMU rate: 100 Hz (default) or 50 Hz.
 
 ## Demo walkthroughs
 
-**(b)/(c) slow update:** open (c), keep the default backend at 100 Hz. From `data/sim/cf-drop-1676106/` upload the ego CSV, `vehicle-measured.csv`, `vehicle-nominal.csv`, `road-tilt-observations.csv`. Run. Expect one tyre-grip update at 22.39 s. The `straight-1676505` case is the control: grip should stay at nominal.
+**(b)/(c) slow update:** open (c), keep the default backend at 100 Hz. From `data/sim/straight/` upload the ego CSV, `vehicle-measured.csv`, `vehicle-nominal.csv`, `road-tilt-observations.csv`. Run. Grip should stay at nominal (no update).
 
 **(e) driver:** from `data/sim/lane_keep/` upload `lane_keep-ego.csv`, `vehicle-measured.csv`, `vehicle-handwheel.csv`; nominal override `script/sim/configs/lane_keep-nominal.csv`; truth `lane_keep-sim-truth.csv`. Run online. For closed-loop plots, load `lane_keep-closed-loop.csv` under **Closed loop**.
 
@@ -72,4 +76,4 @@ Open http://127.0.0.1:8071/. The State tab uses the 3-degree banked turn, Slow u
 
 Use `python -m script.app --override-demo --port 8069` for the two scheduled driver interventions. [Override results](../../docs/m9-override-handover.md) and [hands-on validation](../../docs/m9-hands-on-simulation-study.md) describe the scope and remaining limitations.
 
-Reproduce the bank/dropout comparison with `python -m benchmarks.member_b_bank_dropout --out results/bank.csv` and the nominal/updated motion comparison with `python -m benchmarks.member_b_slow_output_impact --out results/motion.csv`. The latter covers front stiffness loss, rear stiffness loss and the straight control. M6 stays locked on the state-estimation path.
+Reproduce the bank/dropout comparison with `python -m benchmarks.member_b_bank_dropout --out results/bank.csv`. M6 stays locked on the state-estimation path.

@@ -125,9 +125,10 @@ All time series: `t` in seconds, 100 Hz. Slower signals (50/25 Hz) hold their la
 | `<scenario>-ego.csv` | 42 car sensor signals, real names and units (see `docs/signal-mapping.md`). True value + offset + gravity from road tilt + noise |
 | `<scenario>-gt.csv` | 19 reference signals, no noise. "Target …" signals left out |
 | `<scenario>-sim-truth.csv` | Answer key in SI: `beta_ref`, `vy_ref`, `bank_ref`, `grade_ref`, `b_r_ref`, `b_ax_ref`, `b_ay_ref`, `Cf_m_ref`, `Cr_m_ref`, `K_us_ref`, `T_sens_ref`, `T_EPS_ref`, `T_aligning_ref`, `T_driver_ref`, `hands_on_ref` |
+| `long_drive/long_drive-{ego,gt,sim-truth}.csv` | The long drive as one scenario: its segments' logs joined in drive order, like one real log. Time runs on across segments; an extra `Segment` column names each row's segment, and a column only some segments have is empty in the others. Written by "Run simulator" (also `long_drive_kstep/`) |
 | `<scenario>-closed-loop.csv` | `t, T_driver_model, T_EPS, lateral_offset` (`lane_keep` only) |
 | `vehicle-measured.csv` | `m`, `lf`, `lr`, `steering_ratio` |
-| `vehicle-reference.csv` | `Cf0`, `Cr0`, `Iz`, `K_us`, EPS column and steering-wheel values |
+| `vehicle-reference.csv` | `Cf0`, `Cr0`, `Iz`, `K_us`, true `steering_ratio`, `delta_off` (0: no sensor offset), EPS column and steering-wheel values |
 
 ---
 

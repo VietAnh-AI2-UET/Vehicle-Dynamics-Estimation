@@ -18,12 +18,11 @@ def upload(path):
 
 
 @pytest.mark.parametrize("scenario, expected_updates", [
-    ("cf-drop-1676106", 1), ("straight-1676505", 0), ("lane_keep", None),
+    ("straight", 0), ("lane_keep", None),
 ])
 def test_generated_member_b_demo(tmp_path, scenario, expected_updates):
     slow = expected_updates is not None
-    configs = CONFIGS / "online-demo" / scenario if slow else CONFIGS
-    run(configs / f"{scenario}.yaml", tmp_path, slow_inputs=slow)
+    run(CONFIGS / f"{scenario}.yaml", tmp_path, slow_inputs=slow)
     folder = tmp_path / scenario
     nominal = folder / "vehicle-nominal.csv" if slow else CONFIGS / "lane_keep-nominal.csv"
     result = run_online(

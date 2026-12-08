@@ -2,11 +2,13 @@
 
 import base64
 import csv
+import io
 from pathlib import Path
 
 import numpy as np
 
 from script.log_loader.run import Log, load
+from script.sim.join import SEGMENT_COLUMN
 
 # One upload as Dash gives it: (base64 data URL, file name). None when the box is empty.
 Upload = tuple[str, str] | None
@@ -33,6 +35,45 @@ def to_path(upload: Upload, folder: Path) -> Path | None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
     return path
+
+
+def split_segments(upload: Upload, kind: str = "ego") -> list[Upload]:
+    """Cuts one drive log at each change of its ``Segment`` column, one upload per piece.
+
+    The car's motion jumps where the simulator joined two segments, so the filter must
+    restart its motion state there. The ``Segment`` column is dropped from each piece.
+
+    Args:
+        upload: ``(contents, filename)`` of one joined log, or None.
+        kind: Log kind for the piece names: ``"ego"``, ``"gt"`` or ``"sim-truth"``.
+
+    Returns:
+        ``(contents, "<segment>-<kind>.csv")`` per piece, in file order. A log without a
+        ``Segment`` column is one piece, returned unchanged. None gives an empty list.
+    """
+    if upload is None:
+        return []
+    contents, filename = upload
+    text = base64.b64decode(contents.split(",", 1)[1]).decode()
+    rows = list(csv.reader(io.StringIO(text)))
+    if not rows or SEGMENT_COLUMN not in rows[0]:
+        return [upload]
+    col = rows[0].index(SEGMENT_COLUMN)
+    header = rows[0][:col] + rows[0][col + 1:]
+    pieces: list[tuple[str, list[list[str]]]] = []
+    for row in rows[1:]:
+        if not row:
+            continue
+        if not pieces or pieces[-1][0] != row[col]:
+            pieces.append((row[col], []))
+        pieces[-1][1].append(row[:col] + row[col + 1:])
+    out = []
+    for name, body in pieces:
+        buf = io.StringIO()
+        csv.writer(buf, lineterminator="\n").writerows([header, *body])
+        data = base64.b64encode(buf.getvalue().encode()).decode()
+        out.append((f"data:text/csv;base64,{data}", f"{name}-{kind}.csv"))
+    return out
 
 
 def load_pair(ego: Upload, gt: Upload, folder: Path, truth: Upload = None) -> Log | None:

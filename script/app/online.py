@@ -174,21 +174,6 @@ def run_online(ego: Upload, gt: Upload, truth: Upload, reference: Upload, measur
     })
 
 
-def nominal_from_result(result) -> dict | None:
-    """Nominal set of a Run (a) result, for Sidebar O. None when ``Cf0`` or ``Cr0`` is missing.
-
-    Args:
-        result: ``nominal.run.NominalResult``.
-
-    Returns:
-        ``{"Cf0", "Cr0", "Iz"}`` (``Iz`` may be None when measured only), or None.
-    """
-    n = result.nominal
-    if n.Cf0 is None or n.Cr0 is None:
-        return None
-    return {"Cf0": n.Cf0, "Cr0": n.Cr0, "Iz": n.Iz}
-
-
 # ---------- pipeline ----------
 
 def _nominal_file(nominal: Upload, from_a: dict | None, folder: Path) -> tuple[Path, str]:
@@ -200,7 +185,7 @@ def _nominal_file(nominal: Upload, from_a: dict | None, folder: Path) -> tuple[P
         rows = [f"{k},{from_a[k]!r}" for k in NOMINAL_KEYS if from_a.get(k) is not None]
         path.write_text("parameter,value\n" + "\n".join(rows) + "\n")
         return path, "from (a)"
-    raise ValueError("no start values: run (a) with step-steer or sine-sweep logs, or upload a nominal set")
+    raise ValueError("no start values: run online (a) on a drive, or upload a nominal set")
 
 
 def _run_pipeline(ego_path: Path, measured_path: Path, nominal_path: Path, source: str,
