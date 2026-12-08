@@ -74,8 +74,8 @@ ONLINE_TABS: tuple[str, ...] = ("b", "c", "e")
 AUTO_HEIGHT_TABS: tuple[str, ...] = ("a", "b", "d")
 # Panels whose plots stack full width instead of side by side.
 STACKED_TABS: tuple[str, ...] = ("a", "d")
-# Tabs that always run the same simulator tests; they get a "Load test files" button.
-FIXED_TEST_TABS: tuple[str, ...] = ("a", "d")
+# Tabs/sidebars that always run the same simulator tests; they get a "Load test files" button.
+FIXED_TEST_TABS: tuple[str, ...] = ("a", "d", "o")
 ONLINE_BACKENDS = {
     "integrated": "B tích hợp (mặc định)",
     "continuous": "B liên tục",
@@ -254,7 +254,7 @@ def online_view(state_replay_url: str | None = None, driver_demo=None) -> html.D
         ]),
         thresholds,
     ])
-    sidebar = _sidebar("o", "Chạy ước lượng từ tệp", [mode, *files, start, advanced])
+    sidebar = _sidebar("o", "Run online", [mode, *files, start, advanced])
     state = _panel("b", "State estimation",
                    "Simulation: states, bank, grade, biases and corrected AY with quality. Legacy remains selectable.", 4)
     if state_replay_url:
@@ -316,7 +316,7 @@ def table(rows: list[dict], columns: tuple[str, ...] | None = None) -> html.Tabl
 
 
 def _sidebar(tab: str, run_label: str, groups: list) -> html.Aside:
-    """Sidebar: scrolling upload groups, then the Run button ("Load test files" too in (a), (d))."""
+    """Sidebar: scrolling upload groups, then the Run button ("Load test files" too in (a), (d), (o))."""
     return html.Aside(className="sidebar", children=[
         html.Div(className="sidebar-scroll", children=groups),
         html.Div(className="run-box", children=[

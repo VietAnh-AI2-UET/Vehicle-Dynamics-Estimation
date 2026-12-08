@@ -1,4 +1,4 @@
-""""Load test files" fills tabs (a) and (d) with their fixed simulator files."""
+""""Load test files" fills tabs (a), (d) and Sidebar O with their fixed simulator files."""
 import base64
 import json
 
@@ -17,6 +17,10 @@ def test_files_name_every_upload_box_of_the_tab():
     assert d["d-long-file"].name == "long_drive-ego.csv" and "d-seg1-ego" not in d
     assert [p.name for p in d["d-refs-file"]] == ["long_drive-gt.csv", "long_drive-sim-truth.csv"]
     assert presets.files("d", drive="long_kstep")["d-long-file"].name == "long_drive_kstep-ego.csv"
+    o = presets.files("o")
+    assert len(o) == 8 and o["o-ego-file"].name == "driver_override-ego.csv"
+    assert o["o-ego-file"].parent.name == "driver_override"
+    assert o["o-tilt-file"].name == "road-tilt-observations.csv" and o["o-nominal-file"].name == "vehicle-nominal.csv"
 
 
 def test_load_reports_missing_files(tmp_path):
@@ -42,7 +46,7 @@ def _n_files(found):
     return sum(len(v[1]) if isinstance(v[1], list) else 1 for v in found.values())
 
 
-@pytest.mark.parametrize("tab, drive", (("a", "normal"), ("a", "long"), ("d", "long")))
+@pytest.mark.parametrize("tab, drive", (("a", "normal"), ("a", "long"), ("d", "long"), ("o", None)))
 def test_button_fills_every_box_over_http(tab, drive):
     found, missing = presets.load(tab, drive=drive)
     if missing:
@@ -51,7 +55,7 @@ def test_button_fills_every_box_over_http(tab, drive):
     client = app.server.test_client()
     key = next(k for k in app.callback_map if f"{tab}-autoload-status.children" in k)
     outputs = [o.rsplit(".", 1) for o in key.strip(".").split("...")]
-    state = [dict(id=f"{tab}-drive", property="value", value=drive)]
+    state = [dict(id=f"{tab}-drive", property="value", value=drive)] if drive is not None else []
     response = client.post("/_dash-update-component", json=dict(output=key,
         outputs=[dict(id=json.loads(i) if i.startswith("{") else i, property=prop) for i, prop in outputs],
         inputs=[dict(id=f"{tab}-autoload", property="n_clicks", value=1)], state=state,
@@ -66,13 +70,30 @@ def test_button_fills_every_box_over_http(tab, drive):
         if isinstance(name, list):  # multi-file box (references)
             contents, name = contents[0], name[0]
         assert contents.startswith("data:text/csv;base64,") and name.endswith(".csv")
-        assert base64.b64decode(contents.split(",", 1)[1]).startswith(b"t") or name.startswith("vehicle-")
+        assert base64.b64decode(contents.split(",", 1)[1]).startswith(b"t") or name.startswith(("vehicle-", "road-tilt-"))
 
 
-def test_online_sidebar_has_no_load_button():
+def test_sidebars_have_load_and_run_online_buttons():
     from script.app import layout
     page = str(layout.build_layout())
-    assert "a-autoload" in page and "d-autoload" in page and "o-autoload" not in page
+    assert "a-autoload" in page and "d-autoload" in page and "o-autoload" in page
+    assert "Run online" in page and "Chạy ước lượng từ tệp" not in page
+
+
+@pytest.mark.parametrize("drive, expected_ktbar", (("normal", 0.0), ("long", 115.0), ("long_kstep", 115.0)))
+def test_a_drive_sets_default_ktbar(drive, expected_ktbar):
+    app = create_app()
+    client = app.server.test_client()
+    key = next(k for k in app.callback_map if "a-ktbar.value" in k)
+    outputs = [o.rsplit(".", 1) for o in key.strip(".").split("...")]
+    response = client.post("/_dash-update-component", json=dict(
+        output=key,
+        outputs=[dict(id=i, property=prop) for i, prop in outputs],
+        inputs=[dict(id="a-drive", property="value", value=drive)],
+        changedPropIds=["a-drive.value"],
+    ))
+    assert response.status_code == 200
+    assert response.get_json()["response"]["a-ktbar"]["value"] == expected_ktbar
 
 
 def test_slot_labels_name_the_file_the_button_loads():
