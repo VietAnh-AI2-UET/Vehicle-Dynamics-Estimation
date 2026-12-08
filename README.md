@@ -55,20 +55,20 @@ In tabs **(a)** and **(d)**, open the **Test drive** dropdown in the sidebar:
 
 ![Test drive dropdown](docs/images/ui-select-test-drive.png)
 
-- **Normal drive (6 segments, ~290 s):** 6 separate segment logs for tab **(a)** (`straight`, `lane_keep`, `circle`, `driver_override`, `lane_keep`, `circle`).
-- **Long drive (35 segments, 1200 s):** one joined 1200 s drive (`data/sim/long_drive/`) for tabs **(a)** and **(d)**, showing online parameters settling over time.
+- **Normal drive (6 segments, ~290 s):** 6 separate ISO test segment logs for tab **(a)** (`straight`, `lane_keep`, `circle`, `driver_override`, `lane_keep`, `circle`). For module (a) & (d) offline estimation.
+- **Long drive (35 segments, 1200 s):** one joined 1200 s drive (`data/sim/long_drive/`) for tabs **(a)** and **(d)**, showing online parameters settling over time, simulating real user driving section. For module (a) & (d) offline estimation (comma ai method).
 - **Long drive, grip ×0.85 from 800 s:** same 1200 s drive (`data/sim/long_drive_kstep/`) with tyre grip stepping down to 0.85× at 800 s, to test how online **(a)** and **(d)** track a grip change.
 
 ### 3. Run estimation
 
 Each tab has a sidebar listing the input files needed for that estimator:
 
-1. Upload the matching files from `data/sim/<scenario>/`, or click **Load test files** at the bottom of the sidebar (in tabs **(a)** and **(d)**) to auto-fill every slot.
-2. Click the **Run** button at the bottom of the sidebar to start parameter estimation.
+1. Upload the matching files from `data/sim/<scenario>/`, or click **Load test files** at the bottom of the sidebar to auto-fill every slot.
+2. Click **Run online** at the bottom of the sidebar to start parameter estimation.
 
 ### Which files go where
 
-Upload from `data/sim/`. In tabs **(a)** and **(d)**, **Load test files** fills every box automatically for the selected test drive.
+Upload from `data/sim/`. **Load test files** fills every box automatically for the selected test drive (tabs **(a)** and **(d)**) or `driver_override` (tabs **(b)**, **(c)**, and **(e)**).
 
 | Tab | Files |
 | --- | --- |

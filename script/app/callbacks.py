@@ -295,12 +295,13 @@ def register(app: Dash, *, state_replay_url: str | None = None, run_demo=False) 
                                 style={"width": "100%", "height": "1100px", "border": "0"})
             return frame, "Đóng bản phát lại", "true"
 
-    for tab, keys in (("a", a_keys), ("d", d_keys)):
+    for tab, keys in (("a", a_keys), ("d", d_keys), ("o", o_keys)):
         _register_autoload(app, tab, keys)
 
-    @app.callback(Output("a-slots", "style"), Output("a-long", "style"), Input("a-drive", "value"))
+    @app.callback(Output("a-slots", "style"), Output("a-long", "style"), Output("a-ktbar", "value"),
+                  Input("a-drive", "value"))
     def show_drive_boxes(drive):
-        return (shown, hidden) if drive == "normal" else (hidden, shown)
+        return (shown, hidden, 0.0) if drive == "normal" else (hidden, shown, 115.0)
 
     @app.callback(Output("sim-status", "children"), Input("sim-run", "n_clicks"), prevent_initial_call=True)
     def on_run_simulator(_):
@@ -423,15 +424,16 @@ def _outputs(tab: str, n_plots: int) -> list[Output]:
 
 
 def _register_autoload(app: Dash, tab: str, keys: list[str]) -> None:
-    """ "Load test files" of tab (a) or (d): fills each upload box with its fixed simulator file.
+    """ "Load test files" of tab (a), (d) or Sidebar O: fills each upload box with its fixed simulator file.
 
-    It loads the test drive picked in ``<tab>-drive``. Boxes that drive does not use keep their files.
+    Tabs (a) and (d) load the test drive picked in ``<tab>-drive``; boxes that drive does not use keep their files.
     """
     ids = [{"type": "upload", "index": k} for k in keys]
+    states = [State(f"{tab}-drive", "value")] if tab in ("a", "d") else []
 
     @app.callback(*[Output(i, "contents") for i in ids], *[Output(i, "filename") for i in ids],
                   Output(f"{tab}-autoload-status", "children"),
-                  Input(f"{tab}-autoload", "n_clicks"), State(f"{tab}-drive", "value"), prevent_initial_call=True)
+                  Input(f"{tab}-autoload", "n_clicks"), *states, prevent_initial_call=True)
     def autoload(_, drive=None):
         found, missing = presets.load(tab, drive=drive)
         used = presets.files(tab, drive=drive)

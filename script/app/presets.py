@@ -1,9 +1,10 @@
-"""Fixed test files for tabs (a) and (d). One button fills every upload box of the tab.
+"""Fixed test files for tabs (a), (d) and Sidebar O ((b), (c), (e)). One button fills every upload box.
 
 The files come from ``data/sim``, written by "Run simulator". Tab (a) loads the 6-segment
 "normal drive" (straight first, for the standstill gyro offset) or a long drive. Tab (d)
-loads only a long drive. A long drive is the 1200 s chain in ``script/sim/configs/long_drive``,
-joined into one log (``<drive>/<drive>-ego.csv``) by "Run simulator".
+loads only a long drive. Sidebar O loads ``driver_override``. A long drive is the 1200 s
+chain in ``script/sim/configs/long_drive``, joined into one log (``<drive>/<drive>-ego.csv``)
+by "Run simulator".
 """
 
 import base64
@@ -29,6 +30,8 @@ LONG_DRIVE_FOLDERS = {"long": "long_drive", "long_kstep": "long_drive_kstep"}
 
 # ISO key in sidebar D → simulator scenario folder (batch prior K_lat0, u_fr0).
 D_ISO_SCENARIOS = {"step": "step_steer", "sweep": "sine_sweep", "ramp": "slow_ramp"}
+# Fixed simulator scenario loaded by Sidebar O ((b), (c), (e)).
+O_SCENARIO = "driver_override"
 
 
 def long_drive(kstep: bool, configs: Path = CONFIGS) -> list[str]:
@@ -53,14 +56,26 @@ def files(tab: str, root: Path = SIM_ROOT, drive: str | None = None) -> dict[str
     """Upload box id → file to load into it.
 
     Args:
-        tab: ``"a"`` or ``"d"``.
+        tab: ``"a"``, ``"d"`` or ``"o"`` (Sidebar O).
         root: Simulator output folder.
         drive: An ``A_DRIVES`` key (tab a, default "normal") or ``D_DRIVES`` key (tab d, default "long").
-            A long drive fills the box ``<tab>-long-file`` with its joined log.
+            Unused for ``"o"``. A long drive fills the box ``<tab>-long-file`` with its joined log.
 
     Returns:
         One entry per upload box filled, in sidebar order. The (d) references box takes a list.
     """
+    if tab == "o":
+        src = root / O_SCENARIO
+        return {
+            "o-ego-file": src / f"{O_SCENARIO}-ego.csv",
+            "o-gt-file": src / f"{O_SCENARIO}-gt.csv",
+            "o-truth-file": src / f"{O_SCENARIO}-sim-truth.csv",
+            "o-reference-file": src / "vehicle-reference.csv",
+            "o-measured-file": src / "vehicle-measured.csv",
+            "o-handwheel-file": src / "vehicle-handwheel.csv",
+            "o-tilt-file": src / "road-tilt-observations.csv",
+            "o-nominal-file": src / "vehicle-nominal.csv",
+        }
     drive = drive or ("normal" if tab == "a" else "long")
     folder = LONG_DRIVE_FOLDERS.get(drive, "")
     if drive == "normal":
